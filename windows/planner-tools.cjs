@@ -175,7 +175,13 @@ function undoKind(before, after) {
   const keys = [...before.keys()];
   const removed = keys.filter((k) => before.get(k) && !after.get(k));
   const added = keys.filter((k) => !before.get(k) && after.get(k));
-  if (removed.length) return added.some((k) => /^(tasks|habits)\//.test(k)) ? "moved" : "deleted";
+  // Only a conversion (a task replaced by a habit, or back) is a move; an unrelated new item saved
+  // alongside a delete leaves it a delete.
+  if (removed.length) {
+    const has = (list, kind) => list.some((k) => k.startsWith(kind + "/"));
+    const converted = (has(removed, "tasks") && has(added, "habits")) || (has(removed, "habits") && has(added, "tasks"));
+    return converted ? "moved" : "deleted";
+  }
   const moved = keys.some((k) => {
     const old = before.get(k),
       now = after.get(k);

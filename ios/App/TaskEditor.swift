@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UserNotifications
 
 struct TaskEditor: View {
     @Environment(\.orbitAccent) private var accent
@@ -29,6 +30,9 @@ struct TaskEditor: View {
     @State private var tags = ""
     @State private var subtasks: [Subtask] = []
     @State private var subtaskTitle = ""
+    @FocusState private var stepFocused: Bool
+    /// Only then does the reminders footer point to Settings (undecided asks when a reminder is first added).
+    @State private var notificationsOff = false
     @State private var reminders: [Date] = []
     @State private var error: String?
     @State private var confirmDelete = false
@@ -52,6 +56,10 @@ struct TaskEditor: View {
                     if scheduled {
                         DatePicker("Day", selection: $date, displayedComponents: .date)
                         Toggle("Time block", isOn: $hasTime)
+                            .onChange(of: hasTime) { _, timed in
+                                // Only a day without a time yet (stored at midnight); a loaded time block keeps its time.
+                                if timed, populated, date == Calendar.current.startOfDay(for: date) { date = Self.suggestedStart(on: date) }
+                            }
                         if hasTime {
                             DatePicker("Start", selection: $date, displayedComponents: .hourAndMinute)
                                 .datePickerStyle(.wheel)
@@ -90,16 +98,25 @@ struct TaskEditor: View {
                 Section { DisclosureGroup("Steps") {
                     ForEach($subtasks) { $item in
                         HStack {
-                            Toggle("Complete", isOn: $item.completed).labelsHidden()
+                            // A round check like the rows on Today, not a switch.
+                            Button { item.completed.toggle() } label: {
+                                Image(systemName: item.completed ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3).foregroundStyle(item.completed ? AnyShapeStyle(accent.fill) : AnyShapeStyle(.tertiary))
+                                    .frame(width: 32, height: 32).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                                .accessibilityLabel(item.completed ? "Reopen \(item.title)" : "Complete \(item.title)")
+                                .sensoryFeedback(.selection, trigger: item.completed)
                             TextField("Step", text: $item.title)
+                                .strikethrough(item.completed).foregroundStyle(item.completed ? .secondary : .primary)
                         }
                     }.onDelete { subtasks.remove(atOffsets: $0) }
                     HStack {
+                        // Return adds the step and stays in the field for the next one.
                         TextField("Add a step", text: $subtaskTitle)
-                        Button {
-                            let value = subtaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if !value.isEmpty { subtasks.append(Subtask(title: value)); subtaskTitle = "" }
-                        } label: { Image(systemName: "plus.circle.fill") }.accessibilityLabel("Add subtask")
+                            .focused($stepFocused).submitLabel(.next)
+                            .onSubmit { addStep(); stepFocused = true }
+                            .accessibilityIdentifier("add-step-input")
+                        Button { addStep() } label: { Image(systemName: "plus.circle.fill") }.accessibilityLabel("Add subtask")
                     }
                 }
                 }
@@ -107,7 +124,11 @@ struct TaskEditor: View {
                     ForEach(reminders.indices, id: \.self) { index in DatePicker("Reminder \(index + 1)", selection: $reminders[index]) }
                         .onDelete { reminders.remove(atOffsets: $0) }
                     Button("Add reminder", systemImage: "bell.badge") { reminders.append(max(date, Date.now.addingTimeInterval(3600))) }
-                } } footer: { Text("Enable notifications in Settings. Swipe a reminder to remove it. Past reminders are saved but won’t fire.") }
+                } } footer: { Text((notificationsOff ? "Enable notifications in Settings. " : "") + "Swipe a reminder to remove it. Past reminders are saved but won’t fire.") }
+                .task {
+                    let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                    notificationsOff = status == .denied
+                }
                 if let task {
                     Section { DisclosureGroup("More actions") {
                         Button("Send to calendar", systemImage: "calendar.badge.plus") { Task { do { calendarDraft = try await CalendarBridge.shared.draft(for: task) } catch { self.error = error.localizedDescription } } }
@@ -118,6 +139,8 @@ struct TaskEditor: View {
                 if task != nil { Section { Button("Delete task", role: .destructive) { confirmDelete = true } } }
             }
             .orbitFormBackground()
+            // The title takes the keyboard on open; scrolling down the form puts it away so every section shows.
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(task == nil ? "New Task" : "Edit Task").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -141,6 +164,18 @@ struct TaskEditor: View {
         let own = RepeatRules.choice(rule: task?.repeats, every: task?.repeatEvery)
         guard !own.isEmpty, !RepeatRules.choices.contains(where: { $0.value == own }) else { return RepeatRules.choices }
         return RepeatRules.choices + [(own, RepeatRules.label(rule: task?.repeats, every: task?.repeatEvery))]
+    }
+    /// An untimed day is stored at midnight; a new time block starts at the next whole hour instead
+    /// (9 AM on another day, or when the next hour would spill past midnight).
+    static func suggestedStart(on day: Date, now: Date = .now, calendar: Calendar = .current) -> Date {
+        let start = calendar.startOfDay(for: day)
+        if calendar.isDate(day, inSameDayAs: now), let next = calendar.nextDate(after: now, matching: DateComponents(minute: 0), matchingPolicy: .nextTime),
+           calendar.isDate(next, inSameDayAs: now) { return next }
+        return calendar.date(byAdding: .hour, value: 9, to: start) ?? day
+    }
+    private func addStep() {
+        let value = subtaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !value.isEmpty { subtasks.append(Subtask(title: value)); subtaskTitle = "" }
     }
     private func populate() {
         guard !populated else { return }

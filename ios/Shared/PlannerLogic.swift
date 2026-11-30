@@ -97,6 +97,10 @@ enum PlannerLogic {
         }
         let schedule = HabitRules.schedule(habit.frequencyRule)
         let unit = HabitRules.period(schedule)
+        // A weekdays habit on Saturday (or weekends on a weekday) isn't due: say so instead of "0 of 1 today".
+        if unit == nil, !HabitRules.isCounter(habit.frequencyRule), !HabitRules.scheduledOn(rule: habit.frequencyRule, day: dayKey(date)) {
+            return HabitRules.label(schedule) + " · Not today"
+        }
         let count = "\(progress(habit, counts: counts, at: date)) of \(habit.target) \(unit.map { "this " + $0 } ?? "today")"
         return schedule == "DAILY" || unit != nil ? count : HabitRules.label(schedule) + " · " + count
     }

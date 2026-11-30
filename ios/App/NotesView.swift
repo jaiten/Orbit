@@ -62,12 +62,17 @@ struct NotesView: View {
                     }
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("Search notes", text: $search).textInputAutocapitalization(.never)
+                        TextField("Search notes", text: $search).textInputAutocapitalization(.never).submitLabel(.search)
+                        if !search.isEmpty {
+                            Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                                .buttonStyle(.plain).frame(width: 32, height: 44).contentShape(Rectangle())
+                                .accessibilityLabel("Clear search")
+                        }
                     }.padding(.horizontal, 14).frame(minHeight: 44).orbitSurface(radius: CGFloat(DesignTokens.radiusInput))
                     if items.filter(\.note).isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("No notes yet").font(.headline)
-                            Text("Tap the pencil to start a page. Anything long you type into Add a task becomes a note too.")
+                            Text("Tap Write a note below to start a page. Anything long you type into Add a task becomes a note too.")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }.orbitCard()
                     }
@@ -81,6 +86,12 @@ struct NotesView: View {
                         if !pages.isEmpty || (section.listID != nil && section.listID != TodayRules.somedayID && search.isEmpty) {
                             sectionView(section.id, name: section.name, color: section.color, listID: section.listID, pages: pages)
                         }
+                    }
+                    if !search.isEmpty && notes.isEmpty && !items.filter(\.note).isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("No matches").font(.headline)
+                            Text("No note title or text contains “\(search)”.").font(.subheadline).foregroundStyle(.secondary)
+                        }.orbitCard().accessibilityIdentifier("notes-no-matches")
                     }
                     if lock.unlocked && anyLocks {
                         Button { lock.lock() } label: {

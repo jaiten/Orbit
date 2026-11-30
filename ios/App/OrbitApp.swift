@@ -214,7 +214,7 @@ struct RootView: View {
                                 withTransaction(quiet) { undo.dismiss(); undoDrag = .zero }
                             }
                         })
-                    .padding(.bottom, ([OrbitTab.today, .habits, .tasks].contains(selectedTab) ? captureDockHeight : 0) + (keyboardVisible ? 8 : 58))
+                    .padding(.bottom, ([OrbitTab.today, .habits, .tasks, .notes].contains(selectedTab) ? captureDockHeight : 0) + (keyboardVisible ? 8 : 58))
                     // Arrives from below; leaves by fading and settling down slightly, never by jumping.
                     .transition(reduceMotion ? .opacity : .asymmetric(
                         insertion: .move(edge: .bottom).combined(with: .opacity),

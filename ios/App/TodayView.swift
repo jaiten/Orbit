@@ -211,7 +211,8 @@ struct TodayView: View {
                 DisclosureGroup(isExpanded: $showingCompleted) {
                     checklist(completedItems, counts: today.counts).padding(.top, 8)
                 } label: {
-                    Text("Completed (\(completedItems.count))").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    // Primary text like the Your day and Habits headings; the accent tint made it faint in dark mode.
+                    Text("Completed (\(completedItems.count))").font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary.opacity(0.75))
                         .monospacedDigit().contentTransition(.opacity)
                         .animation(reduceMotion ? nil : .orbitFold, value: completedItems.count)
                 }.accessibilityIdentifier("today-completed")

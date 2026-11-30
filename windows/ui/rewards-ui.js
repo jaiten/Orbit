@@ -10,39 +10,64 @@
 const OrbitSounds = (() => {
   let context = null;
   const enabled = () => localStorage.getItem("sounds") !== "off";
+  // The same layers as scripts/make_sounds.py (iOS plays the WAVs it writes): [kind, frequency, start s,
+  // length s, volume, end frequency]. Tones fall in pitch over their first 35% (a knock, not a beep);
+  // "noise" is a band-passed click centred on the frequency.
   const notes = {
     tick: [
-      [620, 0, 0.11, 0.07, 340],
-      [1240, 0, 0.045, 0.012, 700],
+      ["sine", 300, 0, 0.12, 0.16, 120],
+      ["triangle", 600, 0, 0.05, 0.035, 260],
+      ["noise", 2400, 0, 0.014, 0.05, 0],
     ],
     day: [
-      [523.25, 0, 0.5, 0.07],
-      [659.25, 0.09, 0.5, 0.07],
-      [783.99, 0.18, 0.6, 0.07],
-      [1046.5, 0.3, 0.9, 0.06],
+      ["sine", 523.25, 0, 0.22, 0.09, 392], ["noise", 3000, 0, 0.01, 0.03, 0],
+      ["sine", 659.25, 0.09, 0.22, 0.09, 494], ["noise", 3200, 0.09, 0.01, 0.03, 0],
+      ["sine", 783.99, 0.18, 0.24, 0.09, 587], ["noise", 3400, 0.18, 0.01, 0.03, 0],
+      ["sine", 1046.5, 0.3, 0.6, 0.08, 1000], ["triangle", 523.25, 0.3, 0.4, 0.04, 500],
+      ["noise", 3600, 0.3, 0.012, 0.035, 0],
     ],
     badge: [
-      [880, 0, 0.35, 0.06],
-      [1318.5, 0.1, 0.6, 0.06],
+      ["sine", 440, 0, 0.18, 0.11, 300], ["noise", 2800, 0, 0.012, 0.04, 0],
+      ["sine", 659.25, 0.11, 0.45, 0.09, 620], ["triangle", 329.6, 0.11, 0.3, 0.035, 300],
+      ["noise", 3200, 0.11, 0.012, 0.04, 0],
     ],
   };
+  let noiseBuffer = null;
   function play(kind) {
     if (!enabled() || !notes[kind]) return;
     try {
       context ??= new AudioContext();
       const start = context.currentTime + 0.01;
-      for (const [frequency, at, length, volume, endFrequency] of notes[kind]) {
-        const tone = context.createOscillator(),
+      for (const [type, frequency, at, length, volume, endFrequency] of notes[kind]) {
+        const t = start + at,
           gain = context.createGain();
-        tone.type = "sine";
-        tone.frequency.setValueAtTime(frequency, start + at);
-        if (endFrequency) tone.frequency.exponentialRampToValueAtTime(endFrequency, start + at + length * 0.6);
-        gain.gain.setValueAtTime(0, start + at);
-        gain.gain.linearRampToValueAtTime(volume, start + at + (endFrequency ? 0.004 : 0.012));
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + at + length);
-        tone.connect(gain).connect(context.destination);
-        tone.start(start + at);
-        tone.stop(start + at + length + 0.05);
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(volume, t + 0.003);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+        gain.connect(context.destination);
+        let source;
+        if (type === "noise") {
+          if (!noiseBuffer) {
+            noiseBuffer = context.createBuffer(1, Math.ceil(context.sampleRate * 0.05), context.sampleRate);
+            const data = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+          }
+          source = context.createBufferSource();
+          source.buffer = noiseBuffer;
+          const filter = context.createBiquadFilter();
+          filter.type = "bandpass";
+          filter.frequency.value = frequency;
+          filter.Q.value = 1.2;
+          source.connect(filter).connect(gain);
+        } else {
+          source = context.createOscillator();
+          source.type = type;
+          source.frequency.setValueAtTime(frequency, t);
+          if (endFrequency) source.frequency.exponentialRampToValueAtTime(endFrequency, t + length * 0.35);
+          source.connect(gain);
+        }
+        source.start(t);
+        source.stop(t + length + 0.05);
       }
     } catch {
       /* Audio can be unavailable; finishing things still works. */

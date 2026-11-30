@@ -96,7 +96,7 @@ struct AgendaView: View {
                 DisclosureGroup(isExpanded: $showCompleted) {
                     rows(group.items).padding(.top, 8)
                 } label: {
-                    Text("Completed (\(group.items.count))").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    Text("Completed (\(group.items.count))").font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary.opacity(0.75))
                 }
             } else {
                 section(group.id, note: "\(group.items.count)", group.items)
@@ -280,7 +280,7 @@ struct TasksView: View {
                     if !completed.isEmpty {
                         DisclosureGroup(isExpanded: $showCompleted) {
                             rows(completed)
-                        } label: { Text("Completed (\(completed.count))").font(.subheadline).foregroundStyle(.secondary) }
+                        } label: { Text("Completed (\(completed.count))").font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary.opacity(0.75)) }
                     }
                 }
                 .padding(.top, CGFloat(DesignTokens.spaceS))

@@ -76,6 +76,9 @@ struct CheckTile: View {
     var struck: Bool? = nil
     /// On Today a tap on the title checks the item off too; editing is a swipe right or in the touch-and-hold menu.
     var tapChecks = false
+    /// A habit with several check-ins to reach (3 a day, 3 a week): how far along it is, 0–1. The circle
+    /// fills as a ring until the goal is met, then shows the usual tick. nil for everything else.
+    var fill: Double? = nil
     @Environment(\.orbitAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.groupedRows) private var grouped
@@ -109,7 +112,14 @@ struct CheckTile: View {
             HStack(spacing: 0) {
                 Button { if !swipe.takesTap() { toggle() } } label: {
                     ZStack {
-                        if progress == 0 { OrbitTick(done: done, color: color) }
+                        if progress == 0, let fill, fill > 0, fill < 1 {
+                            // Part way to a multi-check goal: a ring that fills with each check-in.
+                            Circle().fill(color.opacity(0.10))
+                            Circle().strokeBorder(color.opacity(0.28), lineWidth: 2)
+                            Circle().trim(from: 0, to: fill)
+                                .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                .rotationEffect(.degrees(-90)).padding(1)
+                        } else if progress == 0 { OrbitTick(done: done || (fill ?? 0) >= 1, color: color) }
                         else {
                             Circle().fill(color.opacity(progress == 2 ? 0.16 : 0.06))
                             Circle().strokeBorder(color.opacity(0.22), lineWidth: 2)
@@ -295,6 +305,11 @@ struct TaskRow: View {
     }
     var body: some View {
         let _ = RenderCounter.hit("TaskRow")
+        // A deleted task can still be drawn once while its row folds away; reading its
+        // relationships then (subtasks) traps in SwiftData, so draw nothing.
+        if task.isDeleted || task.modelContext == nil { EmptyView() } else { row }
+    }
+    private var row: some View {
         CheckTile(title: task.title, subtitle: subtitle, done: done, color: accent.fill,
                   completionLabel: completionLabel,
                   toggle: toggle, edit: edit, remove: remove, moves: moves, icon: ItemIcons.suggested(for: task.title), progress: progress, progressOptions: progressOptions, badge: dueBadge, tapChecks: tapChecks)
@@ -396,14 +411,29 @@ struct HabitRow: View {
         let extra = pending == true && !saved ? 1 : pending == false && saved ? -1 : 0
         return HabitRules.periodProgress(rule: habit.frequencyRule, counts: counts, day: PlannerLogic.dayKey(date), weekStart: HabitRules.weekStart()) + extra >= habit.target
     }
+    /// For a habit that takes several check-ins (6 glasses a day, 3 times a week): the share done so far,
+    /// so its circle fills up. Avoid habits, counters and one-check habits keep the plain tick.
+    private var fill: Double? {
+        guard !habit.isAvoid, !habit.isCounter, habit.target > 1 else { return nil }
+        let extra = pending == true && !saved ? 1 : pending == false && saved ? -1 : 0
+        let done = PlannerLogic.progress(habit, counts: counts, at: date) + extra
+        return min(1, max(0, Double(done) / Double(habit.target)))
+    }
+    private var restingToday: Bool {
+        !habit.isAvoid && !HabitRules.isCounter(habit.frequencyRule) && HabitRules.period(habit.frequencyRule) == nil
+            && !HabitRules.scheduledOn(rule: habit.frequencyRule, day: PlannerLogic.dayKey(date))
+    }
     var body: some View {
         let _ = RenderCounter.hit("HabitRow")
         CheckTile(title: habit.title, subtitle: PlannerLogic.detail(habit, counts: counts, at: date), done: checked, color: DayTheme.color(habit.color),
                   completionLabel: (checked ? "Undo " : "Log ") + habit.title,
-                  toggle: toggle, edit: edit, remove: remove, met: finished, icon: slipped ? "xmark.circle" : ItemIcons.symbol(habit.icon, title: habit.title), allowsToggle: canLog, accessory: accessory, struck: finished, tapChecks: tapChecks)
+                  toggle: toggle, edit: edit, remove: remove, met: finished, icon: slipped ? "xmark.circle" : ItemIcons.symbol(habit.icon, title: habit.title), allowsToggle: canLog, accessory: accessory, struck: finished, tapChecks: tapChecks, fill: fill)
+            .animation(reduceMotion ? nil : .orbit, value: fill)
             .modifier(HabitActions(habit: habit, edit: edit, slipped: slipped, todayCount: isToday && !habit.isAvoid ? todayCount : 0))
             .modifier(MutationErrorModifier(error: $error))
             .sensoryFeedback(.impact(weight: .light), trigger: feedback)
+            // A weekdays habit on a weekend (or the reverse) is resting: still there to log, but quieter.
+            .opacity(restingToday && !checked ? 0.55 : 1)
     }
     private func toggle() {
         guard canLog else { return }

@@ -34,7 +34,13 @@ import SwiftData
     static func kind(keys: Set<String>, before: [String: String], after: [String: String]) -> Kind? {
         let removed = keys.filter { before[$0] != nil && after[$0] == nil }
         let added = keys.filter { before[$0] == nil && after[$0] != nil }
-        if !removed.isEmpty { return added.contains { $0.hasPrefix("tasks/") || $0.hasPrefix("habits/") } ? .moved : .deleted }
+        if !removed.isEmpty {
+            // A conversion replaces a task with a habit (or back): that is a move. Anything else removed is a
+            // delete, even if the same save also stored an unrelated new item (a note written just before).
+            let converted = (removed.contains { $0.hasPrefix("tasks/") } && added.contains { $0.hasPrefix("habits/") })
+                || (removed.contains { $0.hasPrefix("habits/") } && added.contains { $0.hasPrefix("tasks/") })
+            return converted ? .moved : .deleted
+        }
         let moved = keys.contains { key in
             guard key.hasPrefix("tasks/"), let old = before[key].flatMap({ try? SyncRecords.object($0) }),
                   let now = after[key].flatMap({ try? SyncRecords.object($0) }) else { return false }

@@ -110,7 +110,7 @@ struct CalendarView: View {
                                     TaskRow(task: task) { editing = task }.equatable()
                                 }
                             }.padding(.top, 8)
-                        } label: { Text("Completed (\(completed.count))").font(.subheadline).foregroundStyle(.secondary) }
+                        } label: { Text("Completed (\(completed.count))").font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary.opacity(0.75)) }
                     }
                     Text("Choose a day, then tap +. You can also drag a task onto another day.").font(.caption).foregroundStyle(.secondary)
                 }.padding(.horizontal, CGFloat(DesignTokens.screenPadding)).padding(.vertical, CGFloat(DesignTokens.spaceS)).frame(maxWidth: 760).frame(maxWidth: .infinity)

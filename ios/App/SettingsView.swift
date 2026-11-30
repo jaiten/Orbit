@@ -48,7 +48,11 @@ struct SettingsView: View {
             }.frame(maxWidth: 760).frame(maxWidth: .infinity).background(DayTheme.canvas(scheme))
                 .tint(accent.fill).navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
                 .toolbar(.visible, for: .navigationBar)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .toolbar {
+                    // The page header already says "Settings"; the title stays only as the sub-screens' back label.
+                    ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
                 .alert("Orbit", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                     Button("OK") { message = nil }
                 } message: { Text(message ?? "") }
@@ -205,6 +209,7 @@ private struct DataSection: View {
     @Query private var tasks: [PlannerTask]
     @Query private var habits: [Habit]
     @Binding var message: String?
+    @State private var confirmRemove = false
     private var hasExamples: Bool {
         tasks.contains { Examples.taskIDs.contains($0.id) } || habits.contains { Examples.habitIDs.contains($0.id) }
     }
@@ -212,12 +217,15 @@ private struct DataSection: View {
         Section {
             NavigationLink("Import & Export") { BackupView() }
             if hasExamples {
-                Button("Remove Examples") {
-                    do { try Examples.remove(in: context); Task { try? await refreshReminders(context) } } catch { message = error.localizedDescription }
-                }
+                Button("Remove Examples") { confirmRemove = true }
+                    .confirmationDialog("Remove the examples?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                        Button("Remove Examples", role: .destructive) {
+                            do { try Examples.remove(in: context); Task { try? await refreshReminders(context) } } catch { message = error.localizedDescription }
+                        }
+                    } message: { Text("The example tasks, list and habits go. Anything you added or made your own stays, and you can undo this.") }
             }
         } header: { Text("Data") } footer: {
-            if hasExamples { Text("Removes the example tasks, list and habits. Anything you added stays.") }
+            if hasExamples { Text("Removes the example tasks, list and habits. Anything you added or made your own stays.") }
         }
     }
 }

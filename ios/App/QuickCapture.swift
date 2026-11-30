@@ -215,7 +215,14 @@ struct CaptureTextField: UIViewRepresentable {
         field.onPasteImage = onPasteImage
         // SwiftUI can echo an older binding while UIKit is still processing typing or autocorrect.
         // Accept deliberate external edits, but never replace an active composition or recent UIKit edit.
-        if field.text != text, field.markedTextRange == nil,
+        let coordinator = context.coordinator
+        if coordinator.clearedOnSubmit {
+            coordinator.clearedOnSubmit = false
+            // The "" from the save that Return already applied: keep whatever was typed since.
+            if text.isEmpty, field.isFirstResponder, !(field.text ?? "").isEmpty {
+                DispatchQueue.main.async { coordinator.parent.text = field.text ?? "" }
+            }
+        } else if field.text != text, field.markedTextRange == nil,
            text.isEmpty || !field.isFirstResponder || !context.coordinator.recentEdits.contains(text) {
             let selection = field.selectedRange
             // A caret at the end stays at the end (an abbreviation that expanded as you typed).
@@ -532,6 +539,8 @@ struct CaptureTextField: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: CaptureTextField
         var recentEdits: [String] = []
+        /// Return already emptied the field; SwiftUI's own "" for that save may still arrive after new typing.
+        var clearedOnSubmit = false
         init(parent: CaptureTextField) { self.parent = parent }
         func textViewDidChangeSelection(_ textView: UITextView) {
             guard parent.maximumLines <= 0 else { return }
@@ -579,6 +588,14 @@ struct CaptureTextField: UIViewRepresentable {
             // Return submits; the save routine validates the draft (an empty one closes the keyboard).
             guard text == "\n", !parent.allowsNewlines else { return true }
             parent.onSubmit()
+            // A saved item clears the binding. Clear the field right now as well, so the next item can be
+            // typed at once: otherwise SwiftUI's later update applies that "" over the new letters.
+            if parent.text.isEmpty, !(textView.text ?? "").isEmpty {
+                textView.text = ""
+                (textView as? Input)?.textChanged()
+                recentEdits = [""]
+                clearedOnSubmit = true
+            }
             return false
         }
     }

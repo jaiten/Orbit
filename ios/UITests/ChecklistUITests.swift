@@ -743,6 +743,9 @@ final class ChecklistUITests: XCTestCase {
         openSettings(app)
         let remove = app.buttons["Remove Examples"]
         reveal(remove, in: app); remove.tap()
+        // It asks first; the confirming button in the dialog has the same name.
+        let confirm = app.buttons.matching(identifier: "Remove Examples").element(boundBy: 1)
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5)); confirm.tap()
         selectTab("Today", in: app)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Complete Morning walk")).firstMatch.waitForExistence(timeout: 2))
     }
