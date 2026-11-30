@@ -55,6 +55,25 @@ const remove = (folder) => {
       await p.getByText(/email link has returned to Orbit/i).waitFor();
       await p.locator('[data-page="today"]').click();
     }
+    // Exercise a real Supabase SDK error at the Electron boundary without sending credentials.
+    await app.evaluate(() => {
+      const fetch = global.fetch;
+      global.fetch = (input, init) =>
+        String(input).includes("/auth/v1/token?grant_type=password")
+          ? Promise.resolve(
+              Response.json({ error_code: "invalid_credentials", msg: "Invalid login credentials" }, { status: 400 }),
+            )
+          : fetch(input, init);
+    });
+    const loginMessage = await p.evaluate(async () => {
+      try {
+        await window.orbit.auth("in", "tester@example.com", "test-password");
+      } catch (error) {
+        return error.message;
+      }
+    });
+    if (loginMessage !== "Email or password is incorrect. Try again or choose Forgot password?")
+      throw Error("Unexpected sign-in error: " + loginMessage);
     // The one-time evening check-in offer floats over the bottom right of Today; on a small screen
     // (the CI runner's is 1024 by 768) it covers the habit rows this test clicks. It is not under test here.
     await p.evaluate(() => localStorage.setItem("eveningOffered", "yes"));
@@ -396,12 +415,9 @@ const remove = (folder) => {
     await earlier.waitFor();
     if (await earlier.getByText(/^from /).count()) throw Error("An earlier task showed an overdue label");
     if (await earlier.locator(".row-pills").count()) throw Error("An earlier task showed move buttons");
-    // Filed in Someday the way the app files it (which also creates the Someday list).
-    // The page's own save, so the Someday list is created as it would be (app globals, not window props).
-    /* global saveTasks, OrbitPlanner, rows */
-    await p.evaluate(() =>
-      saveTasks([OrbitPlanner.moveToSomeday(rows("tasks").find((t) => t.title === "Renew passport"))]),
-    );
+    await earlier.getByRole("checkbox", { name: "Complete Renew passport" }).click({ button: "right" });
+    await p.getByRole("menuitem", { name: "Do on…", exact: true }).click();
+    await p.getByRole("menuitem", { name: "Someday", exact: true }).click();
     await earlier.waitFor({ state: "detached" });
     await p.locator(`[data-list="00000000-0000-4000-8000-000000000001"]`).click();
     await p.getByRole("heading", { name: "Someday", exact: true }).waitFor();

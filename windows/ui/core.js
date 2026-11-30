@@ -1244,7 +1244,7 @@ function openRowMenu(e) {
         null,
         timerOptions(item).map(([minutes, label]) => [label, () => startTimer(id, Number(minutes))]),
       ]);
-    // Do on…: tomorrow and the days after it, by name, to move a task along the week quickly.
+    // Do on…: choose another planned day or file the task in Someday.
     if (!item.completedAt) {
       const days = [1, 2, 3, 4, 5, 6]
         .map((n) => OrbitHabits.addDays(today(), n))
@@ -1255,6 +1255,8 @@ function openRowMenu(e) {
             : new Date(day + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" }),
           () => action(() => saveTasks([OrbitPlanner.moveToDay(item, day)])),
         ]);
+      if (item.listID !== SOMEDAY)
+        days.push(["Someday", () => action(() => saveTasks([OrbitPlanner.moveToSomeday(item)]))]);
       entries.push(["Do on…", null, days]);
     }
     if (item.localDate || (item.hasTime && item.dueDate)) entries.push(calendarEntry(item));

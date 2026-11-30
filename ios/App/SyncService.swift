@@ -55,12 +55,23 @@ import OSLog
         if authenticated, let token = session?["access_token"] as? String { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body { request.httpMethod = "POST"; request.httpBody = try JSONSerialization.data(withJSONObject: body); request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         if let method { request.httpMethod = method }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let value: Any = data.isEmpty ? [:] : try JSONSerialization.jsonObject(with: data)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            let error = value as? [String: Any]; throw NSError(domain: "Orbit", code: (response as? HTTPURLResponse)?.statusCode ?? 0, userInfo: [NSLocalizedDescriptionKey: error?["msg"] as? String ?? error?["message"] as? String ?? error?["error_description"] as? String ?? "Couldn’t reach sync. Your changes are saved locally."])
+        let interactiveAuth = path.hasPrefix("/auth/v1/") && !path.contains("grant_type=refresh_token")
+        let data: Data, response: URLResponse
+        do { (data, response) = try await URLSession.shared.data(for: request) }
+        catch let error as URLError where interactiveAuth && error.code != .cancelled {
+            throw NSError(domain: "Orbit", code: error.code.rawValue, userInfo: [
+                NSLocalizedDescriptionKey: "Couldn’t reach Orbit. Check your internet connection and try again."
+            ])
         }
-        return value
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let error = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let message = interactiveAuth
+                ? AuthInput.errorMessage(code: error?["error_code"] as? String ?? error?["code"] as? String, status: status, path: path)
+                : error?["msg"] as? String ?? error?["message"] as? String ?? error?["error_description"] as? String ?? "Couldn’t reach sync. Your changes are saved locally."
+            throw NSError(domain: "Orbit", code: status, userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        return data.isEmpty ? [:] : try JSONSerialization.jsonObject(with: data)
     }
     func signIn(email: String, password: String, create: Bool, context: ModelContext) async throws -> String {
         guard !busy else { return "Sync is finishing. Please try again." }

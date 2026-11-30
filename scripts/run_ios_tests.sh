@@ -11,6 +11,7 @@ case "$ORBIT_TEST_SCOPE" in
     ORBIT_TEST_FILTERS+=(
       "-only-testing:OrbitTests"
       "-only-testing:OrbitUITests/ChecklistUITests/testPopulatedTodayRemainsResponsive"
+      "-only-testing:OrbitUITests/ChecklistUITests/testDoOnCanMoveTaskToSomeday"
       "-only-testing:OrbitUITests/ChecklistUITests/testBottomCaptureStaysReachableAndKeepsDraftWhenKeyboardCloses"
       "-only-testing:OrbitUITests/ChecklistUITests/testNotesHaveSectionsAndPages"
       "-only-testing:OrbitUITests/ChecklistUITests/testCalendarMakesAddingToAnotherDayExplicit"

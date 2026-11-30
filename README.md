@@ -59,7 +59,7 @@ progress shows the last seven days, and earlier days are reviewed in Calendar. H
 Today log with one click anywhere on the row. A menu hides or shows completed tasks.
 Open tasks from earlier days simply stay on Today with the rest; there is no Overdue
 section, label or move prompt, so you move them yourself when you like. Touch and hold (right-click on Windows) any
-open task for **Do on…** (tomorrow or any of the next few days, by name) and a timer of a chosen length. On Windows, clicking an empty spot
+open task for **Do on…** (tomorrow, the next few days, or Someday) and a timer of a chosen length. On Windows, clicking an empty spot
 in Calendar's Any time row starts typing a task for that day, and pages widen with the window. The calendar button beside the writing bar opens the full task editor. Tasks is
 grouped the same on both apps: Someday first, then tasks without a category by Today
 (including earlier days) / Upcoming, then each category. A new task with no category takes the category of

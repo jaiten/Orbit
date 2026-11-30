@@ -17,7 +17,11 @@ contextBridge.exposeInMainWorld("orbit", {
   batch: (changes) => ipcRenderer.invoke("batch", changes),
   read: (since) => ipcRenderer.invoke("read", since),
   put: (key, payload, deleted) => ipcRenderer.invoke("put", { key, payload, deleted }),
-  auth: (mode, email, password) => ipcRenderer.invoke("auth", { mode, email, password }),
+  auth: async (mode, email, password) => {
+    const result = await ipcRenderer.invoke("auth", { mode, email, password });
+    if (result.error) throw Error(result.error);
+    return result.message;
+  },
   sync: () => ipcRenderer.invoke("sync"),
   linkedCalendars: (request) => ipcRenderer.invoke("linked-calendars", request),
   resolve: (key, choice) => ipcRenderer.invoke("resolve", { key, choice }),

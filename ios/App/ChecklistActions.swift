@@ -13,11 +13,14 @@ struct TaskActions: ViewModifier {
         // A short menu, so the lifted row hardly moves: the everyday actions first, the rest in two groups.
         content.contextMenu {
             if let edit { Button("Edit", systemImage: "pencil", action: edit) }
-            // Do on…: tomorrow, then the next few days by name, to move a task along the week quickly.
+            // Do on…: choose another planned day or file the task in Someday.
             if task.completedAt == nil {
                 Menu("Do on…", systemImage: "sunrise") {
                     ForEach(laterDays, id: \.self) { day in
                         Button(dayName(day)) { move { TodayRules.moveToDay(task, day: day); try Mutations.save(context) } }
+                    }
+                    if task.listID != TodayRules.somedayID {
+                        Button("Someday", systemImage: "moon.zzz", action: moveToSomeday)
                     }
                 }
             }
@@ -31,7 +34,7 @@ struct TaskActions: ViewModifier {
                     Button("Add to Today", systemImage: "sun.max") { move { TodayRules.moveToDay(task, day: PlannerLogic.todayDate); try Mutations.save(context) } }
                 }
                 if task.listID != TodayRules.somedayID {
-                    Button("Move to Someday", systemImage: "moon.zzz") { move { try TodayRules.moveToSomeday(task, in: context); try Mutations.save(context) } }
+                    Button("Move to Someday", systemImage: "moon.zzz", action: moveToSomeday)
                 }
             }
             Menu("More", systemImage: "ellipsis.circle") {
@@ -51,6 +54,9 @@ struct TaskActions: ViewModifier {
         }
             .sheet(item: $calendarDraft) { CalendarEventEditor(draft: $0).presentationDragIndicator(.visible) }
             .modifier(MutationErrorModifier(error: $error))
+    }
+    private func moveToSomeday() {
+        move { try TodayRules.moveToSomeday(task, in: context); try Mutations.save(context) }
     }
     /// Tomorrow and the five days after it, leaving out the day the task is already on.
     private var laterDays: [Date] {

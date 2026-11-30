@@ -38,6 +38,7 @@ const { correctedZone, parseWindowsZone, WINDOWS_ZONE_SCRIPT } = require("./time
 // The zone the engine chose from Windows, before Orbit corrects anything.
 const engineZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const { confirmationNotice } = require("./auth-links.cjs");
+const { authErrorMessage } = require("./auth-messages.cjs");
 const { PlannerTools, encodeBackup, decodeBackup, planImport, encodeTasksCSV } = require("./planner-tools.cjs");
 const { SOMEDAY_LIST_ID } = require("./ui/planner.js");
 const { createHash, randomBytes } = require("node:crypto");
@@ -574,7 +575,7 @@ app.whenReady().then(async () => {
     }
     throw Error("Choose a file first");
   });
-  handle("auth", async ({ mode, email, password }) => {
+  const authenticate = async ({ mode, email, password }) => {
     if (!client) throw Error("Sync backend is not configured yet");
     if (mode === "recover") {
       if (typeof email !== "string" || !email.trim()) throw Error("Email required");
@@ -591,7 +592,10 @@ app.whenReady().then(async () => {
       });
       if (!response.ok) {
         const body = await response.json();
-        throw Error(body.msg || body.message || "Recovery email could not be requested");
+        throw Object.assign(Error("Recovery email could not be requested"), {
+          code: body.error_code || body.code,
+          status: response.status,
+        });
       }
       return "If this account exists, a recovery email is on its way. Open it on this device.";
     }
@@ -666,6 +670,13 @@ app.whenReady().then(async () => {
       await sync.run();
     }
     return result.data.session ? "Signed in" : "Open the newest confirmation email, tap its link, then sign in here.";
+  };
+  handle("auth", async (request) => {
+    try {
+      return { message: await authenticate(request) };
+    } catch (error) {
+      return { error: authErrorMessage(error, request?.mode) };
+    }
   });
   const registerDevice = async () => {
     try {

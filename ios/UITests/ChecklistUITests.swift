@@ -35,6 +35,27 @@ final class ChecklistUITests: XCTestCase {
         shot.name = "Populated Today remains responsive"; shot.lifetime = .keepAlways; add(shot)
     }
 
+    func testDoOnCanMoveTaskToSomeday() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        let input = app.textViews["inline-task-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 15))
+        input.tap(); input.typeText("Renew passport\n")
+        let row = app.buttons["Complete Renew passport"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        app.buttons["Dismiss keyboard"].tap()
+        app.buttons["Renew passport"].press(forDuration: 1.2)
+        let doOn = app.buttons["Do on…"]
+        XCTAssertTrue(doOn.waitForExistence(timeout: 5)); doOn.tap()
+        let someday = app.buttons["Someday"]
+        XCTAssertTrue(someday.waitForExistence(timeout: 5)); someday.tap()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5))
+        selectTab("Tasks", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+    }
+
     func testSuggestedStartAndFinishForLaundry() {
         continueAfterFailure = false
         let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
