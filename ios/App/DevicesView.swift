@@ -1,16 +1,5 @@
 import SwiftUI
 
-struct ConnectedDevice: Identifiable {
-    let id: String
-    let name: String
-    let current: Bool
-    let seen: String
-    var lastSeen: Date? {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.date(from: seen) ?? ISO8601DateFormatter().date(from: seen)
-    }
-}
 
 struct DevicesView: View {
     @Environment(\.orbitAccent) private var accent

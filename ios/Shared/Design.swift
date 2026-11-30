@@ -1,5 +1,9 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
 import UIKit
+#endif
 
 extension Color {
     /// A colour from a 0xRRGGBB value.
@@ -8,10 +12,17 @@ extension Color {
     }
     /// A colour that follows light and dark appearance.
     init(_ pair: DesignTokens.Pair) {
+        #if os(macOS)
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            let hex = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? pair.dark : pair.light
+            return NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
+        #else
         self.init(uiColor: UIColor { traits in
             let hex = traits.userInterfaceStyle == .dark ? pair.dark : pair.light
             return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
         })
+        #endif
     }
 }
 

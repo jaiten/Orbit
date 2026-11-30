@@ -1,5 +1,11 @@
 import Foundation
+#if os(macOS)
+import AppKit
+typealias OrbitNoteImage = NSImage
+#else
 import UIKit
+typealias OrbitNoteImage = UIImage
+#endif
 
 struct NotePhoto: Codable, Identifiable, Equatable {
     var id: String
@@ -35,16 +41,21 @@ enum NotePhotos {
     }
     static let bucket = "orbit-note-photos"
     static var directory: URL {
+        #if os(macOS)
+        return Persistence.localDirectory.appendingPathComponent("note-photos", isDirectory: true)
+        #else
         let group = Bundle.main.object(forInfoDictionaryKey: "OrbitAppGroup") as? String ?? "group.com.jaiten.orbit.shared"
         let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("note-photos", isDirectory: true)
+        #endif
     }
     static func file(_ id: String) throws -> URL {
         guard UUID(uuidString: id) != nil, id == id.lowercased() else { throw CocoaError(.fileReadInvalidFileName) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory.appendingPathComponent(id + ".jpg")
     }
+    #if !os(macOS)
     static func save(_ image: UIImage) throws -> NotePhoto {
         let longest = max(image.size.width, image.size.height)
         guard longest > 0 else { throw CocoaError(.fileReadCorruptFile) }
@@ -60,13 +71,18 @@ enum NotePhotos {
         try cache(data, id: photo.id)
         return photo
     }
+    #endif
     static func cache(_ data: Data, id: String) throws {
-        guard data.count <= 2_097_152, data.starts(with: [0xff, 0xd8]), UIImage(data: data) != nil else { throw CocoaError(.fileReadCorruptFile) }
+        guard data.count <= 2_097_152, data.starts(with: [0xff, 0xd8]), OrbitNoteImage(data: data) != nil else { throw CocoaError(.fileReadCorruptFile) }
+        #if os(macOS)
+        try data.write(to: file(id), options: .atomic)
+        #else
         try data.write(to: file(id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #endif
     }
-    static func local(_ id: String) -> UIImage? {
+    static func local(_ id: String) -> OrbitNoteImage? {
         guard let file = try? file(id) else { return nil }
-        return UIImage(contentsOfFile: file.path)
+        return OrbitNoteImage(contentsOfFile: file.path)
     }
     static func backupFiles(_ records: [[String: Any]]) throws -> [String: String] {
         var result: [String: String] = [:]

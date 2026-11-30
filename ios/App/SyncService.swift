@@ -3,8 +3,22 @@ import SwiftData
 import SwiftUI
 import Security
 import WidgetKit
+#if canImport(UIKit)
 import UIKit
+#endif
 import OSLog
+
+struct ConnectedDevice: Identifiable {
+    let id: String
+    let name: String
+    let current: Bool
+    let seen: String
+    var lastSeen: Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: seen) ?? ISO8601DateFormatter().date(from: seen)
+    }
+}
 
 @MainActor final class SyncService: ObservableObject {
     static let shared = SyncService()
@@ -14,6 +28,14 @@ import OSLog
     private let base = "https://uwcwnjwijvawvvffaxdr.supabase.co"
     private let key = "sb_publishable_m0nf1UT5Q2vLryIVocVbXA_-q5tDD53"
     private var session: [String: Any]?
+    #if os(macOS)
+    private static let sessionService = "OrbitNativeSession"
+    @Published private(set) var desktopTodayLayout: [String: String] = [:]
+    @Published private(set) var sharedCalendarEvents: [NativeCalendarEvent] = []
+    private var lastLayoutRead = Date.distantPast
+    #else
+    private static let sessionService = "OrbitSession"
+    #endif
     private var busy = false
     private var again = false
     private var lastDeviceCheck = Date.distantPast
@@ -30,23 +52,32 @@ import OSLog
     private var realtimeAllowed = true
     private let logger = Logger(subsystem: "com.jaiten.orbit", category: "sync")
     private init() {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "OrbitSession", kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        #if os(macOS)
+        if ProcessInfo.processInfo.arguments.contains("--demo") { return }
+        #endif
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.sessionService, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var item: CFTypeRef?
         if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data { session = try? JSONSerialization.jsonObject(with: data) as? [String: Any]; email = (session?["user"] as? [String: Any])?["email"] as? String }
     }
     private func saveSession(_ value: [String: Any]?) throws {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "OrbitSession"]
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.sessionService]
         var value = value
         if value != nil, value?["expires_at"] == nil, let seconds = value?["expires_in"] as? Double {
             value?["expires_at"] = Date.now.timeIntervalSince1970 + seconds
         }
         if let value {
             let data = try JSONSerialization.data(withJSONObject: value)
-            let attributes: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+            var attributes: [String: Any] = [kSecValueData as String: data]
+            #if !os(macOS)
+            attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            #endif
             var result = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
             if result == errSecItemNotFound { result = SecItemAdd(query.merging(attributes) { _, new in new } as CFDictionary, nil) }
             guard result == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(result)) }
         } else { SecItemDelete(query as CFDictionary) }
+        #if os(macOS)
+        if value == nil { desktopTodayLayout = [:]; sharedCalendarEvents = []; lastLayoutRead = .distantPast }
+        #endif
         session = value; email = (value?["user"] as? [String: Any])?["email"] as? String
     }
     private func request(_ path: String, body: [String: Any]? = nil, authenticated: Bool = true, method: String? = nil) async throws -> Any {
@@ -117,7 +148,12 @@ import OSLog
         await run(context, uploadOnly: realtime.listening)
     }
     func devices() async throws -> [ConnectedDevice] {
-        guard let values = try await request("/rest/v1/rpc/orbit_devices_list", body: ["p_name": UIDevice.current.model]) as? [[String: Any]] else { throw CocoaError(.coderReadCorrupt) }
+        #if os(macOS)
+        let deviceName = "Mac (Native preview)"
+        #else
+        let deviceName = UIDevice.current.model
+        #endif
+        guard let values = try await request("/rest/v1/rpc/orbit_devices_list", body: ["p_name": deviceName]) as? [[String: Any]] else { throw CocoaError(.coderReadCorrupt) }
         return values.compactMap { value in
             guard let id = value["id"] as? String, let name = value["name"] as? String else { return nil }
             return ConnectedDevice(id: id, name: name, current: value["current"] as? Bool ?? false, seen: value["last_seen"] as? String ?? "")
@@ -171,6 +207,13 @@ import OSLog
                 Task { await self?.run(context) }
             } }
             try SyncRecords.bind(uid, context: context)
+            #if os(macOS)
+            if Date.now.timeIntervalSince(lastLayoutRead) >= 20,
+               let account = try? await request("/auth/v1/user") as? [String: Any] {
+                desktopTodayLayout = (account["user_metadata"] as? [String: Any])?["orbit_today_layout"] as? [String: String] ?? [:]
+                lastLayoutRead = .now
+            }
+            #endif
             // Each edit records itself (Mutations.save); the local check that compares every item with the
             // outbox is a safety net. It runs when Orbit opens and then every half hour, reading off the main
             // thread; only the keys it finds are re-read and recorded here.
@@ -211,7 +254,7 @@ import OSLog
             func fullPull() async throws -> SyncPull.Result {
                 var light = FetchDescriptor<SyncEntry>(); light.propertiesToFetch = [\.key, \.revision]
                 let known = Dictionary(try context.fetch(light).map { ($0.key, $0.revision) }, uniquingKeysWith: max)
-                return try await SyncPull.full(known: known, isCalendar: { CalendarShare.owns($0) }, get: get)
+                return try await SyncPull.full(known: known, isCalendar: { Self.isCalendarKey($0) }, get: get)
             }
             var result: SyncPull.Result
             if !SyncPull.needsFull(cursor: cursor.cursor, lastFull: cursor.lastFull), let since = cursor.cursor {
@@ -220,7 +263,7 @@ import OSLog
             } else { result = try await fullPull() }
             var calendarRowsChanged = false, legacyRepeats = false
             for record in result.rows {
-                if CalendarShare.owns(record["key"] as? String ?? "") { calendarRowsChanged = true; continue }
+                if Self.isCalendarKey(record["key"] as? String ?? "") { calendarRowsChanged = true; continue }
                 if try receive(record, context: context) {
                     applied += 1
                     if !((record["payload"] as? [String: Any])?["recurrenceRule"] as? String ?? "").isEmpty { legacyRepeats = true }
@@ -230,15 +273,23 @@ import OSLog
             cursor.cursor = result.cursor
             if result.full { cursor.lastFull = .now }
             // Calendars: only when a shared calendar record changed, the iPhone's calendars changed, or every few minutes.
-            let calendarsChanged = calendarRowsChanged || (result.full && result.calendarRevisions != lastCalendarRevisions) || CalendarBridge.shared.changeCount != lastCalendarChange
+            var calendarsChanged = calendarRowsChanged || (result.full && result.calendarRevisions != lastCalendarRevisions)
+            #if !os(macOS)
+            calendarsChanged = calendarsChanged || CalendarBridge.shared.changeCount != lastCalendarChange
+            #endif
             if calendarsChanged || Date.now.timeIntervalSince(lastCalendarShare) > 300 {
                 let calendarRecords = try await records(prefix: "calendars/") + records(prefix: "events/")
+                #if os(macOS)
+                sharedCalendarEvents = NativeCalendarEvent.visible(in: calendarRecords)
+                lastCalendarShare = .now
+                #else
                 try await CalendarShare.sync(calendarRecords) { key, payload, deleted, base in
                     // A refused write means another device changed the record first; the next sync looks again.
                     _ = try await self.request("/rest/v1/rpc/orbit_put", body: ["p_key": key, "p_payload": payload, "p_deleted": deleted, "p_base": base, "p_mutation": UUID().uuidString.lowercased()])
                 }
-                if result.full { lastCalendarRevisions = result.calendarRevisions }
                 lastCalendarChange = CalendarBridge.shared.changeCount; lastCalendarShare = .now
+                #endif
+                if result.full { lastCalendarRevisions = result.calendarRevisions }
             }
             let changed = uploaded > 0 || applied > 0 || captured > 0
             // Records from older devices may still contain repeating tasks. Orbit converts its own at launch,
@@ -257,6 +308,9 @@ import OSLog
             let value = error as NSError
             logger.error("failed duration_ms=\(Int(Date.now.timeIntervalSince(started) * 1000), privacy: .public) domain=\(value.domain, privacy: .public) code=\(value.code, privacy: .public)")
         }
+    }
+    nonisolated private static func isCalendarKey(_ key: String) -> Bool {
+        key.hasPrefix("calendars/") || key.hasPrefix("events/")
     }
     /// Every record whose key starts with `prefix`, a page at a time.
     private func records(prefix: String) async throws -> [[String: Any]] {
@@ -305,7 +359,7 @@ import OSLog
             }
         }
     }
-    func loadPhoto(_ id: String) async throws -> UIImage {
+    func loadPhoto(_ id: String) async throws -> OrbitNoteImage {
         if let image = NotePhotos.local(id) { return image }
         guard let uid = (session?["user"] as? [String: Any])?["id"] as? String else { throw CocoaError(.fileReadNoPermission) }
         let data = try await photoRequest(uid + "/" + id + ".jpg")

@@ -6,7 +6,7 @@ capture tasks, choose a manageable day, and keep small daily habits.
 ## Try it
 
 - Mac: build the `.dmg` on macOS with `cd windows && npm ci && npm run pack:mac -- --universal -c.mac.identity=-`.
-  See [Mac setup](docs/macos.md).
+  See [Mac setup](docs/macos.md). The [native SwiftUI preview](docs/macos-native.md) is available for comparison.
 - Windows: install the latest `Orbit-Setup-<version>.exe` from
   [GitHub Releases](https://github.com/jaiten/Orbit/releases/latest). Installed copies
   from 0.3.4 offer automatic updates. See [Windows setup](windows/README.md).
