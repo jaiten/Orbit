@@ -155,6 +155,8 @@ const fs = require("node:fs");
   await p.getByRole("button", { name: "Email me a sign-in code" }).click();
   const signInCode = p.getByRole("textbox", { name: "Sign-in code", exact: true });
   await signInCode.waitFor();
+  const codeHint = p.getByText("Check your email for a sign-in code.", { exact: true });
+  await codeHint.waitFor();
   assert.deepEqual(await p.evaluate(() => window.authCalls.at(-1)), {
     mode: "email-code",
     email: "tester@example.com",
@@ -170,6 +172,7 @@ const fs = require("node:fs");
   await signInCode.fill("123456");
   await verifyCode.click();
   await signInCode.waitFor({ state: "hidden" });
+  await codeHint.waitFor({ state: "hidden" });
   assert.deepEqual(await p.evaluate(() => window.authCalls.at(-1)), { mode: "verify", email: "tester@example.com" });
   await p.getByRole("button", { name: "Back to settings" }).click();
   assert.equal(await p.locator("h1").innerText(), "Settings");
