@@ -82,9 +82,8 @@ jobs:
           path: windows/dist
       - uses: actions/download-artifact@v8
         with:
-          pattern: Orbit-Mac-*
+          name: Orbit-Mac
           path: windows/dist
-          merge-multiple: true
       - name: Publish tested desktop installers
         working-directory: windows
         env:

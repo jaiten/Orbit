@@ -41,9 +41,9 @@ copies do not auto-update.
 
 Bump `windows/package.json` and its lockfile (`npm version patch --no-git-tag-version`
 inside `windows`), then push to `main`. After lint, unit, renderer, desktop,
-feed-checksum and installer tests pass, CI also verifies both Mac builds, then publishes `v<version>` as the
+feed-checksum and installer tests pass, CI also verifies the universal Mac build on both chip types, then publishes `v<version>` as the
 latest GitHub release for desktop. The release contains the NSIS installer, its blockmap,
-`latest.yml` (version and SHA-512 checksum), the portable executable, and both Mac disk images.
+`latest.yml` (version and SHA-512 checksum), the portable executable, and the universal Mac disk image.
 The installer has the public GitHub feed bundled; no GitHub token is shipped.
 
 Uploads finish in a draft before the release becomes discoverable. Existing public

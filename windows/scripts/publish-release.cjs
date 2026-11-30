@@ -11,8 +11,7 @@ function publishRelease({ version, repo, commit, dist, gh }) {
   // GitHub's latest/download redirects use these fixed names. The release tag retains the version.
   const installers = [
     [`Orbit-Setup-${version}.exe`, "Orbit-Setup.exe"],
-    [`Orbit-${version}-arm64.dmg`, "Orbit-Mac-Apple-Silicon.dmg"],
-    [`Orbit-${version}-x64.dmg`, "Orbit-Mac-Intel.dmg"],
+    [`Orbit-${version}-universal.dmg`, "Orbit-Mac.dmg"],
   ];
   const checkedAsset = (name) => {
     const file = path.resolve(dist, name);
@@ -45,7 +44,7 @@ function publishRelease({ version, repo, commit, dist, gh }) {
     const notes = path.join(os.tmpdir(), "orbit-windows-release-notes.txt");
     fs.writeFileSync(
       notes,
-      `Orbit ${version} for Windows and Mac\n\n## Windows\n\nRun Orbit-Setup-${version}.exe to install or upgrade. Your tasks, notes, habits, preferences and sign-in stay on this PC.\n\nInstalled Orbit versions from 0.3.4 download future updates automatically and offer a restart when ready. You can also check in Settings → Updates. The portable executable requires manual updates.\n\n## Mac preview\n\nChoose the Apple silicon or Intel disk image and drag Orbit to Applications. These preview builds are not Apple-notarized. To update, download the latest disk image and replace the installed app.\n`,
+      `Orbit ${version} for Windows and Mac\n\n## Windows\n\nRun Orbit-Setup-${version}.exe to install or upgrade. Your tasks, notes, habits, preferences and sign-in stay on this PC.\n\nInstalled Orbit versions from 0.3.4 download future updates automatically and offer a restart when ready. You can also check in Settings → Updates. The portable executable requires manual updates.\n\n## Mac preview\n\nOpen the universal disk image and drag Orbit to Applications. It runs on Apple silicon and Intel. These preview builds are not Apple-notarized. To update, download the latest disk image and replace the installed app.\n`,
     );
     gh(
       "release",

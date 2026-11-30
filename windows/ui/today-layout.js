@@ -1,3 +1,34 @@
+const todayLayoutStorageKeys = [
+  "todayPanelLayout",
+  "todayPanelVisibility",
+  "todayColumnShare",
+  "todayHabitsSplit",
+  "overallProgressRange",
+  "upcomingDays",
+];
+let todayLayoutSeeded = false;
+
+function publishTodayLayout(seed = false) {
+  const values = {};
+  for (const key of todayLayoutStorageKeys) {
+    const value = localStorage.getItem(key);
+    if (value !== null) values[key] = value;
+  }
+  if (api.saveTodayLayout) void api.saveTodayLayout(values, seed).catch((error) => showNotice(error.message));
+}
+
+function receiveTodayLayout(values) {
+  if (values === null && !todayLayoutSeeded) {
+    todayLayoutSeeded = true;
+    publishTodayLayout(true);
+  }
+  if (!values) return;
+  for (const key of todayLayoutStorageKeys) {
+    if (typeof values[key] === "string") localStorage.setItem(key, values[key]);
+    else localStorage.removeItem(key);
+  }
+}
+
 let todayBoardObserver;
 function bindTodayBoard() {
   todayBoardObserver?.disconnect();
@@ -10,7 +41,10 @@ function bindTodayBoard() {
     const value = Math.max(35, Math.min(75, share));
     board.style.gridTemplateColumns = `${value}fr ${100 - value}fr`;
     divider?.setAttribute("aria-valuenow", String(Math.round(value)));
-    if (save) localStorage.setItem("todayColumnShare", String(value));
+    if (save) {
+      localStorage.setItem("todayColumnShare", String(value));
+      publishTodayLayout();
+    }
     return value;
   };
   if (storedShare >= 35 && storedShare <= 75) applyShare(storedShare);
@@ -75,6 +109,7 @@ function bindTodayBoard() {
         }),
     );
     localStorage.setItem("todayPanelLayout", JSON.stringify(values));
+    publishTodayLayout();
     render();
   };
   const place = (placeholder, x, y, settled = false) => {
@@ -245,16 +280,4 @@ function bindTodayBoard() {
       persist();
     };
   });
-  if (!editingTodayLayout) {
-    const main = document.querySelector('[data-panel-drop="main"]'),
-      side = document.querySelector('[data-panel-drop="side"]');
-    if (
-      [...(main?.children || [])].find((panel) => !panel.hidden)?.dataset.todayPanel === "tasks" &&
-      [...(side?.children || [])].find((panel) => !panel.hidden)?.dataset.todayPanel === "recent"
-    ) {
-      const first = main.querySelector(".task-row, .empty-state");
-      if (first && innerWidth > 1000)
-        side.style.paddingTop = `${Math.max(0, first.getBoundingClientRect().top - main.getBoundingClientRect().top)}px`;
-    }
-  }
 }

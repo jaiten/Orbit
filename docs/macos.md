@@ -9,8 +9,8 @@ as the Windows app.
 
 ## Download and update
 
-Choose Apple silicon or Intel on the [Orbit download page](https://orbit-web-inky.vercel.app/download/mac/).
-Both links point to the latest tested desktop release. To update, open
+Get the universal installer from the [Orbit download page](https://orbit-web-inky.vercel.app/download/mac/).
+It runs on both Apple silicon and Intel Macs and follows the latest desktop release. To update, open
 **Settings → Updates → Download latest for Mac**, then replace Orbit in Applications.
 Your planner and sign-in are kept separately from the app.
 
@@ -22,16 +22,15 @@ Use macOS 13 or later and Node 24. Run these commands from the repository.
 cd windows
 npm ci
 npm start
-npm run pack:mac -- -c.mac.identity=-
+npm run pack:mac -- --universal -c.mac.identity=-
 ```
 
 If npm skips the Electron install script, run
 `node node_modules/electron/install.js` after `npm ci`.
 
 The build produces a disk image in `windows/dist`. Open it and drag Orbit to
-Applications. Append `--arm64` for Apple silicon or `--x64` for Intel Macs.
-The **Mac app** workflow builds and smoke-tests each architecture. The desktop
-release publishes both disk images with the Windows installer once all checks pass. These are development builds with ad hoc
+Applications. The **Mac app** workflow tests the same universal build on both architectures. The desktop
+release publishes that disk image with the Windows installer once all checks pass. These are development builds with ad hoc
 signing. Public distribution needs Developer ID signing and notarization.
 Install newer Mac builds over the existing app to retain the local planner.
 Automatic updates are currently available on Windows.

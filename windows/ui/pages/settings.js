@@ -288,6 +288,7 @@ function bindSettings() {
       {
         "overall-range": (value) => {
           localStorage.setItem("overallProgressRange", value);
+          publishTodayLayout();
           render();
         },
         "day-start": (value) =>

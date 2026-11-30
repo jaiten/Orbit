@@ -5,7 +5,7 @@ capture tasks, choose a manageable day, and keep small daily habits.
 
 ## Try it
 
-- Mac: build the `.dmg` on macOS with `cd windows && npm ci && npm run pack:mac -- -c.mac.identity=-`.
+- Mac: build the `.dmg` on macOS with `cd windows && npm ci && npm run pack:mac -- --universal -c.mac.identity=-`.
   See [Mac setup](docs/macos.md).
 - Windows: install the latest `Orbit-Setup-<version>.exe` from
   [GitHub Releases](https://github.com/jaiten/Orbit/releases/latest). Installed copies

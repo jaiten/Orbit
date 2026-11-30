@@ -47,6 +47,7 @@ const fs = require("node:fs");
 const { pathToFileURL } = require("node:url");
 const { Store } = require("./store.cjs");
 const { Sync } = require("./sync.cjs");
+const { TodayLayoutSync } = require("./today-layout.cjs");
 const { runMigrations } = require("./migrations.cjs");
 const { setupDesktop } = require("./desktop.cjs");
 const { UpdateManager, supportsUpdates } = require("./updates.cjs");
@@ -167,6 +168,10 @@ app.whenReady().then(async () => {
       auth: { storage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
     });
   sync = new Sync(store, client, notify);
+  const todayLayout = new TodayLayoutSync(store, client?.auth);
+  sync.syncTodayLayout = async (uid) => {
+    if (await todayLayout.run(uid)) notify();
+  };
   // Google and Microsoft calendars linked on this device; the account list (with its refresh tokens) is
   // encrypted like the Orbit session.
   const calendarAccountsPath = path.join(app.getPath("userData"), "calendar-accounts.enc");
@@ -420,6 +425,10 @@ app.whenReady().then(async () => {
   });
   // With `since` (the change number of the window's last read, and the same generation) only the records
   // written after it come back; otherwise all of them.
+  handle("today-layout", ({ layout, seed }) => {
+    todayLayout.save(layout, seed === true);
+    void sync.run();
+  });
   handle("read", async ({ since, generation } = {}) => {
     const notice = accountNotice;
     accountNotice = null;
@@ -442,6 +451,7 @@ app.whenReady().then(async () => {
       },
       recoveryReady,
       accountNotice: notice,
+      todayLayout: todayLayout.read()?.values ?? null,
       status: sync.status,
       syncing: sync.busy,
       configured: !!client,
@@ -627,6 +637,7 @@ app.whenReady().then(async () => {
         }
         storage.removeItem(authKey);
         store.clearPlanner();
+        todayLayout.reset();
         notePhotos.eraseLocal();
         sync.status = "Account and synced data deleted";
         notify();
@@ -777,7 +788,9 @@ app.whenReady().then(async () => {
       .channel("orbit-releases")
       .on("broadcast", { event: "release" }, () => void updates.announced())
       .subscribe();
-    client.auth.onAuthStateChange(() => setTimeout(() => void subscribeRealtime(), 0));
+    client.auth.onAuthStateChange((event) => {
+      if (event !== "USER_UPDATED") setTimeout(() => void subscribeRealtime(), 0);
+    });
     void subscribeRealtime();
     void sync.run();
   }

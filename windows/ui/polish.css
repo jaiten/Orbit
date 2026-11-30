@@ -2861,6 +2861,23 @@ body[data-view="calendar"] .cal-more {
   border: 1px solid var(--line);
 }
 
+.today-board .today-task-card {
+  padding: 0;
+  background: var(--well);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.today-board .today-task-card + .today-task-card {
+  margin-top: 12px;
+}
+.today-board .today-task-card > .section-label {
+  padding: 12px 10px 8px;
+  margin: 0;
+}
+.today-board .today-task-card > .check-list {
+  border: 0;
+}
+
 /* No separate title bar on Windows: the page reaches the top, the window buttons sit over its top
    right, and a strip along the top drags the window. Controls in that strip stay clickable, and
    anything pinned to the top starts below it. */

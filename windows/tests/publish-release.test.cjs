@@ -14,8 +14,7 @@ test("a release stays in draft until every asset is present, then repeated runs 
     "Orbit-Setup-0.3.4.exe.blockmap",
     "Orbit-0.3.4.exe",
     "Orbit-Setup.exe",
-    "Orbit-Mac-Apple-Silicon.dmg",
-    "Orbit-Mac-Intel.dmg",
+    "Orbit-Mac.dmg",
   ];
   let release = null;
   let omitAsset = true;
@@ -32,7 +31,7 @@ test("a release stays in draft until every asset is present, then repeated runs 
       case "upload":
         uploads++;
         release.assets = files
-          .filter((name) => !omitAsset || name !== "Orbit-Mac-Intel.dmg")
+          .filter((name) => !omitAsset || name !== "Orbit-Mac.dmg")
           .map((name) => ({ name, size: fs.statSync(path.join(dist, name)).size }));
         return "";
       case "edit":
@@ -46,10 +45,10 @@ test("a release stays in draft until every asset is present, then repeated runs 
   };
   try {
     // The fixed-name copy is made by publishRelease itself.
-    const versioned = [...files.slice(0, 4), "Orbit-0.3.4-arm64.dmg", "Orbit-0.3.4-x64.dmg"];
+    const versioned = [...files.slice(0, 4), "Orbit-0.3.4-universal.dmg"];
     versioned.slice(0, -1).forEach((name) => fs.writeFileSync(path.join(dist, name), name));
     const options = { version: "0.3.4", repo: "jaiten/Orbit", commit, dist, gh };
-    assert.throws(() => publishRelease(options), /Orbit-0.3.4-x64.dmg/);
+    assert.throws(() => publishRelease(options), /Orbit-0.3.4-universal.dmg/);
     assert.equal(release, null);
     fs.writeFileSync(path.join(dist, versioned.at(-1)), versioned.at(-1));
     assert.throws(() => publishRelease(options), /upload incomplete/);
@@ -62,8 +61,7 @@ test("a release stays in draft until every asset is present, then repeated runs 
       "Orbit-Setup-0.3.4.exe",
       "The fixed-name installer is the versioned one",
     );
-    assert.equal(fs.readFileSync(path.join(dist, "Orbit-Mac-Apple-Silicon.dmg"), "utf8"), "Orbit-0.3.4-arm64.dmg");
-    assert.equal(fs.readFileSync(path.join(dist, "Orbit-Mac-Intel.dmg"), "utf8"), "Orbit-0.3.4-x64.dmg");
+    assert.equal(fs.readFileSync(path.join(dist, "Orbit-Mac.dmg"), "utf8"), "Orbit-0.3.4-universal.dmg");
     const count = uploads;
     assert.match(publishRelease(options), /already published/);
     assert.equal(uploads, count, "A public release must not be overwritten");

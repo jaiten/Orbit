@@ -83,6 +83,8 @@ const shared = Object.fromEntries(
     "orderedLists",
     "bindToday",
     "bindTodayBoard",
+    "publishTodayLayout",
+    "receiveTodayLayout",
     "editingTodayLayout",
     "renderLists",
     "openList",

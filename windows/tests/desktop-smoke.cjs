@@ -89,6 +89,9 @@ const remove = (folder) => {
     await p.getByRole("textbox", { name: "New task", exact: true }).fill("Inline walk");
     await p.getByRole("textbox", { name: "New task", exact: true }).press("Enter");
     await p.getByRole("checkbox", { name: "Complete Inline walk", exact: true }).waitFor();
+    const tasksTop = (await p.locator(".today-task-card").boundingBox()).y;
+    const upcomingTop = (await p.locator('[data-today-panel="upcoming"]').boundingBox()).y;
+    if (Math.abs(tasksTop - upcomingTop) > 1) throw Error("Today task and upcoming cards are misaligned");
     if (await p.locator("dialog[open]").count()) throw Error("Inline capture opened a dialog");
     if (await p.getByRole("textbox", { name: "New task", exact: true }).inputValue())
       throw Error("Inline draft did not clear");

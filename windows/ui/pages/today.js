@@ -295,8 +295,8 @@ function renderToday(tasks, allHabits) {
   const eyebrow = longDate(day);
   const agenda = `      ${focusBanner()}
       ${conflictBanner()}
-      ${timed.length ? sectionLabel("On the agenda", "Time blocks") + checklist(timed) : ""}
-      ${untimed.length ? sectionLabel("To-dos") + checklist(untimed) : ""}
+      ${timed.length ? `<section class="card today-task-card">${sectionLabel("On the agenda", "Time blocks")}${checklist(timed)}</section>` : ""}
+      ${untimed.length ? `<section class="card today-task-card">${sectionLabel("To-dos")}${checklist(untimed)}</section>` : ""}
       ${
         open.length
           ? ""
@@ -501,6 +501,7 @@ function bindToday() {
   });
   const setSplit = (on) => {
     localStorage.setItem("todayHabitsSplit", on ? "on" : "off");
+    publishTodayLayout();
     render();
   };
   document.querySelectorAll("[data-split-habits]").forEach((button) => {
@@ -516,6 +517,7 @@ function bindToday() {
       const visibility = { heatmap: false, ...JSON.parse(localStorage.getItem("todayPanelVisibility") || "{}") };
       visibility[toggle.dataset.panelVisible] = toggle.checked;
       localStorage.setItem("todayPanelVisibility", JSON.stringify(visibility));
+      publishTodayLayout();
       render();
     };
   });
@@ -532,6 +534,7 @@ function bindToday() {
     (button) =>
       (button.onclick = () => {
         localStorage.setItem("upcomingDays", button.dataset.upcomingDays);
+        publishTodayLayout();
         render();
       }),
   );
@@ -539,6 +542,7 @@ function bindToday() {
     (button) =>
       (button.onclick = () => {
         localStorage.setItem("overallProgressRange", button.dataset.overallRange);
+        publishTodayLayout();
         render();
       }),
   );

@@ -5,18 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  build-and-test:
+  package:
     timeout-minutes: 20
-    strategy:
-      matrix:
-        include:
-          - runner: macos-26
-            arch: arm64
-            bundle: mac-arm64
-          - runner: macos-15-intel
-            arch: x64
-            bundle: mac
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: windows
@@ -30,19 +21,39 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      - name: Package Mac app for testing
-        run: npm run pack:mac -- --${{ matrix.arch }} -c.mac.identity=-
-      - name: Verify the Mac package
+      - run: npm run pack:mac -- --universal -c.mac.identity=-
+      - name: Verify the universal app and disk image
         run: |
-          codesign --verify --deep --strict "dist/${{ matrix.bundle }}/Orbit.app"
-          hdiutil verify -quiet dist/Orbit-*-${{ matrix.arch }}.dmg
-      - name: Smoke test the packaged app
-        run: |
-          export ORBIT_TEST_EXECUTABLE="$PWD/dist/${{ matrix.bundle }}/Orbit.app/Contents/MacOS/Orbit"
-          npm run test:desktop
+          lipo -verify_arch arm64 x86_64 dist/mac-universal/Orbit.app/Contents/MacOS/Orbit
+          codesign --verify --deep --strict dist/mac-universal/Orbit.app
+          hdiutil verify -quiet dist/Orbit-*-universal.dmg
+      - name: Smoke test on Intel
+        run: ORBIT_TEST_EXECUTABLE="$PWD/dist/mac-universal/Orbit.app/Contents/MacOS/Orbit" npm run test:desktop
       - uses: actions/upload-artifact@v7
         with:
-          name: Orbit-Mac-${{ matrix.arch }}
-          path: windows/dist/Orbit-*-${{ matrix.arch }}.dmg
+          name: Orbit-Mac
+          path: windows/dist/Orbit-*-universal.dmg
           compression-level: 0
           if-no-files-found: error
+  smoke-apple-silicon:
+    needs: package
+    timeout-minutes: 15
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: Orbit-Mac
+          path: windows/dist
+      - working-directory: windows
+        run: |
+          npm ci
+          mount="$RUNNER_TEMP/orbit-mac"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" dist/Orbit-*-universal.dmg
+          trap 'hdiutil detach "$mount"' EXIT
+          ORBIT_TEST_EXECUTABLE="$mount/Orbit.app/Contents/MacOS/Orbit" npm run test:desktop

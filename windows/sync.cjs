@@ -132,6 +132,14 @@ class Sync {
         return;
       }
       this.store.bind(session.user.id);
+      if (this.syncTodayLayout) {
+        try {
+          await this.syncTodayLayout(session.user.id);
+        } catch (error) {
+          // This preference can retry independently of tasks, notes and habits.
+          console.warn("Orbit Today layout sync:", error.code || error.name);
+        }
+      }
       // Photos of records waiting to upload; every record's after a full check is due (see needsFull).
       if (this.beforeUpload)
         await this.beforeUpload(

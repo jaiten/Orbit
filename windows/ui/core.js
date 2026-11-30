@@ -403,7 +403,7 @@ async function load(force = false) {
   readEdits = localEdits;
   const signature =
     readSeq !== null
-      ? JSON.stringify([readGeneration, readSeq, next.email, next.configured, next.recoveryReady])
+      ? JSON.stringify([readGeneration, readSeq, next.email, next.configured, next.recoveryReady, next.todayLayout])
       : JSON.stringify({
           records: next.records.map((r) => ({
             key: r.key,
@@ -414,6 +414,7 @@ async function load(force = false) {
           email: next.email,
           configured: next.configured,
           recoveryReady: next.recoveryReady,
+          todayLayout: next.todayLayout,
         });
   const notice = next.accountNotice;
   state = next;
@@ -447,6 +448,7 @@ async function load(force = false) {
     setTimeout(flushPending, 0);
     return;
   }
+  receiveTodayLayout(next.todayLayout);
   contentSignature = signature;
   pendingRender = false;
   render();

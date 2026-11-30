@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("orbit", {
   removeDevice: (id) => ipcRenderer.invoke("remove-device", id),
   batch: (changes) => ipcRenderer.invoke("batch", changes),
   read: (since) => ipcRenderer.invoke("read", since),
+  saveTodayLayout: (layout, seed = false) => ipcRenderer.invoke("today-layout", { layout, seed }),
   put: (key, payload, deleted) => ipcRenderer.invoke("put", { key, payload, deleted }),
   auth: async (mode, email, password) => {
     const result = await ipcRenderer.invoke("auth", { mode, email, password });
