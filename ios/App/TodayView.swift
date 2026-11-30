@@ -52,7 +52,9 @@ struct TodayView: View {
         let key = PlannerLogic.dayKey(day), today = PlannerLogic.today
         // Tasks finished on another day are skipped by their time alone, before any day is worked out.
         let end = Calendar.current.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86_400)
-        let activeTags = SomedayRules.activeTags(on: day, rules: SomedayRules.decode(visibilityData), bridge: calendars)
+        let rules = SomedayRules.decode(visibilityData)
+        let activeTags = SomedayRules.activeTags(on: day, rules: rules, bridge: calendars)
+        let ruled = Set(rules.map(\.tag))
         var result = DaySnapshot()
         result.relevant = tasks.filter { task in
             if task.note { return false }
@@ -61,6 +63,10 @@ struct TodayView: View {
                 if shifted < day || shifted >= end { return false }
             }
             let item = TodayRules.item(task)
+            // A ruled @tag decides for an open task wherever it's filed (as on Windows).
+            if task.completedAt == nil, SomedayRules.governs(task.title, ruled: ruled) {
+                return key == today && SomedayRules.governedOnToday(task.title, deadline: item.deadline, today: today, active: activeTags)
+            }
             if item.someday && !activeTags.isEmpty && !SomedayRules.tags(in: task.title).isDisjoint(with: activeTags) {
                 return true
             }

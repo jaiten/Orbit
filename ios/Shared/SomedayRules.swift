@@ -77,6 +77,17 @@ enum SomedayRules {
         }.map(\.tag))
     }
 
+    /// Whether an open task belongs to a rule on Today: its title carries a tag that has a rule, wherever the
+    /// task is filed (made before the rule, or tagged later). It then shows only on matching days or when due.
+    static func governs(_ title: String, ruled: Set<String>) -> Bool {
+        !ruled.isEmpty && !tags(in: title).isDisjoint(with: ruled)
+    }
+    /// On Today for `today`, for an open task a rule governs (Windows: pages/today.js).
+    static func governedOnToday(_ title: String, deadline: String?, today: String, active: Set<String>) -> Bool {
+        if let deadline, deadline <= today { return true }
+        return isSomedayShown(title, active: active)
+    }
+
     /// Whether a task is on Today for `day`: a Someday task with an active @tag, otherwise the usual rules.
     static func isSomedayShown(_ title: String, active: Set<String>) -> Bool {
         !active.isEmpty && !tags(in: title).isDisjoint(with: active)

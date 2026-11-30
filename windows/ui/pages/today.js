@@ -262,11 +262,22 @@ function renderToday(tasks, allHabits) {
   // Today is always the current day; past days are reviewed in Calendar.
   const day = today();
   const activeTags = activeSomedayTags(day);
-  const relevant = tasks.filter(
-    (t) =>
+  const ruled = new Set(somedayRules().map((rule) => rule.tag));
+  const relevant = tasks.filter((t) => {
+    // A task with a ruled @tag follows its rule, wherever it is filed (made before the rule, or tagged
+    // later in the editor): open, it shows only on a matching day or when it's due.
+    const governed =
+      !t.completedAt && ruled.size && [...OrbitSomedayRules.tags(t.title || "")].some((tag) => ruled.has(tag));
+    if (governed) {
+      const item = planItem(t);
+      const due = !!item.deadline && item.deadline <= day;
+      return due || OrbitSomedayRules.onToday(t, day, activeTags, plannerDay);
+    }
+    return (
       OrbitPlanner.onDay(planItem(t), day, day) ||
-      (t.listID === SOMEDAY && OrbitSomedayRules.onToday(t, day, activeTags, plannerDay)),
-  );
+      (t.listID === SOMEDAY && OrbitSomedayRules.onToday(t, day, activeTags, plannerDay))
+    );
+  });
   const habits = allHabits.filter((h) => (!h.createdAt || plannerDay(h.createdAt) <= day) && dueOn(h));
   const open = relevant.filter((t) => !t.completedAt),
     complete = relevant.filter((t) => t.completedAt);

@@ -81,8 +81,12 @@ struct DayProvider: TimelineProvider {
             let allTasks = try context.fetch(FetchDescriptor<PlannerTask>())
             // Someday tasks whose @tag rule matches today count, as on Today.
             let active = widgetSomedayTags()
+            let ruled = Set(SomedayRules.rules.map(\.tag))
             func onToday(_ task: PlannerTask) -> Bool {
                 let item = TodayRules.item(task)
+                if task.completedAt == nil, SomedayRules.governs(task.title, ruled: ruled) {
+                    return SomedayRules.governedOnToday(task.title, deadline: item.deadline, today: PlannerLogic.today, active: active)
+                }
                 if item.someday, SomedayRules.isSomedayShown(task.title, active: active) {
                     return task.completedAt.map { PlannerLogic.plannerDay($0) == PlannerLogic.today } ?? true
                 }
