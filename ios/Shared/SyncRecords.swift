@@ -18,16 +18,16 @@ import SwiftData
 }
 
 @MainActor enum SyncRecords {
-    static func json(_ object: Any) throws -> String {
+    nonisolated static func json(_ object: Any) throws -> String {
         String(data: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), encoding: .utf8)!
     }
     static func object(_ string: String) throws -> [String: Any] {
         guard let object = try JSONSerialization.jsonObject(with: Data(string.utf8)) as? [String: Any] else { throw CocoaError(.coderReadCorrupt) }
         return object
     }
-    static func stamp(_ date: Date?) -> Any { date.map { $0.timeIntervalSince1970 * 1000 } ?? NSNull() }
-    static func id(_ uuid: UUID?) -> Any { uuid.map { $0.uuidString.lowercased() } ?? NSNull() }
-    static func payload(_ t: PlannerTask) -> [String: Any] {
+    nonisolated static func stamp(_ date: Date?) -> Any { date.map { $0.timeIntervalSince1970 * 1000 } ?? NSNull() }
+    nonisolated static func id(_ uuid: UUID?) -> Any { uuid.map { $0.uuidString.lowercased() } ?? NSNull() }
+    nonisolated static func payload(_ t: PlannerTask) -> [String: Any] {
         var payload: [String: Any] = ["conversionData": t.conversionData ?? NSNull() as Any, "id": id(t.id), "title": t.title, "notes": t.notes, "listID": id(t.listID), "dueDate": t.hasTime ? stamp(t.dueDate) : NSNull(), "localDate": t.day ?? NSNull() as Any, "hasTime": t.hasTime, "durationMinutes": t.durationMinutes, "reminders": t.reminders.map { $0.timeIntervalSince1970 * 1000 }, "recurrenceRule": t.recurrenceRule, "priority": t.priority, "tags": t.tags, "subtasks": t.subtasks.map { ["id": id($0.id), "title": $0.title, "completed": $0.completed] }, "completedAt": stamp(t.completedAt), "nextOccurrenceID": id(t.nextOccurrenceID), "sortOrder": t.sortOrder, "updatedAt": stamp(t.updatedAt)]
         if let tracking = t.progressTracking { payload["progressTracking"] = tracking }
         if let started = t.startedAt { payload["startedAt"] = stamp(started) }
@@ -45,28 +45,28 @@ import SwiftData
         } }
         return payload
     }
-    static func payload(_ h: Habit) -> [String: Any] {
+    nonisolated static func payload(_ h: Habit) -> [String: Any] {
         var payload: [String: Any] = ["conversionData": h.conversionData ?? NSNull() as Any, "id": id(h.id), "title": h.title, "frequencyRule": h.frequencyRule, "target": h.target, "color": h.color, "icon": h.icon, "reminderMinutes": h.reminderMinutes ?? NSNull() as Any, "nudgeMinutes": h.nudgeMinutes ?? NSNull() as Any, "createdAt": stamp(h.createdAt), "updatedAt": stamp(h.updatedAt)]
         // Only a counter with a goal carries these, as on Windows (and in shared/test-cases/export-sample.json).
         if let goal = h.goal { payload["goal"] = goal }
         if let kind = h.goalKind { payload["goalKind"] = kind }
         return payload
     }
-    static func payload(_ l: HabitLog) -> [String: Any] {
+    nonisolated static func payload(_ l: HabitLog) -> [String: Any] {
         ["id": id(l.id), "habitID": id(l.habitID), "dayKey": l.dayKey, "count": l.count, "updatedAt": stamp(l.updatedAt)]
     }
-    static func payload(_ l: TaskList) -> [String: Any] {
+    nonisolated static func payload(_ l: TaskList) -> [String: Any] {
         var payload: [String: Any] = ["id": id(l.id), "name": l.name, "color": l.color, "sortOrder": l.sortOrder, "updatedAt": stamp(l.updatedAt)]
         if let kind = l.kind { payload["kind"] = kind }
         if l.locked == true { payload["locked"] = true }
         if l.hidden == true { payload["hidden"] = true }
         return payload
     }
-    static func payload(_ i: IdeaPrompt) -> [String: Any] {
+    nonisolated static func payload(_ i: IdeaPrompt) -> [String: Any] {
         ["id": id(i.id), "text": i.text, "shownAt": stamp(i.shownAt), "dismissed": i.dismissed, "updatedAt": stamp(i.updatedAt)]
     }
     /// The synced key of a planner model ("tasks/<id>", "habit_logs/<habit id>-<day>"), nil for anything else.
-    static func key(_ model: any PersistentModel) -> String? {
+    nonisolated static func key(_ model: any PersistentModel) -> String? {
         switch model {
         case let t as PlannerTask: "tasks/" + t.id.uuidString.lowercased()
         case let h as Habit: "habits/" + h.id.uuidString.lowercased()
@@ -78,7 +78,7 @@ import SwiftData
         }
     }
     /// A planner model's key and payload, nil for anything else (such as outbox entries).
-    static func record(_ model: any PersistentModel) throws -> (key: String, payload: String)? {
+    nonisolated static func record(_ model: any PersistentModel) throws -> (key: String, payload: String)? {
         guard let key = key(model) else { return nil }
         switch model {
         case let t as PlannerTask: return (key, try json(payload(t)))
@@ -120,6 +120,49 @@ import SwiftData
         try add(context.fetch(FetchDescriptor<TaskList>()))
         try add(context.fetch(FetchDescriptor<IdeaPrompt>()))
         return result
+    }
+    /// The full check's reading half, off the main thread: a separate context reads every item and every
+    /// outbox entry and returns the keys whose stored payload differs (`changed`) or whose item is gone
+    /// (`removed`). Nothing is written; `captureCandidates` re-reads each key on the main context first,
+    /// so an edit made meanwhile is never overwritten. Preferences are left to the main context.
+    nonisolated static func candidates(in container: ModelContainer) async throws -> (changed: Set<String>, removed: Set<String>) {
+        try await Task.detached(priority: .utility) {
+            let context = ModelContext(container)
+            var current: [String: String] = [:]
+            func add(_ models: [any PersistentModel]) throws {
+                for model in models { if let record = try record(model) { current[record.key] = record.payload } }
+            }
+            try add(context.fetch(FetchDescriptor<PlannerTask>()))
+            try add(context.fetch(FetchDescriptor<Habit>()))
+            try add(context.fetch(FetchDescriptor<HabitLog>()))
+            try add(context.fetch(FetchDescriptor<TaskList>()))
+            try add(context.fetch(FetchDescriptor<IdeaPrompt>()))
+            var changed = Set<String>(), removed = Set<String>(), seen = Set<String>()
+            for entry in try context.fetch(FetchDescriptor<SyncEntry>()) where entry.key != "owner" && !entry.key.hasPrefix("preferences/") {
+                seen.insert(entry.key)
+                if let payload = current[entry.key] { if payload != entry.payload || entry.tombstone { changed.insert(entry.key) } }
+                else if !entry.tombstone { removed.insert(entry.key) }
+            }
+            for key in current.keys where !seen.contains(key) { changed.insert(key) }
+            return (changed, removed)
+        }.value
+    }
+    /// The full check's writing half, on the main context: records `candidates` (re-read here) and the
+    /// preferences in the outbox, as `capture(_:)` would. Returns how many outbox entries it queued.
+    @discardableResult
+    static func captureCandidates(_ context: ModelContext, changed: Set<String>, removed: Set<String>) throws -> Int {
+        var records = try preferenceSnapshots(), gone = Set<String>()
+        for key in changed.union(removed) {
+            if let payload = try snapshot(key: key, context: context) { records[key] = payload } else if removed.contains(key) { gone.insert(key) }
+        }
+        let preferences = try context.fetch(FetchDescriptor<SyncEntry>(predicate: #Predicate { $0.key.starts(with: "preferences/") }))
+        for entry in preferences where records[entry.key] == nil { gone.insert(entry.key) }
+        var entries = try self.entries(Set(records.keys).union(gone), context: context)
+        for entry in preferences { entries[entry.key] = entry }
+        let mutations = entries.mapValues(\.mutation)
+        capture(context, records: records, removed: gone, entries: entries)
+        let after = try self.entries(Set(records.keys).union(gone), context: context)
+        return after.values.filter { mutations[$0.key] != $0.mutation }.count
     }
     /// One record as it is stored on this device now, reading only that item (nil if it isn't here).
     static func snapshot(key: String, context: ModelContext) throws -> String? {

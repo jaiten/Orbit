@@ -83,6 +83,15 @@ class Store {
       )
       .get();
   }
+  /** Each record's server revision by key, without payloads (for sync's full check). */
+  revisions() {
+    return new Map(
+      this.db
+        .prepare("SELECT key,revision FROM records")
+        .all()
+        .map((r) => [r.key, r.revision]),
+    );
+  }
   /** The latest change number: every write raises it. */
   seq() {
     return this.db.prepare("SELECT COALESCE(MAX(seq),0) AS seq FROM records").get().seq;
@@ -183,7 +192,8 @@ class Store {
   clearPlanner() {
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      this.db.exec("DELETE FROM records; DELETE FROM settings WHERE key='owner';");
+      // The sync cursor goes too, so a later sign-in downloads everything again.
+      this.db.exec("DELETE FROM records; DELETE FROM settings WHERE key IN ('owner','sync_cursor','sync_full_at');");
       this.setting("generation", String(Date.now()));
       this.db.exec("COMMIT");
     } catch (e) {

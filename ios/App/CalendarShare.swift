@@ -19,7 +19,7 @@ import Foundation
         guard let source = calendar.source else { return false }
         return source.sourceType == .local || (source.sourceType == .calDAV && source.title == "iCloud")
     }
-    static func owns(_ key: String) -> Bool { key.hasPrefix("calendars/") || key.hasPrefix("events/") }
+    nonisolated static func owns(_ key: String) -> Bool { key.hasPrefix("calendars/") || key.hasPrefix("events/") }
 
     /// This installation's id, so records shared by other devices are left alone.
     static var device: String {

@@ -178,7 +178,7 @@ app.whenReady().then(async () => {
   });
   void calendarAccounts.refresh();
   const notePhotos = new NotePhotos(path.join(app.getPath("userData"), "note-photos"));
-  sync.beforeUpload = (uid) => notePhotos.uploadPending(store.rows(), client, uid);
+  sync.beforeUpload = (uid, all) => notePhotos.uploadPending(all ? store.rows() : store.dirtyRows(), client, uid);
   plannerTools = new PlannerTools(store);
   recoveryHandler = async () => {
     const raw = pendingRecoveryURL;

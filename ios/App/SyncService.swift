@@ -127,8 +127,11 @@ import OSLog
         defer { busy = false; syncing = false }
         try await eraseRemotePhotos()
         _ = try await request("/rest/v1/rpc/orbit_delete_account", body: [:])
+        let uid = (session?["user"] as? [String: Any])?["id"] as? String
         try saveSession(nil)
         try SyncRecords.erasePlanner(context)
+        // The planner is empty again: a later sign-in starts with the full check.
+        if let uid { SyncCursor(user: uid).reset() }
         NotePhotos.eraseLocal()
         lastDeviceCheck = .distantPast
         status = "Account and synced data deleted"
@@ -142,7 +145,7 @@ import OSLog
         guard session != nil else { return }
         busy = true; syncing = true; again = false
         let started = Date.now
-        var uploaded = 0, pulled = 0
+        var uploaded = 0, pulled = 0, listed = 0, applied = 0
         defer {
             busy = false; syncing = false
             if again { let full = againFull; Task { await self.run(context, uploadOnly: !full && self.realtime.listening) } }
@@ -157,16 +160,22 @@ import OSLog
                 Task { await self?.run(context) }
             } }
             try SyncRecords.bind(uid, context: context)
-            // Each edit records itself (Mutations.save); the full check that reads everything is a safety net,
-            // so it runs when Orbit opens and then at most every few minutes, not after every tick.
-            let fullCheck = Date.now.timeIntervalSince(lastFullCapture) > 300
-            if fullCheck { try SyncRecords.capture(context); lastFullCapture = .now }
+            // Each edit records itself (Mutations.save); the local check that compares every item with the
+            // outbox is a safety net. It runs when Orbit opens and then every half hour, reading off the main
+            // thread; only the keys it finds are re-read and recorded here.
+            var captured = 0
+            if Date.now.timeIntervalSince(lastFullCapture) > 1800 {
+                let found = try await SyncRecords.candidates(in: context.container)
+                captured = try SyncRecords.captureCandidates(context, changed: found.changed, removed: found.removed)
+                lastFullCapture = .now
+            }
             try context.save(); status = "Syncing…"
-            try await uploadPhotos(context, uid: uid)
             for entry in try context.fetch(FetchDescriptor<SyncEntry>(predicate: #Predicate { $0.conflict != nil })) {
                 try receive(try SyncRecords.object(entry.conflict!), context: context)
             }
             let pending = try context.fetch(FetchDescriptor<SyncEntry>(predicate: #Predicate { $0.dirty && $0.conflict == nil && $0.key != "owner" }))
+            // Photos go up before the notes that show them: those of notes waiting to upload, or all after the local check.
+            try await uploadPhotos(context, uid: uid, keys: captured > 0 || lastFullCapture > started ? nil : Set(pending.map(\.key)))
             for entry in pending {
                 let mutation = entry.mutation
                 let body: [String: Any] = ["p_key": entry.key, "p_payload": try SyncRecords.object(entry.payload), "p_deleted": entry.tombstone, "p_base": entry.revision, "p_mutation": mutation]
@@ -183,47 +192,47 @@ import OSLog
                 if waiting > 0 { again = true }
                 return
             }
-            // A light list of every key and revision first; only records newer than this device's copy are
-            // downloaded and applied. (Downloading and checking every record on each 20-second pass, on the
-            // main thread, stalled scrolling more as history grew.)
-            var light = FetchDescriptor<SyncEntry>(); light.propertiesToFetch = [\.key, \.revision]
-            let known = Dictionary(try context.fetch(light).map { ($0.key, $0.revision) }, uniquingKeysWith: max)
-            var stale: [String] = [], calendarRevisions: [String: Int] = [:], offset = 0
-            while true {
-                guard let rows = try await request("/rest/v1/orbit_records?select=key,revision&order=key&limit=1000&offset=\(offset)") as? [[String: Any]] else { throw CocoaError(.coderReadCorrupt) }
-                for row in rows {
-                    guard let key = row["key"] as? String, let revision = row["revision"] as? Int else { continue }
-                    if CalendarShare.owns(key) { calendarRevisions[key] = revision }
-                    else if revision > (known[key] ?? 0) { stale.append(key) }
-                }
-                if rows.count < 1000 { break }; offset += 1000
+            // Only records changed since the last pass (see SyncPull); the full key/revision check runs on the
+            // first sync, every few hours, and while the server has no change stamps.
+            let cursor = SyncCursor(user: uid)
+            let transport = RestTransport(base: base, key: key, token: session?["access_token"] as? String ?? "")
+            let get: SyncPull.Get = { try await transport.get($0) }
+            func fullPull() async throws -> SyncPull.Result {
+                var light = FetchDescriptor<SyncEntry>(); light.propertiesToFetch = [\.key, \.revision]
+                let known = Dictionary(try context.fetch(light).map { ($0.key, $0.revision) }, uniquingKeysWith: max)
+                return try await SyncPull.full(known: known, isCalendar: { CalendarShare.owns($0) }, get: get)
             }
-            if stale.count > 400 {
-                // Mostly new to this device (a first sync): whole pages are fewer requests than batches of keys.
-                let wanted = Set(stale)
-                var page = 0
-                while true {
-                    guard let rows = try await request("/rest/v1/orbit_records?select=*&order=key&limit=500&offset=\(page)") as? [[String: Any]] else { throw CocoaError(.coderReadCorrupt) }
-                    for row in rows where wanted.contains(row["key"] as? String ?? "") { try receive(row, context: context) }
-                    if rows.count < 500 { break }; page += 500
+            var result: SyncPull.Result
+            if !SyncPull.needsFull(cursor: cursor.cursor, lastFull: cursor.lastFull), let since = cursor.cursor {
+                do { result = try await SyncPull.changes(since: since, get: get) }
+                catch where SyncPull.missingStamps(error) { result = try await fullPull() }
+            } else { result = try await fullPull() }
+            var calendarRowsChanged = false, legacyRepeats = false
+            for record in result.rows {
+                if CalendarShare.owns(record["key"] as? String ?? "") { calendarRowsChanged = true; continue }
+                if try receive(record, context: context) {
+                    applied += 1
+                    if !((record["payload"] as? [String: Any])?["recurrenceRule"] as? String ?? "").isEmpty { legacyRepeats = true }
                 }
-            } else {
-                for record in try await records(stale) { try receive(record, context: context) }
             }
-            pulled = stale.count
+            pulled = result.fetched; listed = result.listed
+            cursor.cursor = result.cursor
+            if result.full { cursor.lastFull = .now }
             // Calendars: only when a shared calendar record changed, the iPhone's calendars changed, or every few minutes.
-            let calendarsChanged = calendarRevisions != lastCalendarRevisions || CalendarBridge.shared.changeCount != lastCalendarChange
+            let calendarsChanged = calendarRowsChanged || (result.full && result.calendarRevisions != lastCalendarRevisions) || CalendarBridge.shared.changeCount != lastCalendarChange
             if calendarsChanged || Date.now.timeIntervalSince(lastCalendarShare) > 300 {
                 let calendarRecords = try await records(prefix: "calendars/") + records(prefix: "events/")
                 try await CalendarShare.sync(calendarRecords) { key, payload, deleted, base in
                     // A refused write means another device changed the record first; the next sync looks again.
                     _ = try await self.request("/rest/v1/rpc/orbit_put", body: ["p_key": key, "p_payload": payload, "p_deleted": deleted, "p_base": base, "p_mutation": UUID().uuidString.lowercased()])
                 }
-                lastCalendarRevisions = calendarRevisions; lastCalendarChange = CalendarBridge.shared.changeCount; lastCalendarShare = .now
+                if result.full { lastCalendarRevisions = result.calendarRevisions }
+                lastCalendarChange = CalendarBridge.shared.changeCount; lastCalendarShare = .now
             }
-            let changed = uploaded > 0 || pulled > 0 || fullCheck
-            // Records from older devices may still contain repeating tasks.
-            if changed, try Migrations.run(context) > 0 { again = true }
+            let changed = uploaded > 0 || applied > 0 || captured > 0
+            // Records from older devices may still contain repeating tasks. Orbit converts its own at launch,
+            // so this looks again only when such a record arrived, or after a full check.
+            if legacyRepeats || (result.full && changed), try Migrations.run(context) > 0 { again = true }
             // Counts, not every entry: this runs on every pass.
             let conflicts = try context.fetchCount(FetchDescriptor<SyncEntry>(predicate: #Predicate { $0.conflict != nil }))
             let waiting = try context.fetchCount(FetchDescriptor<SyncEntry>(predicate: #Predicate { $0.dirty && $0.conflict == nil && $0.key != "owner" }))
@@ -231,25 +240,12 @@ import OSLog
             // Widgets and reminders are rebuilt only when something actually changed.
             if changed { WidgetCenter.shared.reloadAllTimelines(); try await refreshReminders(context) }
             if waiting > 0 { again = true }
-            logger.info("completed duration_ms=\(Int(Date.now.timeIntervalSince(started) * 1000), privacy: .public) uploaded=\(uploaded, privacy: .public) pulled=\(pulled, privacy: .public)")
+            logger.info("completed duration_ms=\(Int(Date.now.timeIntervalSince(started) * 1000), privacy: .public) mode=\(result.full ? "full" : "changes", privacy: .public) listed=\(listed, privacy: .public) pulled=\(pulled, privacy: .public) applied=\(applied, privacy: .public) uploaded=\(uploaded, privacy: .public) captured=\(captured, privacy: .public)")
         } catch {
             again = false; status = "Saved locally · " + error.localizedDescription
             let value = error as NSError
             logger.error("failed duration_ms=\(Int(Date.now.timeIntervalSince(started) * 1000), privacy: .public) domain=\(value.domain, privacy: .public) code=\(value.code, privacy: .public)")
         }
-    }
-    /// Full records for these keys, a batch at a time.
-    private func records(_ keys: [String]) async throws -> [[String: Any]] {
-        var result: [[String: Any]] = []
-        for start in stride(from: 0, to: keys.count, by: 80) {
-            let list = keys[start..<min(start + 80, keys.count)].map { "\"" + $0 + "\"" }.joined(separator: ",")
-            var parts = URLComponents()
-            parts.queryItems = [URLQueryItem(name: "select", value: "*"), URLQueryItem(name: "key", value: "in.(" + list + ")")]
-            guard let query = parts.percentEncodedQuery,
-                  let rows = try await request("/rest/v1/orbit_records?" + query) as? [[String: Any]] else { throw CocoaError(.coderReadCorrupt) }
-            result += rows
-        }
-        return result
     }
     /// Every record whose key starts with `prefix`, a page at a time.
     private func records(prefix: String) async throws -> [[String: Any]] {
@@ -280,8 +276,15 @@ import OSLog
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw CocoaError(.fileReadNoPermission) }
         return data
     }
-    private func uploadPhotos(_ context: ModelContext, uid: String) async throws {
-        for task in try context.fetch(FetchDescriptor<PlannerTask>()) {
+    /// Uploads photos not yet on the server: of the tasks with these outbox `keys`, or of every task (nil).
+    private func uploadPhotos(_ context: ModelContext, uid: String, keys: Set<String>?) async throws {
+        var descriptor = FetchDescriptor<PlannerTask>()
+        if let keys {
+            let ids = keys.compactMap { $0.hasPrefix("tasks/") ? UUID(uuidString: String($0.dropFirst(6))) : nil }
+            guard !ids.isEmpty else { return }
+            descriptor.predicate = #Predicate { ids.contains($0.id) }
+        }
+        for task in try context.fetch(descriptor) {
             for photo in task.photos {
                 let file = try NotePhotos.file(photo.id)
                 let marker = file.appendingPathExtension("uploaded")
@@ -309,13 +312,14 @@ import OSLog
             _ = try await request("/storage/v1/object/" + NotePhotos.bucket, body: ["prefixes": paths], method: "DELETE")
         }
     }
-    private func receive(_ record: [String: Any], context: ModelContext) throws {
+    /// Applies one server record; true when it changed anything on this device.
+    @discardableResult private func receive(_ record: [String: Any], context: ModelContext) throws -> Bool {
         guard let key = record["key"] as? String, let revision = record["revision"] as? Int, let payload = record["payload"] as? [String: Any] else { throw CocoaError(.coderReadCorrupt) }
         // Reads only this record's entry: a sync looks at every record, so reading them all here made
         // each sync take time proportional to the square of the planner's size.
         let old = try SyncRecords.entries([key], context: context)[key]
         // Most records are already up to date: nothing to do (both branches below need a newer revision).
-        if let old, revision <= old.revision { return }
+        if let old, revision <= old.revision { return false }
         let value = try SyncRecords.json(payload), deleted = record["deleted"] as? Bool ?? false
         if let old, old.dirty {
             if revision > old.revision {
@@ -330,15 +334,17 @@ import OSLog
                     if old.dirty { old.mutation = UUID().uuidString.lowercased(); again = true }
                 } else { old.conflict = try SyncRecords.json(record) }
                 try context.save()
+                return true
             }
-            return
+            return false
         }
-        if let old, old.revision >= revision { return }
+        if let old, old.revision >= revision { return false }
         do {
             try SyncRecords.apply(record, context: context)
             let entry = old ?? SyncEntry(key: key, payload: value); if old == nil { context.insert(entry) }
             // Use the local canonical representation to avoid spurious re-uploads.
             entry.payload = try SyncRecords.snapshot(key: key, context: context) ?? value; entry.tombstone = deleted; entry.basePayload = value; entry.revision = revision; entry.dirty = false; entry.conflict = nil; entry.mutation = record["mutation"] as? String ?? UUID().uuidString.lowercased(); try context.save()
+            return true
         } catch { context.rollback(); throw error }
     }
     func resolve(_ entry: SyncEntry, local: Bool, context: ModelContext) async throws {
