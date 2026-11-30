@@ -647,6 +647,16 @@ app.whenReady().then(async () => {
         sync.again = false;
       }
     }
+    if (mode === "email-code") {
+      if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+        throw Error("Enter your email address");
+      const { error } = await client.auth.signInWithOtp({
+        email: email.trim(),
+        options: { shouldCreateUser: false },
+      });
+      if (error) throw error;
+      return;
+    }
     if (
       !["in", "up", "resend", "verify"].includes(mode) ||
       typeof email !== "string" ||

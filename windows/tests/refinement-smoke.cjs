@@ -152,6 +152,25 @@ const fs = require("node:fs");
     await p.waitForTimeout(100);
     assert.deepEqual(await p.evaluate(() => window.authCalls.at(-1)), { mode: "in", email: "tester@example.com" });
   }
+  await p.getByRole("button", { name: "Email me a sign-in code" }).click();
+  const signInCode = p.getByRole("textbox", { name: "Sign-in code", exact: true });
+  await signInCode.waitFor();
+  assert.deepEqual(await p.evaluate(() => window.authCalls.at(-1)), {
+    mode: "email-code",
+    email: "tester@example.com",
+  });
+  assert.equal(await p.getByRole("button", { name: "Send another code" }).isEnabled(), false);
+  const emailField = p.locator('#account input[name="email"]');
+  await emailField.fill("another@example.com");
+  assert.equal(await signInCode.isVisible(), false);
+  await emailField.fill("tester@example.com");
+  await signInCode.fill("12345");
+  const verifyCode = p.getByRole("button", { name: "Sign in with code", exact: true });
+  assert.equal(await verifyCode.isEnabled(), false);
+  await signInCode.fill("123456");
+  await verifyCode.click();
+  await signInCode.waitFor({ state: "hidden" });
+  assert.deepEqual(await p.evaluate(() => window.authCalls.at(-1)), { mode: "verify", email: "tester@example.com" });
   await p.getByRole("button", { name: "Back to settings" }).click();
   assert.equal(await p.locator("h1").innerText(), "Settings");
   await p.locator('[data-page="today"]').click();

@@ -128,6 +128,12 @@ struct ConnectedDevice: Identifiable {
         _ = try await request("/auth/v1/user", body: ["password": password], method: "PUT")
         recoveryReady = false
     }
+    func requestSignInCode(email: String) async throws {
+        _ = try await request("/auth/v1/otp", body: [
+            "email": email.trimmingCharacters(in: .whitespacesAndNewlines),
+            "create_user": false
+        ], authenticated: false)
+    }
     func resendConfirmation(email: String) async throws {
         _ = try await request("/auth/v1/resend?redirect_to=orbit%3A%2F%2Fauth", body: ["type": "signup", "email": email.trimmingCharacters(in: .whitespacesAndNewlines)], authenticated: false)
     }

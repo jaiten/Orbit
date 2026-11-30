@@ -60,12 +60,29 @@ private struct SignInSection: View {
     @State private var signingIn = false
     @State private var confirmationCode = ""
     @State private var resendAfter = Date.distantPast
+    @State private var signInCode = ""
+    @State private var signInCodeEmail = ""
+    @State private var codeResendAfter = Date.distantPast
+    @FocusState private var signInCodeFocused: Bool
+    private var emailAddress: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var awaitingCode: Bool { !signInCodeEmail.isEmpty && signInCodeEmail == emailAddress }
     private var validEmail: Bool {
         AuthInput.validEmail(email)
     }
     var body: some View {
         Section {
             TextField("Email", text: $email).textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                Button(awaitingCode ? "Send another code" : "Email me a sign-in code") { requestSignInCode() }
+                    .disabled(signingIn || !validEmail || timeline.date < codeResendAfter)
+            }
+            if awaitingCode {
+                Text("Check your email for a sign-in code.").font(.footnote).foregroundStyle(.secondary)
+                TextField("Sign-in code", text: $signInCode)
+                    .textContentType(.oneTimeCode).keyboardType(.numberPad).focused($signInCodeFocused)
+                Button("Sign in with code") { verifySignInCode() }
+                    .disabled(signingIn || signInCode.range(of: "^[0-9]{6}$", options: .regularExpression) == nil)
+            }
             SecureField("Password", text: $password).textContentType(.password)
             Button("Sign in") { authenticate(create: false) }.disabled(signingIn || !validEmail || password.isEmpty)
             Button("Forgot password?") {
@@ -87,6 +104,33 @@ private struct SignInSection: View {
             }
             Text("Use the same account on your PC. Everything stays available offline.").font(.footnote).foregroundStyle(.secondary)
         } header: { Text("Sign In") }
+    }
+    private func requestSignInCode() {
+        let destination = emailAddress
+        signingIn = true
+        Task {
+            defer { signingIn = false }
+            do {
+                try await sync.requestSignInCode(email: destination)
+                signInCode = ""
+                signInCodeEmail = destination
+                codeResendAfter = .now.addingTimeInterval(60)
+                signInCodeFocused = awaitingCode
+            } catch { message = error.localizedDescription }
+        }
+    }
+    private func verifySignInCode() {
+        let destination = emailAddress
+        let code = signInCode
+        signingIn = true
+        Task {
+            defer { signingIn = false }
+            do {
+                try await sync.confirm(email: destination, code: code, context: context)
+                signInCode = ""
+                password = ""
+            } catch { message = error.localizedDescription }
+        }
     }
     private func authenticate(create: Bool) {
         signingIn = true

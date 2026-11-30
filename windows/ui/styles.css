@@ -5197,6 +5197,10 @@ body[data-view="today"] .today-layout,
   }
 }
 
+#email-sign-in[hidden] {
+  display: none;
+}
+
 .task-detail-row {
   display: flex;
   align-items: end;
