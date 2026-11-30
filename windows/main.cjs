@@ -320,10 +320,11 @@ app.whenReady().then(async () => {
       testData: process.env.ORBIT_TEST_DATA,
     }),
   });
-  handle("updates", (command) => {
+  handle("updates", ({ command, version }) => {
     if (command === "status") return updates.snapshot();
     if (command === "check") return updates.check();
-    if (command === "install") return updates.install();
+    if (command === "prepare-install") return updates.prepareInstall();
+    if (command === "install") return updates.install(version);
     throw Error("Invalid update command");
   });
   app.on("before-quit", () => updates.stop());

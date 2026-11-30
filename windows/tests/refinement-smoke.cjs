@@ -75,6 +75,8 @@ const fs = require("node:fs");
         };
       },
       updates: async (command) => {
+        if (command === "prepare-install" && window.holdUpdateCheck)
+          await new Promise((resolve) => (window.releaseUpdateCheck = resolve));
         if (command === "check") {
           window.updateChecks++;
           if (["idle", "current", "error"].includes(updateState.status))
@@ -364,6 +366,18 @@ const fs = require("node:fs");
   await p.getByRole("button", { name: "Restart to update", exact: true }).click();
   assert.equal(await p.evaluate(() => window.updateInstalls), 0, "Settings restart discarded a draft on another page");
   await p.keyboard.press("Control+1");
+  await p.locator("#inline-task-input").fill("");
+  await p.getByRole("button", { name: "Dismiss message", exact: true }).click();
+  await p.evaluate(() => (window.holdUpdateCheck = true));
+  await p.locator("#restart-update").click();
+  await p.waitForFunction(() => !!window.releaseUpdateCheck);
+  await p.locator("#inline-task-input").fill("Draft started while checking");
+  await p.evaluate(() => {
+    window.holdUpdateCheck = false;
+    window.releaseUpdateCheck();
+  });
+  await p.locator("#notice").getByText("Finish or clear your draft before restarting to update.").waitFor();
+  assert.equal(await p.evaluate(() => window.updateInstalls), 0);
   await p.locator("#inline-task-input").fill("");
   await p.locator('[data-page="lists"]').click();
   await p.locator("#note-body").fill("Last edit before restart");

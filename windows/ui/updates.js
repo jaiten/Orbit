@@ -1,5 +1,6 @@
 // Update events touch only these controls, never re-render an editor while someone is typing.
 let updateStatus = { status: "unsupported", currentVersion: "", version: null, percent: 0 };
+let preparingUpdate = false;
 
 function updateControls(value = updateStatus) {
   updateStatus = value;
@@ -58,16 +59,31 @@ async function checkForUpdates() {
   }
 }
 
+function updateDraftIsOpen() {
+  return document.querySelector("dialog[open]") || inlineDraft.trim() || $("#inline-task-input")?.value.trim();
+}
+
 async function restartToUpdate() {
+  if (preparingUpdate) return;
+  preparingUpdate = true;
   try {
-    if (document.querySelector("dialog[open]") || inlineDraft.trim() || $("#inline-task-input")?.value.trim()) {
+    if (updateDraftIsOpen()) {
       showNotice("Finish or clear your draft before restarting to update.");
       return;
     }
+    const latest = await api.updates("prepare-install");
+    updateControls(latest);
+    if (latest.status !== "downloaded") return;
     if (page === "note") await saveNote(true);
-    updateControls(await api.updates("install"));
+    if (updateDraftIsOpen()) {
+      showNotice("Finish or clear your draft before restarting to update.");
+      return;
+    }
+    updateControls(await api.updates("install", latest.version));
   } catch (error) {
     showNotice(error.message);
+  } finally {
+    preparingUpdate = false;
   }
 }
 

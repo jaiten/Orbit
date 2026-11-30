@@ -13,6 +13,8 @@ class UpdateManager {
     this.now = now;
     this.lastCheck = 0;
     this.retry = null;
+    this.checking = null;
+    this.preparedVersion = null;
     this.state = { status: enabled ? "idle" : "unsupported", currentVersion: version, version: null, percent: 0 };
     this.timers = [];
     if (!enabled) return;
@@ -42,9 +44,18 @@ class UpdateManager {
     this.onChange(this.snapshot());
   }
 
-  async check() {
-    if (["unsupported", "checking", "downloading", "downloaded", "installing"].includes(this.state.status))
-      return this.snapshot();
+  check() {
+    if (this.checking) return this.checking;
+    if (["unsupported", "checking", "downloading", "installing"].includes(this.state.status))
+      return Promise.resolve(this.snapshot());
+    this.preparedVersion = null;
+    this.checking = this.checkLatest().finally(() => {
+      this.checking = null;
+    });
+    return this.checking;
+  }
+
+  async checkLatest() {
     this.lastCheck = this.now();
     clearTimeout(this.retry);
     this.set({ status: "checking", version: null, percent: 0 });
@@ -53,6 +64,7 @@ class UpdateManager {
       // Automatic downloads can reject after the check succeeds (offline, disk full,
       // checksum failure). Consume that promise as well as the updater's error event.
       if (result?.downloadPromise) await result.downloadPromise;
+      else if (!result && this.state.status === "checking") this.set({ status: "current" });
     } catch {
       this.set({ status: "error" });
     }
@@ -74,8 +86,30 @@ class UpdateManager {
     return this.checkIfDue(ANNOUNCED_GAP);
   }
 
-  install() {
-    if (this.state.status !== "downloaded") throw Error("The update is not ready yet.");
+  async prepareInstall() {
+    let update = this.checking ? await this.checking : this.snapshot();
+    while (update.status === "downloaded") {
+      const version = update.version;
+      update = await this.check();
+      // A replacement may have taken time to download. Confirm it is still latest before restarting.
+      if (update.status === "downloaded" && update.version === version) {
+        this.preparedVersion = version;
+        break;
+      }
+    }
+    return update;
+  }
+
+  install(version) {
+    if (
+      this.checking ||
+      this.state.status !== "downloaded" ||
+      !this.preparedVersion ||
+      version !== this.preparedVersion ||
+      version !== this.state.version
+    )
+      return this.snapshot();
+    this.preparedVersion = null;
     this.set({ status: "installing" });
     try {
       this.updater.quitAndInstall(true, true);

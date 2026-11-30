@@ -26,7 +26,7 @@ test("only installed Windows copies update; portable, development and test copie
   await f.manager.check();
   assert.equal(f.checks(), 0);
   assert.equal(f.manager.snapshot().status, "unsupported");
-  assert.throws(() => f.manager.install(), /not ready/);
+  assert.equal(f.manager.install().status, "unsupported");
 });
 
 test("checking is deduplicated and a failed check can be retried without quitting", async () => {
@@ -34,7 +34,8 @@ test("checking is deduplicated and a failed check can be retried without quittin
   let finish;
   f.updater.checkForUpdates = () => new Promise((resolve) => (finish = resolve));
   const check = f.manager.check();
-  assert.equal((await f.manager.check()).status, "checking");
+  assert.equal(f.manager.check(), check);
+  assert.equal(f.manager.snapshot().status, "checking");
   f.updater.emit("update-not-available");
   finish();
   await check;
@@ -60,13 +61,51 @@ test("downloads finish in the background and only an explicit restart installs",
   assert.equal(f.manager.snapshot().percent, 42);
   await f.manager.check();
   assert.equal(f.checks(), 0);
-  assert.throws(() => f.manager.install(), /not ready/);
+  assert.equal(f.manager.install().status, "downloading");
   f.updater.emit("update-downloaded", { version: "0.3.5" });
   assert.deepEqual(f.installs(), []);
   assert.equal(f.manager.snapshot().status, "downloaded");
-  f.manager.install();
+  f.manager.install("0.3.5");
+  assert.deepEqual(f.installs(), [], "A cached installer must be checked before it can run");
+  f.updater.checkForUpdates = async () => f.updater.emit("update-downloaded", { version: "0.3.5" });
+  const update = await f.manager.prepareInstall();
+  f.manager.install(update.version);
   assert.deepEqual(f.installs(), [[true, true]]);
-  assert.throws(() => f.manager.install(), /not ready/);
+  assert.equal(f.manager.install(update.version).status, "installing");
+  assert.equal(f.installs().length, 1);
+});
+
+test("restart skips a cached update and any release superseded during its download", async () => {
+  const f = fixture();
+  const checked = [];
+  const releases = ["0.3.5", "0.3.6", "0.3.7", "0.3.7"];
+  f.updater.checkForUpdates = async () => {
+    const version = releases[checked.length];
+    checked.push(version);
+    f.updater.emit("update-available", { version });
+    return { downloadPromise: Promise.resolve().then(() => f.updater.emit("update-downloaded", { version })) };
+  };
+  assert.equal((await f.manager.check()).version, "0.3.5");
+  const update = await f.manager.prepareInstall();
+  assert.deepEqual(checked, releases);
+  assert.equal(update.version, "0.3.7");
+  assert.equal(f.manager.install("0.3.5").status, "downloaded");
+  assert.deepEqual(f.installs(), []);
+  assert.equal(f.manager.install(update.version).status, "installing");
+  assert.deepEqual(f.installs(), [[true, true]]);
+});
+
+test("a fresh check replaces a ready update and a failed restart check never uses the cache", async () => {
+  const f = fixture();
+  f.updater.emit("update-downloaded", { version: "0.3.5" });
+  f.updater.checkForUpdates = async () => f.updater.emit("update-downloaded", { version: "0.3.6" });
+  assert.equal((await f.manager.announced()).version, "0.3.6");
+  f.updater.checkForUpdates = async () => {
+    throw Error("offline");
+  };
+  assert.equal((await f.manager.prepareInstall()).status, "error");
+  assert.equal(f.manager.install("0.3.6").status, "error");
+  assert.deepEqual(f.installs(), []);
 });
 
 test("download rejections are handled and a failed download cannot be installed", async () => {
@@ -76,12 +115,12 @@ test("download rejections are handled and a failed download cannot be installed"
     return { downloadPromise: Promise.reject(Error("checksum mismatch")) };
   };
   assert.equal((await f.manager.check()).status, "error");
-  assert.throws(() => f.manager.install(), /not ready/);
+  assert.equal(f.manager.install("0.3.5").status, "error");
   f.updater.emit("error", Error("network error"));
   assert.equal(f.manager.snapshot().status, "error");
 });
 
-test("update events emit independent snapshots and installation failures remain recoverable", () => {
+test("update events emit independent snapshots and installation failures remain recoverable", async () => {
   const f = fixture();
   const snapshots = [];
   f.manager.onChange = (value) => snapshots.push(value);
@@ -93,13 +132,17 @@ test("update events emit independent snapshots and installation failures remain 
   f.updater.quitAndInstall = () => {
     throw Error("missing installer");
   };
-  assert.throws(() => f.manager.install(), /could not restart/);
+  f.updater.checkForUpdates = async () => f.updater.emit("update-downloaded", { version: "0.3.5" });
+  const update = await f.manager.prepareInstall();
+  assert.throws(() => f.manager.install(update.version), /could not restart/);
   assert.equal(f.manager.snapshot().status, "error");
+  f.updater.checkForUpdates = async () => f.updater.emit("update-not-available");
   f.manager.start();
   assert.equal(f.manager.timers.length, 1);
-  assert.equal(f.checks(), 1, "App startup checks immediately");
+  assert.equal(f.manager.snapshot().status, "current", "App startup checks immediately");
+  const checkInFlight = f.manager.checking;
   f.manager.start();
-  assert.equal(f.checks(), 1, "Starting twice does not repeat the check");
+  assert.equal(f.manager.checking, checkInFlight, "Starting twice does not repeat the check");
   f.manager.stop();
   assert.equal(f.manager.timers.length, 0);
 });
@@ -124,6 +167,7 @@ test("opening or hiding the window checks when the last check is old, and failur
   await f.manager.announced();
   assert.equal(f.checks(), 3);
   f.manager.start();
+  await f.manager.check();
   f.updater.checkForUpdates = async () => {
     throw Error("offline");
   };

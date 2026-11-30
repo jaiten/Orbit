@@ -2,6 +2,7 @@
 const { _electron: electron } = require("playwright");
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -25,18 +26,31 @@ const run = promisify(execFile);
     electron.launch({ executablePath, args: [], env: { ...process.env, ORBIT_TEST_DATA: userData } });
   let app;
   let corruptFeed = true;
-  let downloads = 0;
+  const downloads = [];
   const feed = yaml.load(fs.readFileSync(path.join(dist, "latest.yml"), "utf8"));
+  // The portable build is a second executable with a distinct checksum and the same signing policy.
+  // Use it only as the superseded download. The installer smoke test never launches it.
+  const previousFile = path.join(dist, `Orbit-${feed.version}.exe`);
+  const previous = structuredClone(feed);
+  previous.version = "0.0.1";
+  previous.path = previous.files[0].url = "Orbit-Setup-0.0.1.exe";
+  previous.sha512 = previous.files[0].sha512 = createHash("sha512")
+    .update(fs.readFileSync(previousFile))
+    .digest("base64");
+  previous.files[0].size = fs.statSync(previousFile).size;
+  let published = previous;
   const server = http.createServer((request, response) => {
-    if (request.url.split("?")[0] === "/latest.yml") {
-      const info = structuredClone(feed);
+    const url = request.url.split("?")[0];
+    if (url === "/latest.yml") {
+      const info = structuredClone(published);
       if (corruptFeed) info.sha512 = info.files[0].sha512 = Buffer.alloc(64).toString("base64");
       response.writeHead(200, { "Content-Type": "text/yaml" });
       response.end(yaml.dump(info));
-    } else if (request.url.split("?")[0] === "/" + path.basename(installer)) {
-      downloads++;
-      response.writeHead(200, { "Content-Length": fs.statSync(installer).size });
-      fs.createReadStream(installer).pipe(response);
+    } else if ([`/${previous.path}`, `/${feed.path}`].includes(url)) {
+      downloads.push(url);
+      const file = url === `/${previous.path}` ? previousFile : installer;
+      response.writeHead(200, { "Content-Length": fs.statSync(file).size });
+      fs.createReadStream(file).pipe(response);
     } else {
       response.writeHead(404);
       response.end();
@@ -62,8 +76,15 @@ const run = promisify(execFile);
     corruptFeed = false;
     await page.getByRole("button", { name: "Try again", exact: true }).click();
     await page.locator("#restart-update").waitFor({ state: "visible", timeout: 120000 });
-    assert.ok(downloads >= 2, "The updater did not fetch and verify the actual installer");
-    assert.equal((await page.evaluate(() => window.orbit.updates())).status, "downloaded");
+    const cached = await page.evaluate(() => window.orbit.updates());
+    assert.equal(cached.status, "downloaded");
+    assert.equal(cached.version, previous.version);
+    // A release published since the first download must replace the cached installer.
+    published = feed;
+    const ready = await page.evaluate(() => window.orbit.updates("prepare-install"));
+    assert.equal(ready.status, "downloaded");
+    assert.equal(ready.version, feed.version);
+    assert.deepEqual(downloads, [`/${previous.path}`, `/${previous.path}`, `/${feed.path}`]);
     // Downloading must never quit the app or install just because it closes below.
     await page.keyboard.press("Control+1");
     await page.getByRole("checkbox", { name: "Complete Keep this through an upgrade", exact: true }).waitFor();
@@ -81,7 +102,7 @@ const run = promisify(execFile);
     assert.ok(uninstaller, "Installer did not provide an uninstaller");
     await run(path.join(destination, uninstaller), ["/S"], { timeout: 180000 });
     assert.ok(fs.existsSync(path.join(userData, "orbit.sqlite")), "Uninstall removed planner data");
-    console.log("PASS: installed updater rejects a bad checksum, downloads a valid installer, and waits for restart");
+    console.log("PASS: installed updater rejects a bad checksum and replaces a superseded installer before restart");
     console.log("PASS: install, launch, reinstall preserves tasks/preferences, uninstall preserves planner data");
   } finally {
     if (app) await app.close();
