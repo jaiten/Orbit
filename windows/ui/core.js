@@ -502,7 +502,8 @@ function habitDetail(h, date = today()) {
   const schedule = OrbitHabits.schedule(h);
   const unit = OrbitHabits.period(h);
   // A weekdays habit on Saturday (or weekends on a weekday) isn't due: say so, as on iPhone.
-  if (!unit && !OrbitHabits.isCounter(h) && !OrbitHabits.scheduledOn(h, date)) return `${OrbitHabits.label(h)} · Not today`;
+  if (!unit && !OrbitHabits.isCounter(h) && !OrbitHabits.scheduledOn(h, date))
+    return `${OrbitHabits.label(h)} · Not today`;
   const count = `${progress(h, date)} of ${h.target} ${unit ? `this ${unit}` : "today"}`;
   return schedule === "DAILY" || unit ? count : `${OrbitHabits.label(h)} · ${count}`;
 }

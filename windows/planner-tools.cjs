@@ -179,7 +179,8 @@ function undoKind(before, after) {
   // alongside a delete leaves it a delete.
   if (removed.length) {
     const has = (list, kind) => list.some((k) => k.startsWith(kind + "/"));
-    const converted = (has(removed, "tasks") && has(added, "habits")) || (has(removed, "habits") && has(added, "tasks"));
+    const converted =
+      (has(removed, "tasks") && has(added, "habits")) || (has(removed, "habits") && has(added, "tasks"));
     return converted ? "moved" : "deleted";
   }
   const moved = keys.some((k) => {
