@@ -96,7 +96,7 @@ const setCtrlHeld = (held) => {
 const typingTarget = (target) =>
   ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName) || !!target?.isContentEditable;
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Control") return setCtrlHeld(false);
+  if (event.key !== (isMac ? "Meta" : "Control")) return setCtrlHeld(false);
   if (event.repeat) return;
   clearTimeout(ctrlHintTimer);
   ctrlHintTimer = setTimeout(
@@ -108,7 +108,7 @@ document.addEventListener("keydown", (event) => {
   );
 });
 document.addEventListener("keyup", (event) => {
-  if (event.key === "Control") setCtrlHeld(false);
+  if (event.key === (isMac ? "Meta" : "Control")) setCtrlHeld(false);
 });
 window.addEventListener("blur", () => setCtrlHeld(false));
 /** Holding Ctrl lists what you can do on this page, beside the sidebar's Ctrl+1… labels. */
@@ -151,7 +151,7 @@ function fillCtrlHints() {
     ["Ctrl+/", "All shortcuts"],
   ].filter(([keys]) => !perPage.some(([k]) => k === keys));
   box.innerHTML = [...perPage, ...everywhere]
-    .map(([keys, text]) => `<div><kbd>${keys}</kbd><span>${text}</span></div>`)
+    .map(([keys, text]) => `<div><kbd>${shortcutLabel(keys)}</kbd><span>${text}</span></div>`)
     .join("");
 }
 let shortcutHintTimer;
@@ -172,7 +172,7 @@ function showShortcutHint() {
     count = Number(localStorage.getItem(key) || 0);
   if (count >= 2) return;
   localStorage.setItem(key, String(count + 1));
-  box.innerHTML = `<kbd>${hint[0]}</kbd><span>${hint[1]}</span>`;
+  box.innerHTML = `<kbd>${shortcutLabel(hint[0])}</kbd><span>${hint[1]}</span>`;
   box.hidden = false;
   shortcutHintTimer = setTimeout(() => {
     box.hidden = true;

@@ -26,7 +26,7 @@ const SHORTCUT_HELP = [
 
 function openShortcuts() {
   $("#shortcuts-list").innerHTML = SHORTCUT_HELP.map(
-    ([keys, text]) => `<dt><kbd>${keys}</kbd></dt><dd>${text}</dd>`,
+    ([keys, text]) => `<dt><kbd>${shortcutLabel(keys)}</kbd></dt><dd>${text}</dd>`,
   ).join("");
   openDialog($("#shortcuts-dialog"));
 }
@@ -63,7 +63,7 @@ async function deleteItem(tile) {
 document.addEventListener("keydown", (e) => {
   const dialogOpen = !!document.querySelector("dialog[open]");
   const key = e.key.toLowerCase();
-  if (e.ctrlKey && !e.altKey && !e.metaKey) {
+  if (primaryModifier(e) && !e.altKey) {
     if (dialogOpen) return;
     if (key === "n" && !e.shiftKey) {
       if (page === "lists" || page === "note") void createNote(selectedList);
@@ -112,7 +112,8 @@ document.addEventListener("keydown", (e) => {
   if (typing || dialogOpen || e.altKey || e.metaKey || e.ctrlKey) return;
   // Space and Enter press the focused tile's button natively; E and Delete act on the focused tile.
   const tile = e.target.closest?.(".check-tile");
-  if (!tile || (key !== "e" && e.key !== "Delete")) {
+  const deleteKey = e.key === "Delete" || (isMac && e.key === "Backspace");
+  if (!tile || (key !== "e" && !deleteKey)) {
     // Anything else typed while nothing is being edited starts a new item: a page on Notes, a task elsewhere.
     if (e.key.length === 1 && e.key.trim() && !e.isComposing && startTyping(e.key)) e.preventDefault();
     return;
@@ -122,7 +123,7 @@ document.addEventListener("keydown", (e) => {
     const habit = tile.querySelector("[data-habit-menu]")?.dataset.habitMenu;
     if (habit) openHabit(habit);
     else if (tile.querySelector("[data-edit]")) openTask(tile.querySelector("[data-edit]").dataset.edit);
-  } else if (e.key === "Delete") {
+  } else if (deleteKey) {
     e.preventDefault();
     void action(() => deleteItem(tile));
   }

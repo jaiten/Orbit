@@ -16,19 +16,21 @@ const {
   nativeTheme,
 } = require("electron");
 const os = require("node:os");
+const isMac = process.platform === "darwin";
+const isWindows = process.platform === "win32";
+const deviceName = isMac ? "Mac" : "Windows PC";
 /**
  * Windows 11 22H2 (build 22621) and later can draw the Mica material behind a transparent page. It is
  * off unless ORBIT_MICA=1: when Windows doesn't draw it (transparency effects off, some GPUs) the window
  * shows the desktop through the sidebar, so the solid sidebar is the default.
  */
-const mica =
-  process.env.ORBIT_MICA === "1" && process.platform === "win32" && Number(os.release().split(".")[2]) >= 22621;
+const mica = process.env.ORBIT_MICA === "1" && isWindows && Number(os.release().split(".")[2]) >= 22621;
 /**
  * No separate title bar: the page runs to the top of the window and Windows draws only the minimise,
  * maximise and close buttons over it, in the page's own colours (set from the page, so they follow
  * light and dark). The top strip of the page drags the window. ORBIT_TITLEBAR=overlay tries it elsewhere.
  */
-const overlayTitleBar = !mica && (process.platform === "win32" || process.env.ORBIT_TITLEBAR === "overlay");
+const overlayTitleBar = !mica && (isWindows || (!isMac && process.env.ORBIT_TITLEBAR === "overlay"));
 const TITLE_BAR_HEIGHT = 32;
 const calendarExport = require("./calendar-export.cjs");
 const { CalendarAccounts } = require("./calendar-accounts.cjs");
@@ -105,8 +107,11 @@ else {
 if (primaryInstance) for (const arg of process.argv) handleConfirmation(arg);
 app.whenReady().then(async () => {
   if (!primaryInstance) return;
-  if (app.isPackaged && !process.env.ORBIT_TEST_DATA)
-    app.setAsDefaultProtocolClient("orbit", process.env.PORTABLE_EXECUTABLE_FILE || process.execPath);
+  if (app.isPackaged && !process.env.ORBIT_TEST_DATA) {
+    if (isMac) app.setAsDefaultProtocolClient("orbit");
+    else if (isWindows)
+      app.setAsDefaultProtocolClient("orbit", process.env.PORTABLE_EXECUTABLE_FILE || process.execPath);
+  }
   store = new Store(path.join(app.getPath("userData"), "orbit.sqlite"));
   // Lets the desktop smoke test simulate sync conflicts; only set for test data folders.
   if (process.env.ORBIT_TEST_DATA) global.orbitTestStore = store;
@@ -146,7 +151,7 @@ app.whenReady().then(async () => {
       return fs.existsSync(file) ? safeStorage.decryptString(fs.readFileSync(file)) : null;
     },
     setItem: (key, v) => {
-      if (!safeStorage.isEncryptionAvailable()) throw Error("Windows credential encryption is unavailable");
+      if (!safeStorage.isEncryptionAvailable()) throw Error("System credential encryption is unavailable");
       const file = storagePath(key);
       fs.writeFileSync(file + ".tmp", safeStorage.encryptString(v));
       fs.renameSync(file + ".tmp", file);
@@ -161,7 +166,7 @@ app.whenReady().then(async () => {
       auth: { storage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
     });
   sync = new Sync(store, client, notify);
-  // Google and Microsoft calendars linked on this PC; the account list (with its refresh tokens) is
+  // Google and Microsoft calendars linked on this device; the account list (with its refresh tokens) is
   // encrypted like the Orbit session.
   const calendarAccountsPath = path.join(app.getPath("userData"), "calendar-accounts.enc");
   calendarAccounts = new CalendarAccounts({
@@ -169,7 +174,7 @@ app.whenReady().then(async () => {
     load: () =>
       fs.existsSync(calendarAccountsPath) ? safeStorage.decryptString(fs.readFileSync(calendarAccountsPath)) : null,
     save: (text) => {
-      if (!safeStorage.isEncryptionAvailable()) throw Error("Windows credential encryption is unavailable");
+      if (!safeStorage.isEncryptionAvailable()) throw Error("System credential encryption is unavailable");
       fs.writeFileSync(calendarAccountsPath + ".tmp", safeStorage.encryptString(text));
       fs.renameSync(calendarAccountsPath + ".tmp", calendarAccountsPath);
     },
@@ -192,7 +197,7 @@ app.whenReady().then(async () => {
         return;
       }
       if (Date.now() - pending.created > 3600000)
-        throw Error("Request a new recovery email on this PC and open its link here.");
+        throw Error("Request a new recovery email on this device and open its link here.");
       const url = new URL(raw),
         code = url.searchParams.get("code");
       if (!/^[A-Za-z0-9_-]{16,2048}$/.test(code || "")) throw Error("Invalid recovery link");
@@ -331,8 +336,7 @@ app.whenReady().then(async () => {
     };
   }
   handle("dictate", async () => {
-    if (process.platform !== "win32")
-      throw Error("Voice typing uses Windows. On Windows, focus the task field and press Win+H.");
+    if (!isWindows) throw Error("Use your system dictation shortcut in the task field.");
     if (!window.isFocused()) throw Error("Focus Orbit before starting voice typing.");
     const script = `Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class OrbitVoiceKeys { [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra); }'; [OrbitVoiceKeys]::keybd_event(0x5B,0,0,[System.UIntPtr]::Zero); [OrbitVoiceKeys]::keybd_event(0x48,0,0,[System.UIntPtr]::Zero); [OrbitVoiceKeys]::keybd_event(0x48,0,2,[System.UIntPtr]::Zero); [OrbitVoiceKeys]::keybd_event(0x5B,0,2,[System.UIntPtr]::Zero)`;
     await new Promise((resolve, reject) => {
@@ -403,7 +407,7 @@ app.whenReady().then(async () => {
   });
   handle("devices", async () => {
     if (!client) throw Error("Sign in first");
-    const { data, error } = await client.rpc("orbit_devices_list", { p_name: "Windows PC" });
+    const { data, error } = await client.rpc("orbit_devices_list", { p_name: deviceName });
     if (error) throw error;
     return data;
   });
@@ -589,7 +593,7 @@ app.whenReady().then(async () => {
         const body = await response.json();
         throw Error(body.msg || body.message || "Recovery email could not be requested");
       }
-      return "If this account exists, a recovery email is on its way. Open it on this PC.";
+      return "If this account exists, a recovery email is on its way. Open it on this device.";
     }
     if (mode === "password") {
       if (typeof password !== "string" || password.length < 8) throw Error("Use at least 8 characters");
@@ -601,7 +605,7 @@ app.whenReady().then(async () => {
     }
     if (mode === "out") {
       await client.auth.signOut({ scope: "local" });
-      sync.status = "Saved on this PC";
+      sync.status = "Saved on this device";
       notify();
       return;
     }
@@ -658,7 +662,7 @@ app.whenReady().then(async () => {
         await client.auth.signOut({ scope: "local" });
         throw e;
       }
-      await client.rpc("orbit_devices_list", { p_name: "Windows PC" });
+      await client.rpc("orbit_devices_list", { p_name: deviceName });
       await sync.run();
     }
     return result.data.session ? "Signed in" : "Open the newest confirmation email, tap its link, then sign in here.";
@@ -666,7 +670,7 @@ app.whenReady().then(async () => {
   const registerDevice = async () => {
     try {
       if ((await client?.auth.getSession())?.data?.session)
-        await client.rpc("orbit_devices_list", { p_name: "Windows PC" });
+        await client.rpc("orbit_devices_list", { p_name: deviceName });
     } catch {
       /* Offline access remains available. */
     }
@@ -680,7 +684,7 @@ app.whenReady().then(async () => {
       process.env.TZ = zone;
     desktop.scheduler.reschedule();
   });
-  app.setAppUserModelId("com.orbit.planner");
+  if (isWindows) app.setAppUserModelId("com.orbit.planner");
   desktop = setupDesktop({ window, store, iconPath: path.join(__dirname, "assets", "orbit.png") });
   if (process.env.ORBIT_TEST_DATA) global.orbitTestDesktop = desktop;
   // When Windows knows the time zone better than the engine (British Columbia's UTC−7 all year), the
@@ -701,7 +705,7 @@ app.whenReady().then(async () => {
   };
   const savedZone = store.setting("timeZoneOverride");
   if (savedZone) void useZone(savedZone);
-  if (process.platform === "win32")
+  if (isWindows)
     require("node:child_process").execFile(
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_ZONE_SCRIPT],

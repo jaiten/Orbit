@@ -62,7 +62,7 @@ function captureRulesSection() {
     <p class="secondary">Orbit also learns: after you track start &amp; finish on a task, similar tasks suggest it, and from the second time on they start with it. Turn it off on one to teach it otherwise.</p>
     <label class="settings-stack" for="capture-shortcuts"><span>Abbreviations</span>
       <textarea id="capture-shortcuts" rows="4" spellcheck="false" placeholder="mtg = meeting with the team&#10;gs = grocery shopping #errands&#10;standup = Standup weekdays 9:30am">${esc(shortcutLines(rules.shortcuts))}</textarea></label>
-    <p class="secondary">One per line. In quick add, the word expands when you type a space after it, on this PC and your iPhone. The text can use quick add words like #category, a day or a time.</p>
+    <p class="secondary">One per line. In quick add, the word expands when you type a space after it, on this device and your iPhone. The text can use quick add words like #category, a day or a time.</p>
   </section>`;
 }
 function bindCaptureRules() {
@@ -203,7 +203,7 @@ function bindSomedayRules() {
         const condition = OrbitSomedayRules.usesCalendar(rule.trigger)
           ? `<label>Calendar<select name="calendar">${option("", "Select a calendar", rule.calendar)}${sources.map((name) => option(name, name, rule.calendar)).join("")}</select></label>
              <label>Event title contains<input name="title" value="${esc(rule.title)}" maxlength="200"></label>
-             ${rule.trigger === "noEvent" ? '<p class="secondary">Uses what your iPhone last shared, or a calendar linked on this PC.</p>' : ""}`
+             ${rule.trigger === "noEvent" ? '<p class="secondary">Uses what your iPhone last shared, or a calendar linked on this device.</p>' : ""}`
           : `<label>Start date<input name="start" type="date" value="${esc(rule.start)}"></label>
              ${
                rule.trigger === "dates"

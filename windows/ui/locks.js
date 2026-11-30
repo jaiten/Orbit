@@ -1,6 +1,6 @@
 // Locked notes, locked sections and hidden sections.
 //
-// One password unlocks everything that is locked. It never leaves this PC: only a salted PBKDF2 hash is
+// One password unlocks everything that is locked. It never leaves this device: only a salted PBKDF2 hash is
 // kept (in localStorage). Notes still sync as they always have; the lock keeps locked pages, and the
 // pages of a locked section, out of view until the password is entered. Unlocking lasts until the
 // window is minimised or hidden, or "Lock now" is chosen. iPhone uses Face ID or the passcode instead.
@@ -95,7 +95,7 @@ const OrbitLocks = (() => {
       <p class="secondary">${esc(
         reason ||
           (creating
-            ? "One password locks every locked note and section on this PC. It can't be recovered, so choose one you'll remember."
+            ? "One password locks every locked note and section on this device. It can't be recovered, so choose one you'll remember."
             : "Enter your notes password."),
       )}</p>
       <input type="password" name="password" aria-label="${creating ? "New password" : "Password"}" placeholder="${creating ? "New password" : "Password"}" autocomplete="${creating ? "new-password" : "current-password"}" required />

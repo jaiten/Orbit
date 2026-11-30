@@ -2,6 +2,7 @@ const { _electron: electron } = require("playwright");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const isMac = process.platform === "darwin";
 // Windows can hold the database open briefly after the app quits; cleanup must never hide a real failure.
 const remove = (folder) => {
   try {
@@ -12,9 +13,10 @@ const remove = (folder) => {
 };
 (async () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "orbit-ui-"));
+  const packagedApp = process.env.ORBIT_TEST_EXECUTABLE;
   const options = {
-    executablePath: require("electron"),
-    args: [path.resolve(__dirname, "..")],
+    executablePath: packagedApp || require("electron"),
+    args: packagedApp ? [] : [path.resolve(__dirname, "..")],
     env: { ...process.env, ORBIT_TEST_DATA: folder },
   };
   let app;
@@ -30,7 +32,7 @@ const remove = (folder) => {
     };
     const quickAdd = async (text, preview) => {
       // Ctrl+N opens Quick add; the calendar button beside the writing bar opens the full editor.
-      await p.keyboard.press("Control+n");
+      await p.keyboard.press("ControlOrMeta+n");
       await p.getByRole("textbox", { name: "Quick add" }).fill(text);
       if (preview) await p.locator("#quick-add-preview").getByText(preview, { exact: true }).waitFor();
       await p.getByRole("button", { name: "Add", exact: true }).click();
@@ -38,6 +40,21 @@ const remove = (folder) => {
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
     await p.getByRole("heading", { name: "Today", exact: true, level: 1 }).waitFor();
+    if (isMac) {
+      if (
+        !(await app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.items.some((item) => item.role === "editmenu")))
+      )
+        throw Error("Mac Edit menu is missing");
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+      if (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()))
+        throw Error("Closing the Mac window quit or left it visible");
+      await app.evaluate(({ app }) => app.emit("activate", {}, false));
+      await p.waitForFunction(() => !document.hidden);
+      // Exercise the same event macOS delivers for a confirmation link.
+      await app.evaluate(({ app }) => app.emit("open-url", { preventDefault() {} }, "orbit://auth?type=signup"));
+      await p.getByText(/email link has returned to Orbit/i).waitFor();
+      await p.locator('[data-page="today"]').click();
+    }
     // The one-time evening check-in offer floats over the bottom right of Today; on a small screen
     // (the CI runner's is 1024 by 768) it covers the habit rows this test clicks. It is not under test here.
     await p.evaluate(() => localStorage.setItem("eveningOffered", "yes"));
@@ -134,8 +151,26 @@ const remove = (folder) => {
     await editOnToday("Read for twenty minutes");
     await p.getByText("More options", { exact: true }).click();
     await p.getByLabel("Notes", { exact: true }).fill("A small, clear commitment");
+    await p.getByLabel("Tags", { exact: true }).fill("reading, focus, reading");
+    await p.getByText("Steps", { exact: true }).click();
+    await p.getByRole("button", { name: "Add step", exact: true }).click();
+    await p.getByRole("textbox", { name: "Step title" }).fill("Pick a book");
+    await p.getByRole("checkbox", { name: "Step complete" }).check();
+    await p.getByText("Reminders", { exact: true }).click();
+    await p.getByRole("button", { name: "Add reminder", exact: true }).click();
+    await p.getByLabel("Remind at").fill("2000-05-06T12:34");
     await p.getByLabel("Section", { exact: true }).selectOption({ label: "Personal" });
     await p.getByRole("button", { name: "Save", exact: true }).click();
+    await p.waitForFunction(async () => {
+      const task = (await window.orbit.read()).records.find(
+        (r) => r.payload.title === "Read for twenty minutes",
+      )?.payload;
+      return (
+        task?.tags?.join(",") === "focus,reading" &&
+        task.subtasks?.some((step) => step.title === "Pick a book" && step.completed) &&
+        task.reminders?.[0] === new Date("2000-05-06T12:34").getTime()
+      );
+    });
     await p.locator("[data-list]").filter({ hasText: "Personal" }).click();
     await p.getByRole("heading", { name: "Tasks", exact: true }).waitFor();
     if ((await p.locator("#task-category > span").textContent()) !== "Personal")
@@ -143,7 +178,7 @@ const remove = (folder) => {
     await p.getByRole("button", { name: "Complete Read for twenty minutes", exact: true }).waitFor();
     await p.locator('[data-page="today"]').click();
     // Sync updates never close or clear an open quick add.
-    await p.keyboard.press("Control+n");
+    await p.keyboard.press("ControlOrMeta+n");
     await p.getByRole("textbox", { name: "Quick add" }).fill("Morning walk every day");
     await app.evaluate(({ BrowserWindow }) => {
       for (let i = 0; i < 5; i++)
@@ -239,7 +274,7 @@ const remove = (folder) => {
     // Rows stack one per line, as in docs/mockups/windows-today.png (the website layout).
     if (second.y <= first.y || Math.abs(first.x - second.x) > 2) throw Error("Today rows do not stack");
     // Keyboard: pages, focused-item toggle/edit/delete, help, search.
-    await p.keyboard.press("Control+2");
+    await p.keyboard.press("ControlOrMeta+2");
     // Calendar: a week of day tiles; the arrows move a week and Today comes back.
     await p.getByRole("group", { name: "Days" }).waitFor();
     const firstDay = () => p.locator(".day-tile").first().getAttribute("data-day");
@@ -248,7 +283,7 @@ const remove = (folder) => {
     if ((await firstDay()) === thisWeek) throw Error("Next month did not move the calendar");
     await p.locator('[data-month="0"]').click();
     if ((await firstDay()) !== thisWeek) throw Error("Today did not return to this week");
-    await p.keyboard.press("Control+1");
+    await p.keyboard.press("ControlOrMeta+1");
     // Clear any earlier Undo (a move a moment ago), then tick: ticking never offers Undo.
     await p.evaluate(() => {
       const box = document.querySelector("#undo-toast");
@@ -269,11 +304,11 @@ const remove = (folder) => {
     await p.keyboard.press("Escape");
     await p.locator("#editor[open]").waitFor({ state: "detached" });
     await p.getByRole("checkbox", { name: "Complete Call Mom", exact: true }).focus();
-    await p.keyboard.press("Delete");
+    await p.keyboard.press(isMac ? "Backspace" : "Delete");
     await p.getByRole("checkbox", { name: "Complete Call Mom", exact: true }).waitFor({ state: "detached" });
     await p.getByRole("button", { name: "Undo", exact: true }).click();
     await p.getByRole("checkbox", { name: "Complete Call Mom", exact: true }).waitFor();
-    await p.keyboard.press("Control+/");
+    await p.keyboard.press("ControlOrMeta+/");
     await p.getByRole("heading", { name: "Keyboard Shortcuts", exact: true }).waitFor();
     await p.keyboard.press("Escape");
     await p.locator('[data-page="tasks"]').click();
@@ -283,7 +318,7 @@ const remove = (folder) => {
     if (await p.getByRole("checkbox", { name: "Complete Wash car", exact: true }).isVisible())
       throw Error("Search kept a non-match");
     await p.getByRole("searchbox", { name: "Search tasks" }).fill("");
-    await p.keyboard.press("Control+1");
+    await p.keyboard.press("ControlOrMeta+1");
     // Reminders: one timer for the next reminder, re-planned after every change.
     const soon = Date.now() + 120000;
     await p.evaluate(async (at) => {
@@ -303,7 +338,7 @@ const remove = (folder) => {
     if (await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered("CommandOrControl+Shift+Space")))
       throw Error("Global shortcut still registered when off");
     await p.getByRole("combobox", { name: "Quick add shortcut" }).click();
-    await p.getByRole("option", { name: "Ctrl + Shift + Space", exact: true }).click();
+    await p.getByRole("option", { name: isMac ? "⌘ + Shift + Space" : "Ctrl + Shift + Space", exact: true }).click();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send("quick-add"));
     await p.getByRole("textbox", { name: "Quick add" }).waitFor();
     await p.keyboard.press("Escape");
@@ -396,7 +431,7 @@ const remove = (folder) => {
     // Adding to a list keeps the task undated in that list, off Today.
     await p.getByRole("button", { name: "Someday", exact: true }).first().click();
     // Task categories open in Tasks; Ctrl+N adds to the selected category.
-    await p.keyboard.press("Control+n");
+    await p.keyboard.press("ControlOrMeta+n");
     await p.getByRole("textbox", { name: "Quick add" }).fill("Learn the cello");
     await p.locator("#quick-add-preview").getByText("Someday", { exact: true }).waitFor();
     await p.getByRole("button", { name: "Add", exact: true }).click();
@@ -417,7 +452,7 @@ const remove = (folder) => {
     if (!(await p.evaluate(() => document.activeElement?.id === "inline-task-input")))
       throw Error("Becoming a note took focus from the text");
     if ((await capture.boundingBox()).height <= shortHeight + 10) throw Error("Add field did not grow");
-    await capture.press("Control+Enter");
+    await capture.press("ControlOrMeta+Enter");
     await p.waitForFunction(async () =>
       (await window.orbit.read()).records.some(
         (r) => r.payload.isNote && r.payload.title === "" && r.payload.notes.startsWith("Garden ideas"),
@@ -448,7 +483,7 @@ const remove = (folder) => {
     if (!(await app.evaluate(({ clipboard }) => clipboard.has("image/png"))))
       throw Error("Photo was not copied to the native clipboard");
     await p.getByRole("textbox", { name: "Note text" }).focus();
-    await p.keyboard.press("Control+v");
+    await p.keyboard.press("ControlOrMeta+v");
     await p.waitForFunction(async () =>
       (await window.orbit.read()).records.some(
         (r) => r.payload.title === "Garden plan" && r.payload.photos?.length === 2,
@@ -480,8 +515,8 @@ const remove = (folder) => {
     if (await p.locator(".notes-overview .capture-dock").count()) throw Error("Notes shows a capture bar");
     await p.locator('[data-page="today"]').click();
     await p.evaluate(() => document.activeElement?.blur());
-    await p.keyboard.press("Control+2");
-    await p.keyboard.press("Control+1");
+    await p.keyboard.press("ControlOrMeta+2");
+    await p.keyboard.press("ControlOrMeta+1");
     if (await p.getByRole("textbox", { name: "New task", exact: true }).inputValue())
       throw Error("A shortcut started a task");
     await p.keyboard.type("Water plants");

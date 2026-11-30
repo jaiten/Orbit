@@ -1,10 +1,12 @@
 # Orbit
 
-A local-first planner for iPhone and Windows:
+A local-first planner for iPhone, Mac, and Windows:
 capture tasks, choose a manageable day, and keep small daily habits.
 
 ## Try it
 
+- Mac: build the `.dmg` on macOS with `cd windows && npm ci && npm run pack:mac -- -c.mac.identity=-`.
+  See [Mac setup](docs/macos.md).
 - Windows: install the latest `Orbit-Setup-<version>.exe` from
   [GitHub Releases](https://github.com/jaiten/Orbit/releases/latest). Installed copies
   from 0.3.4 offer automatic updates. See [Windows setup](windows/README.md).
@@ -13,8 +15,8 @@ capture tasks, choose a manageable day, and keep small daily habits.
   The targets, bundle identifiers and shared store now use Orbit. Importing data
   from an older DayOS installation is not implemented; preserve that installation
   if it contains records you need.
-- Sync: create/confirm an account in Windows **Settings → Account**, then sign in
-  on iPhone in **Settings → Account**. Use the same account on both.
+- Sync: create/confirm an account in **Settings → Account**, then sign in on
+  your other devices with the same Orbit account.
   Local items are imported into that account; offline storage remains available. Realtime changes are received while both apps are open, with periodic catch-up after reconnect.
 
 For a physical iPhone, configure your Apple team, unique bundle IDs and matching
@@ -25,9 +27,10 @@ SwiftData app currently requires Xcode; WSL/xtool is not yet supported.
 
 | Area | Current behavior |
 | --- | --- |
-| Both apps | Today (today, plus anything still open from earlier days) with the writing bar docked at the bottom, Calendar with a Week / Month / All overview, Calendar, Notes in sections with a built-in Someday section, Habits, Settings and Account; one growing quick add field with an opaque preview chip, where long text becomes a note; first-launch onboarding with optional examples; JSON and CSV export, JSON import with a preview |
+| All apps | Today (today, plus anything still open from earlier days) with the writing bar docked at the bottom, Calendar with a Week / Month / All overview, Calendar, Notes in sections with a built-in Someday section, Habits, Settings and Account; one growing quick add field with an opaque preview chip, where long text becomes a note; first-launch onboarding with optional examples; JSON and CSV export, JSON import with a preview |
 | iOS | Checklist tiles, swipe actions, week/month calendar, notes, tags, subtasks, reminders, Shortcuts and Siri (Add to Orbit, Complete Item), share sheet extension |
 | Windows | Notion-style Notes (notes sidebar beside a full-page editor), a month Calendar with the chosen day beside it, start typing anywhere to add a task (or a page on Notes), a fixed-size onboarding with × to skip, Today with optional progress/history, compact rows, list reordering, Windows voice typing, keyboard shortcuts (Ctrl+N, Ctrl+1–5, Ctrl+F, Ctrl+/), reminders as Windows notifications, tray icon and a global quick add shortcut |
+| Mac | Same desktop planner as Windows, with Command shortcuts, a native menu bar, macOS Dictation, notifications and menu-bar quick add |
 | Sync | Separate Supabase backend, email/password accounts, durable outbox, tombstones, revision checks, conflict review, reconnect catch-up |
 | Widgets | Today in Progress, Checklist and Grid styles on Home and Lock Screen; Habit consistency with week/month options on both; interactive completion, focus Live Activity |
 | Brand | Vector mark/wordmark, Windows/iOS icons, [brand guide](shared/brand/README.md), colours and spacing from [design tokens](shared/design-tokens.json) |
@@ -42,8 +45,8 @@ weekends or weekly) with their history kept; monthly and custom repeats became o
 tasks. Habits reset at midnight and show “X of the last 7 days”. There is no streak counter,
 but a check-in that lands a streak on 7, 14, 30, 50, 100, 200 or 365 days (4, 8, 12, 26 or 52
 weeks for weekly habits) shows a short celebration ([cases](shared/test-cases/streaks.json)).
-Windows does not yet edit tags, subtasks or reminder offsets, but keeps them when
-saving. Windows keeps syncing while it runs in the tray; iPhone syncs while open and uses
+On desktop, the task editor supports tags, steps and scheduled reminders. Desktop
+Orbit keeps syncing while it runs in the background. iPhone syncs while open and uses
 Background App Refresh, which iOS runs a few times a day at times it chooses. iOS
 reminders schedule the nearest 60 requests and refill on app interaction.
 

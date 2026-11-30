@@ -1,7 +1,6 @@
 // Task, habit, password and review dialogs. Their markup lives in index.html.
 let afterCaptureSave = () => {};
-let taskDraft = null,
-  habitDraft = null;
+let taskDraft = null;
 /** Opens the task editor for an existing task, or a new one prefilled from `draft`. */
 function openTask(id, date, draft = null, { expanded = false } = {}) {
   afterCaptureSave = () => {};
@@ -27,6 +26,11 @@ function openTask(id, date, draft = null, { expanded = false } = {}) {
   f.elements.progressTracking.checked = source?.progressTracking === true;
   f.elements.duration.value = (editing ?? source)?.durationMinutes || 60;
   f.elements.priority.value = editing?.priority || 0;
+  f.elements.tags.value = (source?.tags || []).join(", ");
+  $("#task-steps").replaceChildren();
+  $("#task-reminders").replaceChildren();
+  (source?.subtasks || []).forEach(appendTaskStep);
+  (source?.reminders || []).forEach(appendTaskReminder);
   f.elements.deadline.value = source?.deadline || "";
   f.elements.remindDue.checked = source?.remindDue === true;
   // The day-before reminder only makes sense with a due date.
@@ -56,6 +60,47 @@ function openTask(id, date, draft = null, { expanded = false } = {}) {
   focusTitle($("#editor"));
 }
 
+function appendTaskStep(step) {
+  const row = document.createElement("div");
+  row.className = "task-detail-row";
+  row.dataset.step = step?.id || crypto.randomUUID();
+  row.innerHTML = `<input type="checkbox" aria-label="Step complete" ${step?.completed ? "checked" : ""} />
+    <input type="text" aria-label="Step title" placeholder="Step" maxlength="500" value="${esc(step?.title || "")}" />
+    <button type="button" aria-label="Remove step">Remove</button>`;
+  row.querySelector("button").onclick = () => row.remove();
+  $("#task-steps").append(row);
+  return row.querySelector('input[type="text"]');
+}
+
+function appendTaskReminder(at) {
+  const row = document.createElement("div");
+  row.className = "task-detail-row";
+  const date = new Date(at);
+  const time = date.toTimeString().slice(0, 5);
+  row.innerHTML = `<label>Remind at<input type="datetime-local" required /></label>
+    <button type="button" aria-label="Remove reminder">Remove</button>`;
+  const input = row.querySelector("input");
+  input.value = `${dayKey(date)}T${time}`;
+  input.dataset.original = String(at);
+  input.dataset.originalValue = input.value;
+  row.querySelector("button").onclick = () => row.remove();
+  $("#task-reminders").append(row);
+  return input;
+}
+
+$("#add-task-step").onclick = () => appendTaskStep().focus();
+$("#add-task-reminder").onclick = () => appendTaskReminder(Date.now() + 3600000).focus();
+
+const minutesToTime = (minutes) =>
+  Number.isInteger(minutes)
+    ? `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`
+    : "";
+function timeToMinutes(value) {
+  if (!value) return null;
+  const [hours, minutes] = value.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
 function updateTargetLabel() {
   const unit = { WEEKLY: "week", MONTHLY: "month" }[$("#habit-form").elements.frequency.value] || "day";
   $("#habit-target-label").textContent = `Times a ${unit}`;
@@ -69,6 +114,7 @@ function updateHabitKind() {
   const counter = kind === "counter",
     avoid = kind === "avoid";
   $("#habit-schedule-fields").hidden = counter || avoid;
+  $("#habit-reminder-fields").hidden = counter || avoid;
   form.elements.target.disabled = counter || avoid;
   $("#habit-kind-hint").hidden = !counter;
   $("#habit-avoid-hint").hidden = !avoid;
@@ -176,7 +222,6 @@ function habitPickers() {
 function openHabit(id, draft = null) {
   afterCaptureSave = () => {};
   editingHabit = rows("habits").find((h) => h.id === id) || null;
-  habitDraft = editingHabit ? null : draft;
   const source = editingHabit || draft;
   const f = $("#habit-form");
   f.reset();
@@ -190,6 +235,8 @@ function openHabit(id, draft = null) {
   f.elements.color.value = editingHabit?.color || draft?.color || nextHabitColor();
   // Keep the iPhone's icon choice when editing; Windows uses text-only rows.
   f.elements.icon.value = source?.icon || "automatic";
+  f.elements.reminderTime.value = minutesToTime(source?.reminderMinutes);
+  f.elements.nudgeTime.value = minutesToTime(source?.nudgeMinutes);
   updateTargetLabel();
   habitPickers();
   $("#delete-habit").hidden = !editingHabit;
@@ -250,6 +297,27 @@ $("#task-form").onsubmit = (e) => {
       startedAt: f.elements.progressTracking.checked ? t.startedAt : null,
       durationMinutes: Number(f.elements.duration.value) || 30,
       priority: Number(f.elements.priority.value),
+      tags:
+        f.elements.tags.value === (t.tags || []).join(", ")
+          ? t.tags || []
+          : [
+              ...new Set(
+                f.elements.tags.value
+                  .split(",")
+                  .map((tag) => tag.trim())
+                  .filter(Boolean),
+              ),
+            ].sort(),
+      subtasks: [...f.querySelectorAll("[data-step]")]
+        .map((row) => ({
+          id: row.dataset.step,
+          title: row.querySelector('input[type="text"]').value.trim(),
+          completed: row.querySelector('input[type="checkbox"]').checked,
+        }))
+        .filter((step) => step.title),
+      reminders: [...$("#task-reminders").querySelectorAll("input")].map((input) =>
+        input.value === input.dataset.originalValue ? Number(input.dataset.original) : new Date(input.value).getTime(),
+      ),
       updatedAt: Date.now(),
     };
     // A due date is optional and separate from the day the task is planned for.
@@ -302,13 +370,13 @@ $("#habit-form").onsubmit = (e) => {
         id: crypto.randomUUID(),
         createdAt: Date.now(),
         icon: "leaf",
-        reminderMinutes: habitDraft?.reminderMinutes ?? null,
-        nudgeMinutes: null,
       }),
       title: f.elements.title.value.trim(),
       target: counter || avoid ? 1 : Number(f.elements.target.value),
       frequencyRule: counter ? OrbitHabits.COUNTER : avoid ? OrbitHabits.AVOID : f.elements.frequency.value,
       goal,
+      reminderMinutes: counter || avoid ? null : timeToMinutes(f.elements.reminderTime.value),
+      nudgeMinutes: counter || avoid ? null : timeToMinutes(f.elements.nudgeTime.value),
       goalKind: goal && f.elements.goalKind.value === "atMost" ? "atMost" : null,
       color: f.elements.color.value,
       icon: f.elements.icon.value,
@@ -430,7 +498,7 @@ function paintHistoryButtons() {
     const undo = button.dataset.historyAction === "undo";
     const label = (undo ? history.undoLabel : history.redoLabel) || (undo ? "Undo" : "Redo");
     button.disabled = !(undo ? history.canUndo : history.canRedo);
-    button.title = `${label} (${undo ? "Ctrl+Z" : "Ctrl+Y"})`;
+    button.title = `${label} (${shortcutLabel(undo ? "Ctrl+Z" : "Ctrl+Y")})`;
     button.setAttribute("aria-label", label);
   });
 }

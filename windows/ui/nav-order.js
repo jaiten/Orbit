@@ -41,9 +41,9 @@ function applyNavOrder() {
     const button = nav.querySelector(`button[data-page="${name}"]`);
     if (!button) return;
     nav.append(button);
-    button.setAttribute("aria-keyshortcuts", `Control+${index + 1}`);
+    button.setAttribute("aria-keyshortcuts", `${isMac ? "Meta" : "Control"}+${index + 1}`);
     const kbd = button.querySelector("kbd");
-    if (kbd) kbd.textContent = `Ctrl+${index + 1}`;
+    if (kbd) kbd.textContent = shortcutLabel(`Ctrl+${index + 1}`);
   });
   if (typeof movePill === "function") movePill();
 }

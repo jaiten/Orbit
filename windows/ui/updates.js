@@ -29,7 +29,9 @@ function updateControls(value = updateStatus) {
   const check = $("#check-updates");
   const install = $("#install-update");
   const messages = {
-    unsupported: "Automatic updates are available in the installed Windows app.",
+    unsupported: isMac
+      ? "Install new Mac builds over your current copy of Orbit."
+      : "Automatic updates are available in the installed Windows app.",
     idle: "Updates download automatically. You choose when to restart.",
     checking: "Checking for updates…",
     current: "You’re up to date.",
@@ -71,6 +73,8 @@ async function restartToUpdate() {
 
 function bindUpdates() {
   updateControls();
+  if ($("#download-mac"))
+    $("#download-mac").onclick = () => action(() => api.openLink("https://orbit-web-inky.vercel.app/download/mac/"));
   if ($("#check-updates"))
     $("#check-updates").onclick = async () => {
       try {

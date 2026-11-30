@@ -20,6 +20,16 @@ if (localStorage.getItem("lastVisit") !== visitDate) {
 }
 
 const api = window.orbit;
+const isMac = api.isMac === true;
+const shortcutLabel = (keys) => (isMac ? keys.replaceAll("Ctrl+Y", "⌘+Shift+Z").replaceAll("Ctrl", "⌘") : keys);
+const primaryModifier = (event) => (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
+if (isMac) {
+  document.querySelectorAll("kbd").forEach((label) => (label.textContent = shortcutLabel(label.textContent)));
+  document.querySelectorAll('[title*="Ctrl+"]').forEach((element) => (element.title = shortcutLabel(element.title)));
+  document.querySelectorAll('[aria-keyshortcuts^="Control+"]').forEach((element) => {
+    element.setAttribute("aria-keyshortcuts", element.getAttribute("aria-keyshortcuts").replace("Control+", "Meta+"));
+  });
+}
 const $ = (s) => document.querySelector(s);
 let state = { records: [] },
   page = "today",
@@ -342,7 +352,7 @@ function flushSyncStatus() {
   const value = pendingSyncStatus;
   pendingSyncStatus = null;
   const icon = $("#sync-status");
-  const status = value.status || "Saved on this PC";
+  const status = value.status || "Saved on this device";
   icon.dataset.state = value.syncing
     ? "syncing"
     : /Saved locally|review/.test(status)
@@ -542,7 +552,7 @@ function addField(placeholder = "Add a task · gym tomorrow 6pm") {
   return `<form id="inline-add-form" class="inline-capture ${asNote ? "note-form" : ""}">
     <div class="add-field">${captureNoteHead(asNote)}<textarea id="inline-task-input" aria-label="New task" placeholder="${esc(placeholder)}" maxlength="5000" autocomplete="off" spellcheck="true" rows="1">${esc(inlineDraft)}</textarea>
       <span class="capture-tools">
-        <button type="button" class="icon-button" id="inline-dictate" aria-label="Dictate task" title="Voice typing (Win+H)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button
+        <button type="button" class="icon-button" id="inline-dictate" aria-label="Dictate task" title="${isMac ? "Use macOS Dictation" : "Voice typing (Win+H)"}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button
         ><button type="button" class="icon-button" data-quick-add aria-label="Task options" title="Date, time and section"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></button
         ><button type="submit" class="icon-button capture-submit" aria-label="Add a task" title="Add (Enter)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </span>
@@ -1077,7 +1087,7 @@ function bindTiles() {
   move("tomorrow", (t) => OrbitPlanner.moveToDay(t, tomorrow()));
 }
 
-// Focus timer: one at a time, kept across restarts. Finishing shows a Windows notification.
+// Focus timer: one at a time, kept across restarts. Finishing shows a system notification.
 let focusTimer = JSON.parse(localStorage.getItem("focusTimer") || "null");
 function saveTimer() {
   if (focusTimer) localStorage.setItem("focusTimer", JSON.stringify(focusTimer));

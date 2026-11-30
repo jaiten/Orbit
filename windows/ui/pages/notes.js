@@ -272,10 +272,10 @@ function notesNav() {
       ${
         // Lock appears while notes are unlocked; unlocking happens only by opening a locked page or section.
         OrbitLocks.unlocked && OrbitLocks.anyLocks()
-          ? `<button class="notes-lock-toggle" data-lock-now aria-label="Lock now" title="Lock notes again (Ctrl+L)">${icon(LOCK_PATH)}Lock</button>`
+          ? `<button class="notes-lock-toggle" data-lock-now aria-label="Lock now" title="Lock notes again (${shortcutLabel("Ctrl+L")})">${icon(LOCK_PATH)}Lock</button>`
           : ""
       }
-      <button class="icon-button" data-new-note="${esc(selectedList || "")}" aria-label="New note" title="New note (Ctrl+N)">${icon(ICONS.compose)}</button>
+      <button class="icon-button" data-new-note="${esc(selectedList || "")}" aria-label="New note" title="New note (${shortcutLabel("Ctrl+N")})">${icon(ICONS.compose)}</button>
     </div>
     <input id="note-filter" type="search" placeholder="Find a page" aria-label="Find a page" value="${esc(noteFilter)}" />
     <div class="notes-nav-sections">${sections}</div>

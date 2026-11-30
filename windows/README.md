@@ -1,11 +1,13 @@
-# Orbit for Windows
+# Orbit on desktop
 
 A dedicated Electron planner with a two-column Today view, lists, a calendar,
 task and habit editing, habit history, and sync. Quick add understands phrases
 such as `gym tomorrow 6am`. SQLite lives in Electron's userData directory.
 The packaged executable does not need Node or a browser installation.
 
-## Run and package
+The same Electron app also runs on Mac. See [Mac setup](../docs/macos.md).
+
+## Run and package on Windows
 
 With Node 24:
 
@@ -39,16 +41,15 @@ copies do not auto-update.
 
 Bump `windows/package.json` and its lockfile (`npm version patch --no-git-tag-version`
 inside `windows`), then push to `main`. After lint, unit, renderer, desktop,
-feed-checksum and installer tests pass, Windows CI publishes `v<version>` as the
-latest GitHub release. The release contains the NSIS installer, its blockmap,
-`latest.yml` (version and SHA-512 checksum), and the optional portable executable.
+feed-checksum and installer tests pass, CI also verifies both Mac builds, then publishes `v<version>` as the
+latest GitHub release for desktop. The release contains the NSIS installer, its blockmap,
+`latest.yml` (version and SHA-512 checksum), the portable executable, and both Mac disk images.
 The installer has the public GitHub feed bundled; no GitHub token is shipped.
 
 Uploads finish in a draft before the release becomes discoverable. Existing public
 versions are never overwritten; publishing another update requires another version
 bump. PRs build artifacts but cannot publish. Manual Windows workflow runs publish
-only when run on `main`. Use stable `v<version>` releases with Windows update assets
-for this repository's latest release; iOS distribution continues through TestFlight.
+only when run on `main`. Stable desktop releases supply the website downloads and the Windows update feed; iOS distribution continues through TestFlight.
 
 The installer test uses the real NSIS updater with a local feed: a bad checksum
 must fail, then the genuine installer downloads successfully without forcing a
@@ -87,6 +88,5 @@ read credentials or access Node. Only a publishable Supabase key is bundled.
 
 ## Scope
 
-Task notes, dates, times, durations, completion and list assignment are editable.
-Existing iOS tags, subtasks and reminder offsets survive edits, but Windows has no
-editors for them yet. Drag rescheduling and background service sync remain follow-up work.
+The task editor supports notes, dates, times, durations, completion, list assignment,
+tags, steps, and reminders. The habit editor supports a reminder and a nudge.

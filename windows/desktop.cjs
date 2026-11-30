@@ -7,8 +7,10 @@ const SHORTCUTS = ["CommandOrControl+Shift+Space", "CommandOrControl+Alt+Space",
 const DEFAULT_SHORTCUT = SHORTCUTS[0];
 
 function setupDesktop({ window, store, iconPath }) {
+  const isMac = process.platform === "darwin";
   let tray = null;
   const icon = nativeImage.createFromPath(iconPath);
+  if (isMac && !app.isPackaged) app.dock.setIcon(icon);
   const showWindow = () => {
     if (window.isMinimized()) window.restore();
     window.show();
@@ -18,6 +20,19 @@ function setupDesktop({ window, store, iconPath }) {
     showWindow();
     window.webContents.send("quick-add");
   };
+
+  if (isMac) {
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        { role: "appMenu", label: "Orbit" },
+        { label: "File", submenu: [{ label: "Quick Add", click: quickAdd }, { role: "close" }] },
+        { role: "editMenu" },
+        { role: "viewMenu" },
+        { role: "windowMenu" },
+      ]),
+    );
+    app.on("activate", showWindow);
+  }
 
   // Set when the saved shortcut could not be registered (another app holds it), so Settings can say so.
   let shortcutTaken = false;
@@ -100,7 +115,7 @@ function setupDesktop({ window, store, iconPath }) {
     quitting = true;
   });
   window.on("close", (event) => {
-    if (tray && !quitting) {
+    if ((tray || isMac) && !quitting) {
       event.preventDefault();
       window.hide();
     }

@@ -102,7 +102,7 @@ async function full(client, known) {
 
 class Sync {
   constructor(store, client, notify) {
-    Object.assign(this, { store, client, notify, busy: false, again: false, status: "Saved on this PC" });
+    Object.assign(this, { store, client, notify, busy: false, again: false, status: "Saved on this device" });
     this.now = () => Date.now();
   }
   async run() {
@@ -128,7 +128,7 @@ class Sync {
       } = await this.client.auth.getSession();
       if (error) throw error;
       if (!session) {
-        this.status = "Saved on this PC";
+        this.status = "Saved on this device";
         return;
       }
       this.store.bind(session.user.id);

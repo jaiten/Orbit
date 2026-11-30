@@ -1,10 +1,10 @@
-name: Windows app
+name: Desktop apps
 on:
   push:
     branches: [main]
-    paths: ['windows/**', 'shared/**', '.github/workflows/windows.yml']
+    paths: ['windows/**', 'shared/**', '.github/workflows/windows.yml', '.github/workflows/macos.yml']
   pull_request:
-    paths: ['windows/**', 'shared/**', '.github/workflows/windows.yml']
+    paths: ['windows/**', 'shared/**', '.github/workflows/windows.yml', '.github/workflows/macos.yml']
   workflow_dispatch:
 concurrency:
   group: windows-${{ github.ref }}
@@ -63,8 +63,10 @@ jobs:
             windows/dist/Orbit-*.exe
             windows/dist/Orbit-Setup-*.exe.blockmap
             windows/dist/latest.yml
+  build-mac:
+    uses: ./.github/workflows/macos.yml
   publish-release:
-    needs: build-and-test
+    needs: [build-and-test, build-mac]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -78,7 +80,12 @@ jobs:
         with:
           name: Orbit-Windows
           path: windows/dist
-      - name: Publish tested Windows update
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: Orbit-Mac-*
+          path: windows/dist
+          merge-multiple: true
+      - name: Publish tested desktop installers
         working-directory: windows
         env:
           GH_TOKEN: ${{ github.token }}

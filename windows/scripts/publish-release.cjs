@@ -8,19 +8,25 @@ function publishRelease({ version, repo, commit, dist, gh }) {
   if (!/^\d+\.\d+\.\d+$/.test(version || "") || repo !== "jaiten/Orbit" || !/^[a-f0-9]{40}$/.test(commit || ""))
     throw Error("Invalid release coordinates");
   const tag = `v${version}`;
-  // A copy of the installer under a fixed name, so releases/latest/download/Orbit-Setup.exe (the
-  // website's download button) always gives the newest version.
-  const setup = path.resolve(dist, `Orbit-Setup-${version}.exe`);
-  if (fs.existsSync(setup)) fs.copyFileSync(setup, path.resolve(dist, "Orbit-Setup.exe"));
-  const files = [
-    "latest.yml",
-    `Orbit-Setup-${version}.exe`,
-    `Orbit-Setup-${version}.exe.blockmap`,
-    `Orbit-${version}.exe`,
-    "Orbit-Setup.exe",
-  ].map((file) => path.resolve(dist, file));
-  files.forEach((file) => {
+  // GitHub's latest/download redirects use these fixed names. The release tag retains the version.
+  const installers = [
+    [`Orbit-Setup-${version}.exe`, "Orbit-Setup.exe"],
+    [`Orbit-${version}-arm64.dmg`, "Orbit-Mac-Apple-Silicon.dmg"],
+    [`Orbit-${version}-x64.dmg`, "Orbit-Mac-Intel.dmg"],
+  ];
+  const checkedAsset = (name) => {
+    const file = path.resolve(dist, name);
     if (!fs.statSync(file).size) throw Error(`Empty release asset: ${file}`);
+    return file;
+  };
+  const files = ["latest.yml", installers[0][0], `Orbit-Setup-${version}.exe.blockmap`, `Orbit-${version}.exe`].map(
+    checkedAsset,
+  );
+  const sources = installers.map(([versioned]) => checkedAsset(versioned));
+  installers.forEach(([, stable], index) => {
+    const file = path.resolve(dist, stable);
+    fs.copyFileSync(sources[index], file);
+    files.push(file);
   });
   // The REST /releases/tags endpoint cannot find an unpublished draft with no tag ref.
   const findRelease = () => {
@@ -39,7 +45,7 @@ function publishRelease({ version, repo, commit, dist, gh }) {
     const notes = path.join(os.tmpdir(), "orbit-windows-release-notes.txt");
     fs.writeFileSync(
       notes,
-      `Orbit ${version} for Windows\n\nRun Orbit-Setup-${version}.exe to install or upgrade. Your tasks, notes, habits, preferences and sign-in stay on this PC.\n\nInstalled Orbit versions from 0.3.4 download future updates automatically and offer a restart when ready. You can also check in Settings → Updates. The portable executable requires manual updates.\n`,
+      `Orbit ${version} for Windows and Mac\n\n## Windows\n\nRun Orbit-Setup-${version}.exe to install or upgrade. Your tasks, notes, habits, preferences and sign-in stay on this PC.\n\nInstalled Orbit versions from 0.3.4 download future updates automatically and offer a restart when ready. You can also check in Settings → Updates. The portable executable requires manual updates.\n\n## Mac preview\n\nChoose the Apple silicon or Intel disk image and drag Orbit to Applications. These preview builds are not Apple-notarized. To update, download the latest disk image and replace the installed app.\n`,
     );
     gh(
       "release",
@@ -51,7 +57,7 @@ function publishRelease({ version, repo, commit, dist, gh }) {
       commit,
       "--draft",
       "--title",
-      `Orbit for Windows ${version}`,
+      `Orbit ${version} for Windows and Mac`,
       "--notes-file",
       notes,
     );
@@ -62,7 +68,7 @@ function publishRelease({ version, repo, commit, dist, gh }) {
     const asset = release.assets.find((item) => item.name === path.basename(file));
     if (!asset || asset.size !== fs.statSync(file).size) throw Error(`Release upload incomplete: ${file}`);
   }
-  // Make the feed discoverable only after the installer, checksum feed and blockmap are all present.
+  // Move the latest links together only after every installer and Windows update file is present.
   gh("release", "edit", tag, "--repo", repo, "--draft=false", "--latest");
   return `Published https://github.com/${repo}/releases/tag/${tag}`;
 }

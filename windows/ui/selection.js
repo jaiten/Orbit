@@ -83,7 +83,7 @@ document.addEventListener(
   (event) => {
     const row = event.target.closest?.("[data-row-menu], [data-note-menu]");
     if (!row || event.button !== 0 || event.target.closest(".row-actions, [data-delete-row], .note-actions")) return;
-    if (event.ctrlKey || event.metaKey || event.shiftKey || selectedRows.size) {
+    if ((isMac ? event.metaKey : event.ctrlKey || event.metaKey) || event.shiftKey || selectedRows.size) {
       event.preventDefault();
       if (document.activeElement && row.contains(document.activeElement)) document.activeElement.blur();
     }
@@ -107,7 +107,7 @@ document.addEventListener(
     if (!row) return;
     // The pencil and the bin still edit and delete while selecting.
     if (event.target.closest(".row-actions, [data-delete-row], [data-delete-note], .note-actions")) return;
-    const multi = event.ctrlKey || event.metaKey;
+    const multi = isMac ? event.metaKey : event.ctrlKey || event.metaKey;
     if (!(multi || event.shiftKey || selectedRows.size)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -125,7 +125,7 @@ document.addEventListener("keydown", (event) => {
     ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)
   )
     return;
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") {
+  if ((isMac ? event.metaKey : event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") {
     event.preventDefault();
     void copySelected();
   }

@@ -1,6 +1,6 @@
 {
   "name": "orbit-desktop",
-  "version": "0.3.75",
+  "version": "0.3.76",
   "private": true,
   "description": "A simple planner for today, synced with iPhone.",
   "author": "Orbit",
@@ -22,7 +22,8 @@
     "format": "prettier --write .",
     "generate": "node scripts/generate.cjs",
     "test:installer": "node tests/installer-smoke.cjs",
-    "test:audit": "node tests/audit-smoke.cjs"
+    "test:audit": "node tests/audit-smoke.cjs",
+    "pack:mac": "electron-builder --mac dmg --publish never"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.118.0",
@@ -78,6 +79,21 @@
       "shortcutName": "Orbit",
       "deleteAppDataOnUninstall": false,
       "artifactName": "Orbit-Setup-${version}.exe"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "assets/orbit.png",
+      "artifactName": "Orbit-${version}-${arch}.dmg",
+      "extendInfo": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLName": "Orbit Account",
+            "CFBundleURLSchemes": [
+              "orbit"
+            ]
+          }
+        ]
+      }
     }
   }
 }

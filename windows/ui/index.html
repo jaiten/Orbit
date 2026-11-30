@@ -199,6 +199,17 @@
               </select></label
             >
           </div>
+          <label>Tags<input name="tags" type="text" placeholder="Separate tags with commas" /></label>
+        </details>
+        <details class="capture-options">
+          <summary>Steps</summary>
+          <div id="task-steps"></div>
+          <button type="button" id="add-task-step">Add step</button>
+        </details>
+        <details class="capture-options">
+          <summary>Reminders</summary>
+          <div id="task-reminders"></div>
+          <button type="button" id="add-task-reminder">Add reminder</button>
         </details>
         <div id="overlap-confirm" hidden>
           <p id="overlap-description"></p>
@@ -250,6 +261,10 @@
             ><span id="habit-target-label">Times a day</span
             ><input name="target" type="number" min="1" max="1000" value="1" required
           /></label>
+        </div>
+        <div class="fields" id="habit-reminder-fields">
+          <label>Reminder (optional)<input name="reminderTime" type="time" /></label>
+          <label>Nudge (optional)<input name="nudgeTime" type="time" /></label>
         </div>
         <div class="habit-field">
           <span>Colour</span><input type="hidden" name="color" value="sage" />

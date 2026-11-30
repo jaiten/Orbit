@@ -64,7 +64,7 @@ applyCaptureHidden(localStorage.getItem("captureHidden") === "true");
 const calendarToggle = (calendar, attribute, subtitle) =>
   `<label class="toggle calendar-toggle" data-event-color="${/^#[0-9a-f]{6}$/i.test(calendar.color || "") ? calendar.color : "var(--muted)"}"><input type="checkbox" ${attribute}="${esc(calendar.id)}" ${calendar.shown === false ? "" : "checked"} /><span class="calendar-name"><i></i><span>${esc(calendar.title)}${subtitle ? `<small>${esc(subtitle)}</small>` : ""}</span></span></label>`;
 
-/** Settings → Calendar: Google and Microsoft accounts linked on this PC, then Apple calendars from the iPhone. */
+/** Settings → Calendar: Google and Microsoft accounts linked on this device, then Apple calendars from the iPhone. */
 function calendarList() {
   const { accounts = [], calendars = [], available = {} } = state.linkedCalendars || {};
   const service = { google: "Google", microsoft: "Outlook" };
@@ -99,7 +99,7 @@ function calendarList() {
     <h3>Apple calendars</h3>
     ${
       apple.length
-        ? `<p class="secondary">Your iCloud calendars, shared by Orbit on iPhone. Turning one off hides it on both devices. Edits made here are saved to the calendar the next time Orbit syncs on your iPhone.</p><div class="calendar-toggles">${apple.map((calendar) => calendarToggle(calendar, "data-calendar-shown", calendar.account)).join("")}</div>`
+        ? `<p class="secondary">Your iCloud calendars, shared by Orbit on iPhone. Turning one off hides it across devices. Edits made here are saved to the calendar the next time Orbit syncs on your iPhone.</p><div class="calendar-toggles">${apple.map((calendar) => calendarToggle(calendar, "data-calendar-shown", calendar.account)).join("")}</div>`
         : '<p class="secondary">To see iCloud calendars here, connect calendars in Orbit on iPhone (Settings → Calendars) and sign in to the same Orbit account.</p>'
     }`;
 }
@@ -161,9 +161,12 @@ async function shuffleColours() {
     return { key: `${entity}/${item.id}`, payload: { ...clean(item), color: previous, updatedAt: Date.now() } };
   });
   await action(() => api.batch(changes));
-  showNotice(`New colours for ${items.length} ${items.length === 1 ? "item" : "items"}. Ctrl+Z puts them back.`, {
-    dismissAfter: 4000,
-  });
+  showNotice(
+    `New colours for ${items.length} ${items.length === 1 ? "item" : "items"}. ${shortcutLabel("Ctrl+Z")} puts them back.`,
+    {
+      dismissAfter: 4000,
+    },
+  );
 }
 /** Accent choices: unlocked ones as buttons; locked ones show which badge opens them. */
 function accentButtons(current) {
@@ -198,7 +201,7 @@ function renderSettings() {
       <ol class="nav-order-list">${navOrder()
         .map(
           (name, index, all) =>
-            `<li data-nav-item="${name}"><span class="nav-order-grip" aria-hidden="true">⠿</span><span>${NAV_NAMES[name]}</span><kbd>Ctrl+${index + 1}</kbd><button class="icon-button small" data-nav-move="${name}" data-step="-1" aria-label="Move ${NAV_NAMES[name]} up" ${index === 0 ? "disabled" : ""}>↑</button><button class="icon-button small" data-nav-move="${name}" data-step="1" aria-label="Move ${NAV_NAMES[name]} down" ${index === all.length - 1 ? "disabled" : ""}>↓</button></li>`,
+            `<li data-nav-item="${name}"><span class="nav-order-grip" aria-hidden="true">⠿</span><span>${NAV_NAMES[name]}</span><kbd>${shortcutLabel(`Ctrl+${index + 1}`)}</kbd><button class="icon-button small" data-nav-move="${name}" data-step="-1" aria-label="Move ${NAV_NAMES[name]} up" ${index === 0 ? "disabled" : ""}>↑</button><button class="icon-button small" data-nav-move="${name}" data-step="1" aria-label="Move ${NAV_NAMES[name]} down" ${index === all.length - 1 ? "disabled" : ""}>↓</button></li>`,
         )
         .join("")}</ol>
       <button id="restore-nav-order" ${localStorage.getItem("tabOrder") ? "" : "disabled"}>Restore default order</button>
@@ -249,15 +252,15 @@ function renderSettings() {
       <label class="toggle"><input type="checkbox" id="autocorrect-spelling" ${OrbitAutocorrect.settings().spelling ? "checked" : ""} /> Fix one-letter typos the spell checker is sure about</label>
       <label class="settings-stack" for="autocorrect-rules"><span>Your rules, one per line</span>
         <textarea id="autocorrect-rules" rows="3" placeholder="btw = by the way" spellcheck="false">${esc(OrbitAutocorrect.customText())}</textarea></label>
-      <p class="secondary">Ctrl+Z right after a correction takes it back.</p>
+      <p class="secondary">${shortcutLabel("Ctrl+Z")} right after a correction takes it back.</p>
       <button id="notes-password">${OrbitLocks.hasPassword() ? "Change Notes Password" : "Set Notes Password"}</button>
-      <p class="secondary">One password unlocks locked notes and sections on this PC. Right-click a note or section to lock it.</p>
+      <p class="secondary">One password unlocks locked notes and sections on this device. Right-click a note or section to lock it.</p>
     </section>
     <section class="settings-block">
       <h2>Data & Backup</h2>
       <button id="export-backup">Export Everything (JSON)</button><button id="export-csv">Export Tasks (CSV)</button
       ><button id="import-backup">Import…</button>
-      <p class="secondary">The JSON file holds your tasks, lists and habit history and can be imported on iPhone or Windows. No account details are included.</p>
+      <p class="secondary">The JSON file holds your tasks, lists and habit history and can be imported on iPhone, Mac or Windows. No account details are included.</p>
       <div id="import-confirm"></div>
     </section>
     ${
@@ -272,9 +275,10 @@ function renderSettings() {
     <section class="settings-block">
       <h2>Updates</h2>
       <p id="update-status" class="secondary" role="status"></p>
+      ${isMac ? '<button id="download-mac">Download latest for Mac</button>' : ""}
       <button id="check-updates">Check for updates</button><button id="install-update" hidden>Restart to update</button>
     </section>
-    <p class="secondary app-version">Orbit ${esc(state.version || "")} for Windows</p>
+    <p class="secondary app-version">Orbit ${esc(state.version || "")} for ${isMac ? "Mac" : "Windows"}</p>
   `;
 }
 
@@ -418,8 +422,8 @@ function bindSettings() {
   if ($("#import-backup")) $("#import-backup").onclick = () => void previewImport().catch((e) => showNotice(e.message));
 }
 
-const shortcutLabel = (accelerator) =>
-  accelerator ? accelerator.replace("CommandOrControl", "Ctrl").replaceAll("+", " + ") : "Off";
+const globalShortcutLabel = (accelerator) =>
+  accelerator ? shortcutLabel(accelerator.replace("CommandOrControl", "Ctrl")).replaceAll("+", " + ") : "Off";
 
 const EVENING_CHOICES = [
   ["off", "Off"],
@@ -434,14 +438,14 @@ async function loadDesktopSettings() {
     wrap.innerHTML = macPicker(
       "global-shortcut",
       "Quick add shortcut",
-      settings.shortcuts.map((shortcut) => [shortcut, shortcutLabel(shortcut)]),
+      settings.shortcuts.map((shortcut) => [shortcut, globalShortcutLabel(shortcut)]),
       settings.shortcut,
     );
     // The saved shortcut can be taken by another app since Orbit last started; say so here.
     if (settings.shortcutTaken && settings.shortcut)
       wrap.insertAdjacentHTML(
         "beforeend",
-        `<p class="secondary shortcut-taken" role="status">${esc(shortcutLabel(settings.shortcut))} is used by another app, so it does nothing right now. Choose another.</p>`,
+        `<p class="secondary shortcut-taken" role="status">${esc(globalShortcutLabel(settings.shortcut))} is used by another app, so it does nothing right now. Choose another.</p>`,
       );
     const change = async (values) => {
       try {

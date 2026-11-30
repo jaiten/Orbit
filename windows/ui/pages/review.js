@@ -31,7 +31,7 @@ function renderReview() {
         (r) => `<section class="settings-block conflict">
           <div class="version-options">
             <div>
-              <h3>On this PC</h3>
+              <h3>On this device</h3>
               <p class="version-text">${esc(versionSummary(r.payload, r.deleted))}</p>
               <button data-resolve="${esc(r.key)}" data-choice="local">Keep This Version</button>
             </div>

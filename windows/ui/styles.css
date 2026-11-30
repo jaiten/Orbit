@@ -5196,3 +5196,18 @@ body[data-view="today"] .today-layout,
     transition: none;
   }
 }
+
+.task-detail-row {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.task-detail-row > label,
+.task-detail-row > input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+.task-detail-row > input[type="checkbox"] {
+  align-self: center;
+}

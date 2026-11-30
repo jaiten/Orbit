@@ -228,7 +228,7 @@ function quickRecords(result) {
 $("#quick-add-form").elements.text.oninput = updateQuickPreview;
 attachShortcuts($("#quick-add-form").elements.text);
 $("#quick-add-form").elements.text.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && event.ctrlKey && event.shiftKey && !event.isComposing) {
+  if (event.key === "Enter" && primaryModifier(event) && event.shiftKey && !event.isComposing) {
     event.preventDefault();
     forceTask = true;
     $("#quick-add-form").requestSubmit();
@@ -295,7 +295,7 @@ function captureNoteHead(visible) {
   const section = quickAddContext().listID;
   const name =
     section && rows("lists").some((l) => l.id === section && l.kind === "notes") ? sectionName(section) : "Notes";
-  return `<div class="capture-note-head" ${visible ? "" : "hidden"}><span class="capture-note-where">${icon(ICONS.compose)}New note · ${esc(name)}</span><input id="inline-note-title" class="capture-note-title" placeholder="Title" aria-label="Note title" maxlength="500" value="${esc(inlineNoteTitle)}" tabindex="${visible ? 0 : -1}" /><span class="capture-note-hint">Ctrl+Enter to save · Ctrl+Shift+Enter for a task</span></div>`;
+  return `<div class="capture-note-head" ${visible ? "" : "hidden"}><span class="capture-note-where">${icon(ICONS.compose)}New note · ${esc(name)}</span><input id="inline-note-title" class="capture-note-title" placeholder="Title" aria-label="Note title" maxlength="500" value="${esc(inlineNoteTitle)}" tabindex="${visible ? 0 : -1}" /><span class="capture-note-hint">${shortcutLabel("Ctrl+Enter to save · Ctrl+Shift+Enter for a task")}</span></div>`;
 }
 /**
  * Switches the capture between a one-line task bar and a note card. The text field is never replaced,
@@ -380,7 +380,7 @@ function bindInlineCapture() {
         /^Task · /,
         "",
       );
-      hint.textContent = `Ctrl+Enter to save · Ctrl+Shift+Enter for a task${where ? " (" + where + ")" : ""}`;
+      hint.textContent = `${shortcutLabel("Ctrl+Enter to save · Ctrl+Shift+Enter for a task")}${where ? " (" + where + ")" : ""}`;
     }
     if (inlineDraft) captureReceiptNote = { text: "", at: 0 };
     $("#inline-receipt").textContent = recentReceipt();
@@ -396,7 +396,7 @@ function bindInlineCapture() {
   title.onkeydown = (event) => {
     if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
-      if (event.ctrlKey) form.requestSubmit();
+      if (primaryModifier(event)) form.requestSubmit();
       else input.focus();
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -408,7 +408,7 @@ function bindInlineCapture() {
   // Ctrl+Shift+Return always adds a task, however long the text.
   input.onkeydown = (event) => {
     if (event.key !== "Enter" || event.isComposing) return;
-    if (event.ctrlKey && event.shiftKey) {
+    if (primaryModifier(event) && event.shiftKey) {
       event.preventDefault();
       if (!input.value.trim()) return;
       inlineFocusGeneration++;
@@ -416,8 +416,8 @@ function bindInlineCapture() {
       form.requestSubmit();
       return;
     }
-    if (form.classList.contains("note-form") && !event.ctrlKey) return;
-    if (event.shiftKey && !event.ctrlKey) return;
+    if (form.classList.contains("note-form") && !primaryModifier(event)) return;
+    if (event.shiftKey && !primaryModifier(event)) return;
     event.preventDefault();
     inlineFocusGeneration++;
     if (!input.value.trim()) input.blur();
@@ -426,6 +426,10 @@ function bindInlineCapture() {
   preview();
   $("#inline-dictate").onclick = async () => {
     input.focus();
+    if (isMac) {
+      showNotice("Press the microphone key or your macOS Dictation shortcut, then review your draft.");
+      return;
+    }
     try {
       await api.dictate();
       showNotice("Speak into Windows voice typing, then review your draft and press Enter to add it.");
