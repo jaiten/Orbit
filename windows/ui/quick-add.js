@@ -63,7 +63,8 @@ function captureReceipt(task) {
     const active = activeSomedayTags(today());
     if ([...OrbitSomedayRules.tags(task.title || "")].some((tag) => active.has(tag)))
       return page === "today" ? "" : "Showing on Today";
-    return page === "tasks" ? "" : "Added to Someday";
+    // A Someday item needs no note under the bar (it read as if an @rule had gone wrong).
+    return "";
   }
   if (!day) return "";
   const visible =
@@ -74,6 +75,18 @@ function captureReceipt(task) {
       ? "Tomorrow"
       : localDay(day).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
   return `Added to ${label}${task.hasTime ? " · " + calendarTime(task.dueDate) : ""}`;
+}
+/**
+ * The chip for a capture: "Someday" becomes "Today" when the task's @tag has a rule that's on today,
+ * since the task then shows on Today straight away.
+ */
+function describeCapture(result) {
+  const text = OrbitPlanning.describe(result, plannerNow(), undefined, { hour12: clockHour12() });
+  if (!text.startsWith("Someday") || result.kind !== "task") return text;
+  const tags = OrbitSomedayRules.tags(result.title || "");
+  if (!tags.size) return text;
+  const active = activeSomedayTags(today());
+  return [...tags].some((tag) => active.has(tag)) ? text.replace(/^Someday/, "Today") : text;
 }
 function quickParse() {
   return parseCapture($("#quick-add-form").elements.text.value, quickContext.defaultDate);
@@ -95,7 +108,7 @@ function updateQuickPreview() {
   $("#quick-add-form").classList.toggle("note-form", asNote);
   if (asNote) return showChip($("#quick-add-preview"), "Note · Notes");
   const result = quickParse();
-  let text = OrbitPlanning.describe(result, plannerNow(), undefined, { hour12: clockHour12() });
+  let text = describeCapture(result);
   const listName = contextListName();
   if (text && result.kind === "task" && !result.someday && !result.list && listName) text += " · " + listName;
   if (text && quickContext.listID === SOMEDAY && result.kind === "task" && !result.date) text = "Someday";
@@ -350,7 +363,7 @@ function bindInlineCapture() {
         : page === "lists"
           ? "Note · " + (section ? sectionName(section) : "Notes")
           : [
-              OrbitPlanning.describe(parsed, plannerNow(), undefined, { hour12: clockHour12() }),
+              describeCapture(parsed),
               suggestedCategory(parsed, quickAddContext().listID)?.name,
               parsed.kind === "task" && learnedProgress(parsed.title) === "auto" ? "Start & finish" : "",
             ]

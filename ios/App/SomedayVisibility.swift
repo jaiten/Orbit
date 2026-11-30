@@ -22,6 +22,16 @@ extension SomedayRules {
         return active
     }
 
+    /// The capture chip: "Someday" becomes "Today" when the task's @tag has a rule that's on today,
+    /// since the task then shows on Today straight away. Same as Windows (describeCapture).
+    @MainActor static func chip(_ text: String, for result: QuickAddResult) -> String {
+        guard result.kind == .task, text.hasPrefix("Someday") else { return text }
+        let tags = SomedayRules.tags(in: result.title)
+        guard !tags.isEmpty else { return text }
+        let active = activeTags(on: PlannerLogic.todayDate, rules: rules, bridge: CalendarBridge.shared)
+        return tags.isDisjoint(with: active) ? text : "Today" + text.dropFirst("Someday".count)
+    }
+
     /// Open Someday tasks a rule brings to `day` (today or later), for Calendar.
     @MainActor static func tasks(_ tasks: [PlannerTask], on day: Date, rules: [Rule], bridge: CalendarBridge) -> [PlannerTask] {
         guard !rules.isEmpty, PlannerLogic.dayKey(day) >= PlannerLogic.today else { return [] }

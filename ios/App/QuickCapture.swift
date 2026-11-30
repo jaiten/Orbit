@@ -48,7 +48,7 @@ struct QuickCapture: View {
     private var isNote: Bool { NoteRules.isNote(text) }
     private var preview: String {
         if isNote { return "Note · " + (contextListName ?? "Notes") }
-        var value = QuickAdd.describe(result)
+        var value = SomedayRules.chip(QuickAdd.describe(result), for: result)
         if !value.isEmpty, result.kind == .task, !result.someday, result.list == nil, let name = contextListName { value += " · " + name }
         else if !value.isEmpty, selectedListID == nil, let suggested = CategorySuggestion.suggest(for: result, in: context) { value += " · " + suggested.name }
         return value

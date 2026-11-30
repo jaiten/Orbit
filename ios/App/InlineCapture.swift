@@ -122,7 +122,7 @@ struct InlineCapture: View {
     private var noteCard: Bool { !notesOnly && isNote }
     private var preview: String {
         if isNote { return "Note · General" }
-        var value = QuickAdd.describe(result)
+        var value = SomedayRules.chip(QuickAdd.describe(result), for: result)
         guard !value.isEmpty else { return value }
         if listID == nil, let suggested = CategorySuggestion.suggest(for: result, in: context) { value += " · " + suggested.name }
         if result.kind == .task, TaskProgress.learned(for: result.title, in: context) == .auto { value += " · Start & finish" }

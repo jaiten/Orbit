@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 
 /// Visibility rules keep a task in Someday and decide whether Today should include it.
 enum SomedayRules {
@@ -85,7 +86,10 @@ enum SomedayRules {
     private static let cacheKey = "somedayCalendarTags"
     static func cacheCalendarTags(_ tags: Set<String>, on day: String) {
         let value = [day] + tags.sorted()
-        if defaults.stringArray(forKey: cacheKey) != value { defaults.set(value, forKey: cacheKey) }
+        guard defaults.stringArray(forKey: cacheKey) != value else { return }
+        defaults.set(value, forKey: cacheKey)
+        // An event added or removed changes which @tag tasks are on Today: the widget shows it now, not at its next refresh.
+        WidgetCenter.shared.reloadAllTimelines()
     }
     static func cachedCalendarTags(on day: String) -> Set<String> {
         guard let value = defaults.stringArray(forKey: cacheKey), value.first == day else { return [] }
