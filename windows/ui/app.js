@@ -22,6 +22,7 @@ function buildPageHTML() {
     "habit-history": () => renderHabitHistory(habits),
     habits: () => renderHabits(habits),
     account: renderAccount,
+    rules: renderRulesPage,
     review: renderReview,
   };
   return (pages[page] || renderSettings)();
@@ -36,7 +37,7 @@ function render() {
       ? `[data-habit-toggle="${focused.dataset.habitToggle}"]`
       : null;
   // Account and Review are reached from Settings and Today, History from Habits; their parent stays highlighted.
-  const navPage = ["account", "review"].includes(page)
+  const navPage = ["account", "review", "rules"].includes(page)
     ? "settings"
     : ["history", "habit-history"].includes(page)
       ? "habits"

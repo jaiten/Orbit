@@ -11,6 +11,17 @@ final class SomedayRulesTests: XCTestCase {
         XCTAssertFalse(home.matches("2026-11-18", eventTitles: nil))
     }
 
+    func testAnyCalendarLooksInEveryShownCalendar() {
+        let gym = SomedayRules.Rule(tag: "gym", trigger: .event, calendar: SomedayRules.anyCalendar, title: "Gym")
+        let work = SomedayRules.Rule(tag: "office", trigger: .event, calendar: "Work", title: "Office")
+        let events = [(calendar: "Home", title: "Gym session"), (calendar: "Home", title: "Office cleanup")]
+        let active = SomedayRules.activeTags(on: "2026-11-30", rules: [gym, work], calendars: { ["Home", "Work"] }, events: { events })
+        XCTAssertEqual(active, ["gym"])
+        XCTAssertEqual(gym.matchingEvents(events).map(\.title), ["Gym session"])
+        XCTAssertTrue(work.matchingEvents(events).isEmpty)
+        XCTAssertTrue(SomedayRules.activeTags(on: "2026-11-30", rules: [gym], calendars: { [] }, events: { events }).isEmpty)
+    }
+
     func testCalendarDayRecurrenceAndRanges() {
         let weekly = SomedayRules.Rule(tag: "school", trigger: .weeks, start: "2026-03-01", interval: 2)
         XCTAssertTrue(weekly.matches("2026-03-15", eventTitles: nil))

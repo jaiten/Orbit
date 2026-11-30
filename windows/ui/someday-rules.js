@@ -1,13 +1,25 @@
 (function (root) {
   const recordID = "00000000-0000-4000-8000-000000000004";
   const triggers = {
-    event: "Calendar contains event",
-    noEvent: "Calendar has no matching event",
-    dates: "Date or date range",
+    event: "On days with an event",
+    noEvent: "On days without an event",
+    dates: "On a date or date range",
     weeks: "Every few weeks",
     months: "Every few months",
   };
   const usesCalendar = (trigger) => trigger === "event" || trigger === "noEvent";
+  // "Any calendar": the rule looks in every shown calendar. Same value as iPhone (SomedayRules.anyCalendar).
+  const anyCalendar = "*";
+  /** The events (with calendarTitle and title) a calendar rule looks for: same calendar, title contains. */
+  function matchingEvents(rule, events) {
+    const needle = (rule?.title || "").trim().toLowerCase();
+    if (!usesCalendar(rule?.trigger) || !needle) return [];
+    return events.filter(
+      (event) =>
+        (rule.calendar === anyCalendar || event.calendarTitle === rule.calendar) &&
+        (event.title || "").toLowerCase().includes(needle),
+    );
+  }
   const tags = (title) =>
     new Set(
       Array.from(title.toLowerCase().matchAll(/(?<![\p{L}\p{N}_@'-])@([\p{L}\p{N}_'-]+)/gu), (match) => match[1]),
@@ -53,7 +65,7 @@
     if (task.completedAt && plannerDay(task.completedAt) !== day) return false;
     return active.size > 0 && [...tags(task.title || "")].some((tag) => active.has(tag));
   }
-  const api = { recordID, triggers, usesCalendar, tags, valid, matches, onToday };
+  const api = { recordID, triggers, usesCalendar, anyCalendar, matchingEvents, tags, valid, matches, onToday };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.OrbitSomedayRules = api;
 })(typeof window === "undefined" ? globalThis : window);

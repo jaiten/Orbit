@@ -43,3 +43,19 @@ test("a configured capture keeps the full tag and a completed task stays on its 
   assert.equal(rules.onToday(parsed, "2026-11-19", active, plannerDay), true);
   assert.equal(rules.onToday({ ...parsed, completedAt: 1 }, "2026-11-19", active, plannerDay), false);
 });
+
+test("Any calendar looks in every calendar, a named one only in its own", () => {
+  const events = [
+    { calendarTitle: "Home", title: "Gym session" },
+    { calendarTitle: "Home", title: "Office cleanup" },
+  ];
+  const gym = { tag: "gym", trigger: "event", calendar: rules.anyCalendar, title: "gym" };
+  const office = { tag: "office", trigger: "event", calendar: "Work", title: "Office" };
+  assert.equal(rules.valid(gym), true);
+  assert.deepEqual(
+    rules.matchingEvents(gym, events).map((e) => e.title),
+    ["Gym session"],
+  );
+  assert.deepEqual(rules.matchingEvents(office, events), []);
+  assert.deepEqual(rules.matchingEvents({ ...gym, title: " " }, events), []);
+});

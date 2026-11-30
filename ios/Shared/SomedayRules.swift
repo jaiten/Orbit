@@ -8,9 +8,9 @@ enum SomedayRules {
 
         var label: String {
             switch self {
-            case .event: "Calendar contains event"
-            case .noEvent: "Calendar has no matching event"
-            case .dates: "Date or date range"
+            case .event: "On days with an event"
+            case .noEvent: "On days without an event"
+            case .dates: "On a date or date range"
             case .weeks: "Every few weeks"
             case .months: "Every few months"
             }
@@ -38,6 +38,15 @@ enum SomedayRules {
             return (1...52).contains(interval)
         }
 
+        /// "Any calendar": the rule looks in every shown calendar.
+        var anyCalendar: Bool { calendar == SomedayRules.anyCalendar }
+        /// The events the rule looks for among `events` (calendar title, event title): same calendar, title contains.
+        func matchingEvents(_ events: [(calendar: String, title: String)]) -> [(calendar: String, title: String)] {
+            let needle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trigger.usesCalendar, !needle.isEmpty else { return [] }
+            return events.filter { (anyCalendar || $0.calendar == calendar) && $0.title.range(of: needle, options: .caseInsensitive) != nil }
+        }
+
         func matches(_ day: String, eventTitles: [String]?) -> Bool {
             guard valid else { return false }
             if trigger.usesCalendar {
@@ -61,6 +70,9 @@ enum SomedayRules {
 
     }
 
+    /// The calendar value for "Any calendar" (older versions treat it as a calendar that never shows).
+    static let anyCalendar = "*"
+
     /// Tags whose rules match `day`. `calendars` are the titles of the shown calendars; `events` gives the
     /// day's events in them as (calendar title, event title), read only when a calendar rule needs it.
     /// Every calendar with a rule's title counts, so one that appears twice still works. Same as Windows.
@@ -72,8 +84,8 @@ enum SomedayRules {
         let found = usesCalendar && !shown.isEmpty ? events() : []
         return Set(rules.filter { rule in
             guard rule.trigger.usesCalendar else { return rule.matches(day, eventTitles: nil) }
-            guard shown.contains(rule.calendar) else { return false }
-            return rule.matches(day, eventTitles: found.filter { $0.calendar == rule.calendar }.map(\.title))
+            guard rule.anyCalendar ? !shown.isEmpty : shown.contains(rule.calendar) else { return false }
+            return rule.matches(day, eventTitles: found.filter { rule.anyCalendar || $0.calendar == rule.calendar }.map(\.title))
         }.map(\.tag))
     }
 

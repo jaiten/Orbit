@@ -2940,3 +2940,167 @@ body[data-view="calendar"] .cal-more {
 :root[data-title-bar="overlay"] body[data-view="calendar"] .page {
   height: calc(100vh - var(--title-inset));
 }
+
+/* Settings → Quick add rules: each @rule is a small card; the event field suggests events from your calendars. */
+.rule-cards {
+  display: grid;
+  gap: var(--space-m);
+  margin: var(--space-m) 0;
+}
+.rule-card {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 var(--space-m);
+  margin: 0;
+  padding: var(--space-m) var(--space-l);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--canvas);
+  min-width: 0;
+}
+.rule-card > label,
+.rule-card .rule-event label {
+  margin: var(--space-xs) 0;
+  color: var(--muted);
+  font-size: var(--type-detail);
+}
+.rule-card select,
+.rule-card input {
+  color: var(--ink);
+  font-size: var(--type-body);
+}
+.rule-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s);
+}
+.settings-block .rule-tag {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--type-row-large);
+}
+.rule-tag span {
+  color: var(--muted);
+}
+.rule-tag input {
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  font: inherit;
+  width: 14ch;
+  outline: none;
+}
+.rule-tag:focus-within {
+  box-shadow: 0 1px 0 var(--accent-button);
+}
+.rule-remove {
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  font-size: var(--type-detail);
+}
+.rule-remove:hover {
+  color: var(--danger);
+}
+.rule-event {
+  position: relative;
+  min-width: 0;
+}
+.rule-suggestions {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: calc(100% - 2px);
+  display: grid;
+  padding: var(--space-xs);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-input);
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.16);
+  max-height: 300px;
+  overflow: auto;
+}
+.rule-suggestions button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  text-align: left;
+  padding: 6px var(--space-s);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+}
+.rule-suggestions button:hover,
+.rule-suggestions button:focus-visible {
+  background: color-mix(in srgb, var(--accent-button) 14%, transparent);
+  outline: none;
+}
+.rule-suggestions i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--event-color, var(--muted));
+}
+.rule-suggestions span {
+  display: grid;
+  min-width: 0;
+}
+.rule-suggestions strong {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rule-suggestions small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.rule-suggestions p {
+  margin: 4px var(--space-s);
+  font-size: var(--type-detail);
+}
+.rule-status {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: var(--space-s) 0 0;
+  color: var(--muted);
+  font-size: var(--type-detail);
+}
+.rule-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.6;
+  transform: translateY(-1px);
+}
+.rule-status.on {
+  color: var(--ink);
+}
+.rule-status.on .rule-dot {
+  background: var(--sage);
+  opacity: 1;
+}
+@media (max-width: 760px) {
+  .rule-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.rule-suggestions[hidden],
+.rule-status[hidden] {
+  display: none;
+}
+.rule-empty {
+  margin: 0;
+}

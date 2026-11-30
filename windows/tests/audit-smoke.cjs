@@ -88,10 +88,11 @@ const path = require("node:path");
     await input.pressSequentially("gs ");
     assert.equal(await input.inputValue(), "grocery shopping #errands ");
     assert.match(await p.locator("#inline-preview").innerText(), /#errands/);
-    await input.press("Control+z");
+    await input.press("ControlOrMeta+z");
     assert.equal(await input.inputValue(), "gs ");
     await input.fill("");
     await p.locator('[data-page="settings"]').click();
+    await p.locator("#open-capture-rules").click();
     await p.locator("#capture-shortcuts").fill("mtg = meeting with the team\nbad line\nMTG = team meeting");
     await p.locator("#capture-shortcuts").dispatchEvent("change");
     await p.waitForFunction(() =>

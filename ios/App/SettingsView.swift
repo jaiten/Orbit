@@ -244,52 +244,30 @@ struct CaptureRulesView: View {
     /// Open tasks that already had a ruled tag before the rule was saved.
     @State private var alreadyTagged: [PlannerTask] = []
     @State private var askingAboutTagged = false
+    @State private var suggestions: [EventSuggestion] = []
+    @State private var todayEvents: [(calendar: String, title: String)] = []
 
     var body: some View {
+        ScrollViewReader { proxy in
         Form {
             Section {
-                Button("Add rule") { rules.append(.init()) }
+                Button("Add rule") { var rule = SomedayRules.Rule(); rule.calendar = SomedayRules.anyCalendar; rules.append(rule) }
                 Button("Add office and home example") {
                     var office = SomedayRules.Rule()
-                    office.tag = "office"; office.title = "Office day"
+                    office.tag = "office"; office.title = "Office day"; office.calendar = SomedayRules.anyCalendar
                     var home = SomedayRules.Rule()
                     home.tag = "home"; home.title = office.title; home.trigger = .noEvent
                     rules.append(contentsOf: [office, home])
                 }
-            } header: { Text("Someday visibility rules") } footer: {
-                Text("Type a configured @tag in a task to keep it in Someday. It appears in Today on matching days. Multiple rules for the same tag mean any can match.")
+            } header: { Text("@rules") } footer: {
+                Text("Put an @tag in a task, like “Print slides @office”, to keep it in Someday until a rule for that tag says today's the day. For calendar rules, start typing an event and pick it from your calendars, or type your own. Several rules for one tag: any can show it.")
             }
             ForEach($rules) { $rule in
-                Section {
-                    TextField("Tag, e.g. office", text: $rule.tag).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Picker("Show in Today when", selection: $rule.trigger) {
-                        ForEach(SomedayRules.Trigger.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }
-                    if rule.trigger.usesCalendar {
-                        Picker("Calendar", selection: $rule.calendar) {
-                            Text("Select a calendar").tag("")
-                            ForEach(calendarNames(including: rule.calendar), id: \.self) { Text($0).tag($0) }
-                        }
-                        TextField("Event title contains", text: $rule.title)
-                        if rule.trigger == .noEvent {
-                            Text("A missing or hidden calendar cannot trigger this rule.").font(.caption).foregroundStyle(.secondary)
-                        }
-                    } else {
-                        DatePicker("Start date", selection: dayBinding($rule.start), displayedComponents: .date)
-                        if rule.trigger == .dates {
-                            Toggle("Use an end date", isOn: Binding(get: { !rule.end.isEmpty }, set: {
-                                rule.end = $0 ? (rule.start.isEmpty ? PlannerLogic.today : rule.start) : ""
-                            }))
-                            if !rule.end.isEmpty { DatePicker("End date", selection: dayBinding($rule.end), displayedComponents: .date) }
-                        } else {
-                            Stepper("Every \(rule.interval) \(rule.trigger == .weeks ? "week(s)" : "month(s)")",
-                                    value: $rule.interval, in: 1...52)
-                        }
-                    }
-                    Button("Remove rule", role: .destructive) { rules.removeAll { $0.id == rule.id } }
-                }
-                .onChange(of: rule.trigger) { _, value in
-                    if !value.usesCalendar && rule.start.isEmpty { rule.start = PlannerLogic.today }
+                SomedayRuleSection(rule: $rule, suggestions: suggestions, todayEvents: todayEvents,
+                                   calendars: shownCalendars, connected: bridge.connected,
+                                   reveal: { id in withAnimation { proxy.scrollTo(id, anchor: .top) } }) {
+                    let id = rule.id
+                    withAnimation { rules.removeAll { $0.id == id } }
                 }
             }
             Section {
@@ -305,10 +283,13 @@ struct CaptureRulesView: View {
                 Text("Orbit also learns: after you track start & finish on a task, similar tasks suggest it, and from the second time on they start with it. Turn it off on one to teach it otherwise.")
             }
         }
+        }
         .orbitFormBackground()
         .navigationTitle("Quick add rules").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Save", action: saveRules) } }
         .onAppear {
+            suggestions = bridge.eventSuggestions()
+            todayEvents = bridge.todayEvents()
             words = CaptureRules.progressWords.joined(separator: ", ")
             shortcuts = CaptureRules.lines(CaptureRules.shortcuts)
         }
@@ -345,18 +326,7 @@ struct CaptureRulesView: View {
         do { try Mutations.save(context, undoable: false) } catch { self.error = error.localizedDescription }
     }
 
-    private func calendarNames(including selection: String) -> [String] {
-        var names = Set(bridge.calendars.filter(bridge.isShown).map(\.title))
-        if !selection.isEmpty { names.insert(selection) }
-        return names.sorted()
-    }
-    private func dayBinding(_ key: Binding<String>) -> Binding<Date> {
-        Binding(get: {
-            let parts = key.wrappedValue.split(separator: "-").compactMap { Int($0) }
-            guard parts.count == 3 else { return PlannerLogic.todayDate }
-            return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) ?? PlannerLogic.todayDate
-        }, set: { key.wrappedValue = PlannerLogic.dayKey($0) })
-    }
+    private var shownCalendars: [String] { Array(Set(bridge.calendars.filter(bridge.isShown).map(\.title))).sorted() }
     private func saveRules() {
         saveWords()
         let values = rules.map { rule in
@@ -365,7 +335,7 @@ struct CaptureRulesView: View {
             if value.tag.hasPrefix("@") { value.tag.removeFirst() }
             return value
         }
-        guard values.allSatisfy(\.valid) else { error = "Give each rule a valid tag and select a calendar or dates."; return }
+        guard values.allSatisfy(\.valid) else { error = "Give each rule a tag (letters and numbers) and an event or dates."; return }
         let old = SomedayRules.rules
         let previousTimestamp = SomedayRules.updatedAt
         do {

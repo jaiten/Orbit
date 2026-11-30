@@ -53,19 +53,42 @@ function learnedProgress(title, exceptID = null) {
     .map((t) => ({ title: t.title, tracking: t.progressTracking === true }));
   return OrbitPlanner.learnedProgress(title, history, captureRules().progressWords);
 }
-function captureRulesSection() {
+/** Settings row that opens Quick add rules, with a one-line summary of what is set. */
+function captureRulesRow() {
+  const tags = [...new Set(somedayRules().map((rule) => "@" + rule.tag))];
+  const count = Object.keys(captureRules().shortcuts || {}).length;
+  const parts = [
+    tags.length ? tags.slice(0, 3).join(", ") + (tags.length > 3 ? ` +${tags.length - 3}` : "") : "No @rules",
+    count ? `${count} abbreviation${count === 1 ? "" : "s"}` : "",
+  ].filter(Boolean);
+  return `<button class="card account-row" data-open-page="rules" id="open-capture-rules"><span>Quick add rules</span><span class="secondary">${esc(parts.join(" · "))}</span></button>`;
+}
+
+/** Settings → Quick add rules: @rules, abbreviations and start & finish words, a page of their own. */
+function renderRulesPage() {
   const rules = captureRules();
-  return `<section class="settings-block" id="capture-rules"><h2>Quick add rules</h2>
+  return `<button id="rules-back" class="account-back"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h13"/></svg>Back to settings</button><h1>Quick add rules</h1>
+  <section class="settings-block" id="capture-rules">
+    <h2>@rules</h2>
     ${somedayRulesBlock()}
+  </section>
+  <section class="settings-block">
+    <h2>Abbreviations</h2>
+    <label class="settings-stack" for="capture-shortcuts"><span>One per line</span>
+      <textarea id="capture-shortcuts" rows="4" spellcheck="false" placeholder="mtg = meeting with the team&#10;gs = grocery shopping #errands&#10;standup = Standup weekdays 9:30am">${esc(shortcutLines(rules.shortcuts))}</textarea></label>
+    <p class="secondary">In quick add, the word expands when you type a space after it, on this device and your iPhone. The text can use quick add words like #category, a day or a time.</p>
+  </section>
+  <section class="settings-block">
+    <h2>Start &amp; finish</h2>
     <label class="settings-stack" for="progress-rules"><span>Always track start &amp; finish for tasks with these words</span>
       <input id="progress-rules" placeholder="laundry, print, bake" spellcheck="false" value="${esc(rules.progressWords.join(", "))}" /></label>
     <p class="secondary">Orbit also learns: after you track start &amp; finish on a task, similar tasks suggest it, and from the second time on they start with it. Turn it off on one to teach it otherwise.</p>
-    <label class="settings-stack" for="capture-shortcuts"><span>Abbreviations</span>
-      <textarea id="capture-shortcuts" rows="4" spellcheck="false" placeholder="mtg = meeting with the team&#10;gs = grocery shopping #errands&#10;standup = Standup weekdays 9:30am">${esc(shortcutLines(rules.shortcuts))}</textarea></label>
-    <p class="secondary">One per line. In quick add, the word expands when you type a space after it, on this device and your iPhone. The text can use quick add words like #category, a day or a time.</p>
   </section>`;
 }
 function bindCaptureRules() {
+  if ($("#rules-back")) $("#rules-back").onclick = () => void goTo("settings");
+  // The @rule draft lives while Quick add rules is open, so a sync redraw keeps what you were typing.
+  if (page !== "rules") somedayDraft = null;
   bindSomedayRules();
   const shortcuts = $("#capture-shortcuts");
   if (shortcuts)
@@ -104,17 +127,33 @@ function visibilityCalendars() {
   return [...rows("calendars"), ...linked().calendars].filter((calendar) => calendar.shown !== false);
 }
 
+/** Events on `day` in `calendars`, each with its calendar's title, for matching rules. */
+function eventsOnDay(day, calendars, events) {
+  const start = +localDay(day);
+  const next = +localDay(OrbitCalendarEvents.addDays(day, 1));
+  const titles = new Map(calendars.map((calendar) => [calendar.id, calendar.title]));
+  return events
+    .filter(
+      (event) =>
+        titles.has(event.calendarID) &&
+        (event.allDay
+          ? event.startDay <= day && day < (event.endDay || OrbitCalendarEvents.addDays(event.startDay, 1))
+          : event.start < next && (event.end || event.start + 1) > start),
+    )
+    .map((event) => ({ ...event, title: event.title || "", calendarTitle: titles.get(event.calendarID) }));
+}
+
 function activeSomedayTags(day) {
   const rules = somedayRules();
   const hasCalendarRule = rules.some((rule) => OrbitSomedayRules.usesCalendar(rule.trigger));
   const calendars = hasCalendarRule ? visibilityCalendars() : [];
-  const events = calendars.length ? calendarEvents() : [];
-  const start = +localDay(day);
-  const next = +localDay(OrbitCalendarEvents.addDays(day, 1));
+  const events = calendars.length ? eventsOnDay(day, calendars, calendarEvents()) : [];
   const active = rules.filter((rule) => {
     if (!OrbitSomedayRules.usesCalendar(rule.trigger)) return OrbitSomedayRules.matches(rule, day);
     // The same calendar can arrive twice (shared from iPhone and linked here): read every copy.
-    const sources = calendars.filter((calendar) => calendar.title === rule.calendar);
+    const sources = calendars.filter(
+      (calendar) => rule.calendar === OrbitSomedayRules.anyCalendar || calendar.title === rule.calendar,
+    );
     if (!sources.length) return false;
     const accounts = sources.map((source) => linked().accounts.find((item) => item.id === source.account));
     // A linked calendar that loaded proves an absence. So does an iPhone calendar for a day inside the window of
@@ -126,15 +165,7 @@ function activeSomedayTags(day) {
     if (rule.trigger === "noEvent" && !sources.some(proves)) return false;
     if (rule.trigger === "event" && accounts.every((account) => account?.error)) return false;
     const ids = new Set(sources.map((source) => source.id));
-    const titles = events
-      .filter(
-        (event) =>
-          ids.has(event.calendarID) &&
-          (event.allDay
-            ? event.startDay <= day && day < (event.endDay || OrbitCalendarEvents.addDays(event.startDay, 1))
-            : event.start < next && (event.end || event.start + 1) > start),
-      )
-      .map((event) => event.title || "");
+    const titles = events.filter((event) => ids.has(event.calendarID)).map((event) => event.title);
     return OrbitSomedayRules.matches(rule, day, titles);
   });
   return new Set(active.map((rule) => rule.tag));
@@ -165,27 +196,89 @@ function somedayMatcher(tasks) {
 }
 
 function somedayRulesBlock() {
-  return `<div class="settings-stack" id="someday-rules">
-    <span>Someday visibility rules</span>
-    <p class="secondary">Type a configured @tag in a task to keep it in Someday. Any matching rule can show it in Today.</p>
-    <div id="someday-rule-rows"></div>
+  return `<div id="someday-rules">
+    <p class="secondary">Put an @tag in a task, like “Print slides @office”, to keep it in Someday until a rule for that tag says today's the day. For calendar rules, start typing an event and pick it from your calendars, or type your own. Several rules for one tag: any can show it.</p>
+    <div id="someday-rule-rows" class="rule-cards"></div>
     <div class="settings-actions">
       <button type="button" id="someday-rule-add">Add rule</button>
       <button type="button" id="someday-rule-example">Add office and home example</button>
-      <button type="button" id="someday-rule-save">Save rules</button>
+      <button type="button" class="primary" id="someday-rule-save">Save rules</button>
     </div>
   </div>`;
 }
 
+/** Distinct event titles from the past two months and the next three, most frequent first. Same as iPhone. */
+function eventSuggestions() {
+  const calendars = visibilityCalendars();
+  const byID = new Map(calendars.map((calendar) => [calendar.id, calendar]));
+  const now = today();
+  const from = +localDay(OrbitCalendarEvents.addDays(now, -60));
+  const through = +localDay(OrbitCalendarEvents.addDays(now, 90));
+  const found = new Map();
+  for (const event of calendarEvents()) {
+    const calendar = byID.get(event.calendarID);
+    const title = (event.title || "").trim();
+    if (!calendar?.title || !title) continue;
+    const startDay = event.allDay ? event.startDay : dayKey(new Date(event.start));
+    const at = +localDay(startDay);
+    if (!(at >= from && at < through)) continue;
+    const key = calendar.title + "|" + title.toLowerCase();
+    const item = found.get(key) || { title, calendar: calendar.title, color: calendar.color, count: 0, next: "" };
+    item.count++;
+    const endDay = event.allDay ? event.endDay || startDay : dayKey(new Date(event.end || event.start));
+    if (endDay >= now && (!item.next || startDay < item.next)) item.next = startDay < now ? now : startDay;
+    found.set(key, item);
+  }
+  return [...found.values()].sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
+}
+
+/** What a rule does today, so you can see whether it reads your calendar the way you expect. */
+function ruleStatus(rule, shownTitles, todayEvents) {
+  const name = (rule.title || "").trim();
+  const day = today();
+  if (!OrbitSomedayRules.usesCalendar(rule.trigger)) {
+    if (!OrbitSomedayRules.valid({ ...rule, tag: rule.tag || "x" })) return null;
+    return OrbitSomedayRules.matches({ ...rule, tag: "x" }, day)
+      ? { on: true, text: "On Today today." }
+      : { on: false, text: "Not on Today today." };
+  }
+  if (!name) return null;
+  if (!shownTitles.length) return { on: false, text: "Show a calendar in Settings → Calendar for this rule to work." };
+  if (rule.calendar !== OrbitSomedayRules.anyCalendar && !shownTitles.includes(rule.calendar))
+    return {
+      on: false,
+      text: `The “${rule.calendar}” calendar is hidden or missing, so this rule never shows tasks. Pick another calendar.`,
+    };
+  const [event] = OrbitSomedayRules.matchingEvents(rule, todayEvents);
+  if (rule.trigger === "event")
+    return event
+      ? { on: true, text: `On Today today: “${event.title}” in ${event.calendarTitle}.` }
+      : { on: false, text: `Not on Today today: no event with “${name}” in its title.` };
+  return event
+    ? { on: false, text: `Not on Today today: “${event.title}” is in ${event.calendarTitle}.` }
+    : { on: true, text: `On Today today: no event with “${name}” in its title.` };
+}
+
+let somedayDraft = null;
 function bindSomedayRules() {
   const list = $("#someday-rule-rows");
   if (!list) return;
-  let draft = somedayRules();
+  if (!somedayDraft)
+    somedayDraft = somedayRules().map((rule) =>
+      OrbitSomedayRules.usesCalendar(rule.trigger) && !rule.calendar
+        ? { ...rule, calendar: OrbitSomedayRules.anyCalendar }
+        : { ...rule },
+    );
+  const draft = somedayDraft;
+  const suggestions = eventSuggestions();
+  const calendars = visibilityCalendars();
+  const shownTitles = [...new Set(calendars.map((calendar) => calendar.title).filter(Boolean))].sort();
+  const todayEvents = eventsOnDay(today(), calendars, calendarEvents());
   const empty = () => ({
     id: crypto.randomUUID(),
     tag: "",
     trigger: "event",
-    calendar: "",
+    calendar: OrbitSomedayRules.anyCalendar,
     title: "",
     start: today(),
     end: "",
@@ -193,49 +286,169 @@ function bindSomedayRules() {
   });
   const option = (key, label, selection) =>
     `<option value="${esc(key)}" ${key === selection ? "selected" : ""}>${esc(label)}</option>`;
+  const statusHTML = (rule) => {
+    const status = ruleStatus(rule, shownTitles, todayEvents);
+    return status ? `<span class="rule-dot" aria-hidden="true"></span>${esc(status.text)}` : "";
+  };
+  const paintStatus = (card, rule) => {
+    const status = ruleStatus(rule, shownTitles, todayEvents);
+    const line = card.querySelector("[data-rule-status]");
+    line.innerHTML = statusHTML(rule);
+    line.classList.toggle("on", !!status?.on);
+    line.hidden = !status;
+  };
   const renderRules = () => {
-    const available = visibilityCalendars()
-      .map((calendar) => calendar.title)
-      .filter(Boolean);
-    list.innerHTML = draft
-      .map((rule, index) => {
-        const sources = [...new Set([...available, rule.calendar].filter(Boolean))].sort();
-        const condition = OrbitSomedayRules.usesCalendar(rule.trigger)
-          ? `<label>Calendar<select name="calendar">${option("", "Select a calendar", rule.calendar)}${sources.map((name) => option(name, name, rule.calendar)).join("")}</select></label>
-             <label>Event title contains<input name="title" value="${esc(rule.title)}" maxlength="200"></label>
-             ${rule.trigger === "noEvent" ? '<p class="secondary">Uses what your iPhone last shared, or a calendar linked on this device.</p>' : ""}`
-          : `<label>Start date<input name="start" type="date" value="${esc(rule.start)}"></label>
-             ${
-               rule.trigger === "dates"
-                 ? `<label>End date (optional)<input name="end" type="date" data-placeholder="No end" value="${esc(rule.end)}"></label>`
-                 : `<label>Every (in ${rule.trigger})<input name="interval" type="number" min="1" max="52" value="${rule.interval}"></label>`
-             }`;
-        return `<fieldset data-rule-index="${index}"><legend>Rule ${index + 1}</legend>
-          <label>Tag<input name="tag" placeholder="office" value="${esc(rule.tag)}" maxlength="40"></label>
-          <label>Show in Today when<select name="trigger">${Object.entries(OrbitSomedayRules.triggers)
-            .map(([key, label]) => option(key, label, rule.trigger))
-            .join("")}</select></label>
-          ${condition}<button type="button" data-remove-rule>Remove rule</button></fieldset>`;
-      })
-      .join("");
+    list.innerHTML =
+      draft
+        .map((rule, index) => {
+          const sources = [
+            ...new Set(
+              [...shownTitles, rule.calendar].filter((name) => name && name !== OrbitSomedayRules.anyCalendar),
+            ),
+          ].sort();
+          const status = ruleStatus(rule, shownTitles, todayEvents);
+          const condition = OrbitSomedayRules.usesCalendar(rule.trigger)
+            ? `<div class="rule-event"><label>Event<input name="title" value="${esc(rule.title)}" maxlength="200" placeholder="Start typing, e.g. Office day" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false"></label>
+                 <div class="rule-suggestions" role="listbox" hidden></div></div>
+               <label>In calendar<select name="calendar">${option(OrbitSomedayRules.anyCalendar, "Any calendar", rule.calendar)}${sources.map((name) => option(name, name, rule.calendar)).join("")}</select></label>`
+            : `<label>Start date<input name="start" type="date" value="${esc(rule.start)}"></label>
+               ${
+                 rule.trigger === "dates"
+                   ? `<label>End date (optional)<input name="end" type="date" data-placeholder="No end" value="${esc(rule.end)}"></label>`
+                   : `<label>Every (in ${rule.trigger})<input name="interval" type="number" min="1" max="52" value="${rule.interval}"></label>`
+               }`;
+          return `<fieldset class="rule-card" data-rule-index="${index}">
+            <div class="rule-head"><label class="rule-tag" title="Tag"><span aria-hidden="true">@</span><input name="tag" placeholder="office" value="${esc(rule.tag)}" maxlength="40" aria-label="Tag" spellcheck="false"></label>
+              <button type="button" class="rule-remove" data-remove-rule aria-label="Remove rule" title="Remove rule">Remove</button></div>
+            <label>Show on Today<select name="trigger">${Object.entries(OrbitSomedayRules.triggers)
+              .map(([key, label]) => option(key, label, rule.trigger))
+              .join("")}</select></label>
+            ${condition}
+            <p class="rule-status${status?.on ? " on" : ""}" data-rule-status ${status ? "" : "hidden"}>${statusHTML(rule)}</p></fieldset>`;
+        })
+        .join("") || '<p class="secondary rule-empty">No @rules yet.</p>';
+  };
+  const cardOf = (element) => element.closest("[data-rule-index]");
+  const ruleOf = (element) => draft[Number(cardOf(element)?.dataset.ruleIndex)];
+  const hideSuggestions = (card) => {
+    const box = card?.querySelector(".rule-suggestions");
+    if (!box) return;
+    box.hidden = true;
+    card.querySelector('[name="title"]').setAttribute("aria-expanded", "false");
+  };
+  const showSuggestions = (input) => {
+    const card = cardOf(input);
+    const rule = ruleOf(input);
+    const box = card.querySelector(".rule-suggestions");
+    const query = input.value.trim().toLowerCase();
+    const chosen = suggestions.some((item) => item.title.toLowerCase() === query && item.calendar === rule.calendar);
+    const matches = chosen
+      ? []
+      : suggestions
+          .filter((item) => item.title.toLowerCase().includes(query))
+          .sort(
+            (a, b) =>
+              b.title.toLowerCase().startsWith(query) - a.title.toLowerCase().startsWith(query) || b.count - a.count,
+          )
+          .slice(0, 6);
+    const known = suggestions.some((item) => item.title.toLowerCase() === query);
+    const day = (key) =>
+      key === today()
+        ? "today"
+        : "next " + localDay(key).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    box.innerHTML = !shownTitles.length
+      ? '<p class="secondary">Show a calendar in Settings → Calendar to pick from your events.</p>'
+      : matches
+          .map(
+            (item, i) =>
+              `<button type="button" role="option" data-suggestion="${i}" data-event-color="${/^#[0-9a-f]{6}$/i.test(item.color || "") ? item.color : "var(--muted)"}"><i></i><span><strong>${esc(item.title)}</strong><small>${esc([item.calendar, item.next ? day(item.next) : "", item.count > 1 ? item.count + "×" : ""].filter(Boolean).join(" · "))}</small></span></button>`,
+          )
+          .join("") +
+        (query && !known && !chosen && !matches.length
+          ? `<p class="secondary">Not in your calendars yet. The rule still works once an event with “${esc(input.value.trim())}” in its title appears.</p>`
+          : "");
+    box
+      .querySelectorAll("[data-event-color]")
+      .forEach((item) => item.style.setProperty("--event-color", item.dataset.eventColor));
+    box._matches = matches;
+    box.hidden = !box.innerHTML;
+    input.setAttribute("aria-expanded", String(!box.hidden));
+  };
+  const pick = (card, item) => {
+    const rule = draft[Number(card.dataset.ruleIndex)];
+    rule.title = item.title;
+    rule.calendar = item.calendar;
+    card.querySelector('[name="title"]').value = item.title;
+    const select = card.querySelector('[name="calendar"]');
+    if (![...select.options].some((o) => o.value === item.calendar))
+      select.add(new Option(item.calendar, item.calendar));
+    select.value = item.calendar;
+    hideSuggestions(card);
+    paintStatus(card, rule);
   };
   list.oninput = (event) => {
     const field = event.target;
-    const rule = draft[Number(field.closest("[data-rule-index]")?.dataset.ruleIndex)];
-    if (rule && field.name in rule) rule[field.name] = field.name === "interval" ? field.valueAsNumber : field.value;
+    const rule = ruleOf(field);
+    if (!rule || !(field.name in rule)) return;
+    rule[field.name] = field.name === "interval" ? field.valueAsNumber : field.value;
+    if (field.name === "title") showSuggestions(field);
+    paintStatus(cardOf(field), rule);
   };
+  list.onfocusin = (event) => {
+    if (event.target.name === "title") showSuggestions(event.target);
+  };
+  list.onfocusout = (event) => {
+    const card = cardOf(event.target);
+    if (card && !card.contains(event.relatedTarget)) hideSuggestions(card);
+  };
+  list.onkeydown = (event) => {
+    if (event.target.name !== "title") return;
+    const card = cardOf(event.target);
+    const box = card.querySelector(".rule-suggestions");
+    const options = [...box.querySelectorAll("[data-suggestion]")];
+    if (event.key === "Escape") hideSuggestions(card);
+    else if (event.key === "ArrowDown" && options.length && !box.hidden) {
+      event.preventDefault();
+      options[0].focus();
+    } else if (event.key === "Enter" && options.length && !box.hidden) {
+      event.preventDefault();
+      pick(card, box._matches[0]);
+    }
+  };
+  list.addEventListener("keydown", (event) => {
+    const option = event.target.closest?.("[data-suggestion]");
+    if (!option || !["ArrowDown", "ArrowUp", "Escape"].includes(event.key)) return;
+    event.preventDefault();
+    const card = cardOf(option);
+    if (event.key === "Escape") return card.querySelector('[name="title"]').focus();
+    const sibling = event.key === "ArrowDown" ? option.nextElementSibling : option.previousElementSibling;
+    (sibling?.matches("[data-suggestion]") ? sibling : card.querySelector('[name="title"]')).focus();
+  });
   list.onchange = (event) => {
-    if (event.target.name === "trigger") renderRules();
+    const rule = ruleOf(event.target);
+    if (rule && event.target.name in rule && event.target.name !== "title")
+      rule[event.target.name] = event.target.value;
+    if (event.target.name === "trigger") {
+      if (OrbitSomedayRules.usesCalendar(rule.trigger) && !rule.calendar) rule.calendar = OrbitSomedayRules.anyCalendar;
+      if (!rule.start) rule.start = today();
+      renderRules();
+    } else if (rule) paintStatus(cardOf(event.target), rule);
   };
   list.onclick = (event) => {
+    const suggestion = event.target.closest("[data-suggestion]");
+    if (suggestion) {
+      const card = cardOf(suggestion);
+      return pick(card, card.querySelector(".rule-suggestions")._matches[Number(suggestion.dataset.suggestion)]);
+    }
     const button = event.target.closest("[data-remove-rule]");
     if (!button) return;
-    draft.splice(Number(button.closest("[data-rule-index]").dataset.ruleIndex), 1);
+    draft.splice(Number(cardOf(button).dataset.ruleIndex), 1);
     renderRules();
   };
   $("#someday-rule-add").onclick = () => {
     draft.push(empty());
     renderRules();
+    list.querySelector(".rule-card:last-of-type [name='tag']")?.focus();
   };
   $("#someday-rule-example").onclick = () => {
     draft.push(
@@ -248,7 +461,7 @@ function bindSomedayRules() {
     void action(async () => {
       const rules = draft.map((rule) => ({ ...rule, tag: rule.tag.trim().replace(/^@/, "").toLowerCase() }));
       if (!rules.every(OrbitSomedayRules.valid))
-        throw Error("Give each rule a valid tag and select a calendar or dates.");
+        throw Error("Give each rule a tag (letters and numbers) and an event or dates.");
       const id = OrbitSomedayRules.recordID;
       await put("preferences", { id, rules, updatedAt: Date.now() });
       // Tasks already tagged before the rule existed are still on their own day; offer to hand them to the rule.
