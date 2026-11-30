@@ -24,7 +24,9 @@ jobs:
       - run: npm run pack:mac -- --universal -c.mac.identity=-
       - name: Verify the universal app and disk image
         run: |
-          lipo -verify_arch arm64 x86_64 dist/mac-universal/Orbit.app/Contents/MacOS/Orbit
+          archs="$(lipo -archs dist/mac-universal/Orbit.app/Contents/MacOS/Orbit)"
+          printf '%s\n' "$archs" | grep -qw arm64
+          printf '%s\n' "$archs" | grep -qw x86_64
           codesign --verify --deep --strict dist/mac-universal/Orbit.app
           hdiutil verify -quiet dist/Orbit-*-universal.dmg
       - name: Smoke test on Intel
