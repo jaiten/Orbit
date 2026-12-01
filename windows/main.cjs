@@ -347,11 +347,13 @@ app.whenReady().then(async () => {
   let updates = new UpdateManager({
     ...updateOptions,
     updater: require("electron-updater").autoUpdater,
+    installOnQuit: process.platform === "darwin",
     enabled: supportsUpdates({
       packaged: app.isPackaged,
       platform: process.platform,
       portable: process.env.PORTABLE_EXECUTABLE_FILE,
       testData: process.env.ORBIT_TEST_DATA,
+      macRelease: require("./package.json").orbitMacUpdates === true,
     }),
   });
   handle("updates", ({ command, version }) => {

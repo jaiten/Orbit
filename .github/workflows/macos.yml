@@ -57,7 +57,9 @@ jobs:
           trap 'rm -f "$notary_key"' EXIT
           python3 -c 'import os, sys; sys.path.insert(0, "../scripts"); from prepare_testflight import private_key_pem; print(private_key_pem(os.environ["ASC_PRIVATE_KEY"]))' > "$notary_key"
           APPLE_API_KEY="$notary_key" npm run pack:mac:widgets
+          codesign -dv --verbose=4 dist/mac-universal/Orbit.app 2>&1 | grep '^Authority=Developer ID Application:'
           xcrun stapler validate dist/mac-universal/Orbit.app
+          node scripts/check-update-feed.cjs mac
           for binary in dist/mac-universal/Orbit.app/Contents/{PlugIns/OrbitWidgets.appex,Helpers/OrbitWidgetBridge}; do
             codesign -dv --verbose=4 "$binary" 2>&1 | grep '^TeamIdentifier=5T6K789X4T$'
             codesign -d --entitlements - "$binary" | grep -q '5T6K789X4T.orbit.widgets'
@@ -74,7 +76,11 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: Orbit-Mac
-          path: windows/dist/Orbit-*-universal.dmg
+          path: |
+            windows/dist/Orbit-*-universal.dmg
+            windows/dist/Orbit-*-universal.zip
+            windows/dist/Orbit-*-universal.zip.blockmap
+            windows/dist/latest-mac.yml
           compression-level: 0
           if-no-files-found: error
   smoke-apple-silicon:

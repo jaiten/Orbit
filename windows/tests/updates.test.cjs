@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { UpdateManager, supportsUpdates } = require("../updates.cjs");
 
-function fixture(enabled = true) {
+function fixture(enabled = true, installOnQuit = false) {
   const updater = new EventEmitter();
   let checks = 0;
   let installs = [];
@@ -12,13 +12,17 @@ function fixture(enabled = true) {
     updater.emit("update-not-available");
   };
   updater.quitAndInstall = (...args) => installs.push(args);
-  const manager = new UpdateManager({ updater, enabled, version: "0.3.4" });
+  const manager = new UpdateManager({ updater, enabled, installOnQuit, version: "0.3.4" });
   return { updater, manager, checks: () => checks, installs: () => installs };
 }
 
-test("only installed Windows copies update; portable, development and test copies stay offline", async () => {
+test("only installed Windows and signed Mac releases update", async () => {
   const config = { packaged: true, platform: "win32", portable: false, testData: false };
   assert.equal(supportsUpdates(config), true);
+  const mac = { ...config, platform: "darwin", macRelease: true };
+  assert.equal(supportsUpdates(mac), true);
+  assert.equal(supportsUpdates({ ...mac, testData: "data" }), false);
+  assert.equal(fixture(true, true).updater.autoInstallOnAppQuit, true);
   for (const changes of [{ packaged: false }, { platform: "darwin" }, { portable: "Orbit.exe" }, { testData: "data" }])
     assert.equal(supportsUpdates({ ...config, ...changes }), false);
   const f = fixture(false);

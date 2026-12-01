@@ -24,7 +24,7 @@
     "test:installer": "node tests/installer-smoke.cjs",
     "test:audit": "node tests/audit-smoke.cjs",
     "pack:mac": "electron-builder --mac dmg --publish never",
-    "pack:mac:widgets": "bash ../macos/build-widgets.sh && ORBIT_WIDGET_PRODUCTS=../macos/.build/widgets/Build/Products/Release electron-builder --mac dmg --universal --publish never -c.afterPack=./scripts/mac-widgets-package.cjs -c.mac.sign=./scripts/mac-widgets-package.cjs -c.forceCodeSigning=true"
+    "pack:mac:widgets": "bash ../macos/build-widgets.sh && ORBIT_WIDGET_PRODUCTS=../macos/.build/widgets/Build/Products/Release electron-builder --mac dmg zip --universal --publish never -c.afterPack=./scripts/mac-widgets-package.cjs -c.mac.sign=./scripts/mac-widgets-package.cjs -c.forceCodeSigning=true -c.extraMetadata.orbitMacUpdates=true"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.118.0",
@@ -82,10 +82,13 @@
       "deleteAppDataOnUninstall": false,
       "artifactName": "Orbit-Setup-${version}.exe"
     },
+    "dmg": {
+      "writeUpdateInfo": false
+    },
     "mac": {
       "category": "public.app-category.productivity",
       "icon": "assets/orbit.png",
-      "artifactName": "Orbit-${version}-${arch}.dmg",
+      "artifactName": "Orbit-${version}-${arch}.${ext}",
       "extendInfo": {
         "CFBundleURLTypes": [
           {

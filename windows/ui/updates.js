@@ -29,11 +29,14 @@ function updateControls(value = updateStatus) {
   const status = $("#update-status");
   const check = $("#check-updates");
   const install = $("#install-update");
+  const download = $("#download-mac");
   const messages = {
     unsupported: isMac
       ? "Install new Mac builds over your current copy of Orbit."
       : "Automatic updates are available in the installed Windows app.",
-    idle: "Updates download automatically. You choose when to restart.",
+    idle: isMac
+      ? "Updates download in the background and install when you quit Orbit."
+      : "Updates download automatically. You choose when to restart.",
     checking: "Checking for updates…",
     current: "You’re up to date.",
     downloading: `Downloading Orbit ${value.version}… ${value.percent}%`,
@@ -48,6 +51,7 @@ function updateControls(value = updateStatus) {
     check.textContent = value.status === "error" ? "Try again" : "Check for updates";
   }
   if (install) install.hidden = !ready;
+  if (download) download.hidden = !["unsupported", "error"].includes(value.status);
 }
 
 async function checkForUpdates() {
@@ -90,7 +94,7 @@ async function restartToUpdate() {
 function bindUpdates() {
   updateControls();
   if ($("#download-mac"))
-    $("#download-mac").onclick = () => action(() => api.openLink("https://orbit-web-inky.vercel.app/download/mac/"));
+    $("#download-mac").onclick = () => action(() => api.openLink("https://getorbitplanner.com/download/mac/"));
   if ($("#check-updates"))
     $("#check-updates").onclick = async () => {
       try {
