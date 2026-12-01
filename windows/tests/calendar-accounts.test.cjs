@@ -2,6 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
   CalendarAccounts,
+  calendarErrorMessage,
   googleEvent,
   microsoftEvent,
   microsoftBody,
@@ -10,6 +11,24 @@ const {
 
 const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value });
 const jwt = (claims) => `x.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.y`;
+
+test("calendar sign-in reports a missing configuration before opening the browser and hides provider errors", async () => {
+  const accounts = new CalendarAccounts({
+    config: { googleClientId: "client" },
+    open: () => assert.fail("Sign-in should stop before opening the browser"),
+  });
+  await assert.rejects(accounts.connect("google"), (error) => {
+    assert.match(calendarErrorMessage(error, "connect"), /Update Orbit and try again/);
+    return true;
+  });
+  assert.equal(
+    calendarErrorMessage(
+      Error("Error invoking remote method 'linked-calendars': client_secret is missing."),
+      "connect",
+    ),
+    "Couldn’t connect your calendar. Try signing in again from Settings.",
+  );
+});
 
 test("Google and Outlook read, write and clear calendar locations", () => {
   const calendar = { id: "c", account: "a" };
@@ -157,7 +176,7 @@ test("a sign-in answered with the wrong state is refused", async () => {
     },
     fetch: async () => json({}),
   });
-  await assert.rejects(accounts.connect("microsoft"), /cancelled/);
+  await assert.rejects(accounts.connect("microsoft"), /complete calendar sign-in/);
 });
 
 test("a build without client ids can't start a sign-in", async () => {
@@ -222,7 +241,7 @@ test("a Google sign-in without calendar access is refused, and the browser page 
   let page = "",
     revoked = false;
   const accounts = new CalendarAccounts({
-    config: { googleClientId: "client" },
+    config: { googleClientId: "client", googleClientSecret: "secret" },
     load: () => null,
     save: () => assert.fail("nothing is saved"),
     open: async (url) => {
@@ -256,7 +275,11 @@ test("a Google sign-in without calendar access is refused, and the browser page 
 test("with a website configured, the browser is sent to its connected page", async () => {
   let location = "";
   const accounts = new CalendarAccounts({
-    config: { googleClientId: "client", connectedURL: "https://orbit.example/connected/" },
+    config: {
+      googleClientId: "client",
+      googleClientSecret: "secret",
+      connectedURL: "https://orbit.example/connected/",
+    },
     load: () => null,
     save: () => {},
     open: async (url) => {

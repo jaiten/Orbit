@@ -899,8 +899,13 @@ const fs = require("node:fs");
       ),
     { id: habitID, day: pastKey },
   );
-  await p.locator(".habit-history .box-grid").first().waitFor({ state: "visible" });
-  const historyGrid = await p.locator(".habit-history .box-grid").first().boundingBox();
+  const historyGrid = await p
+    .locator(".habit-history .box-grid:visible")
+    .first()
+    .evaluate((grid) => {
+      const { width, height } = grid.getBoundingClientRect();
+      return { width, height };
+    });
   assert.ok(historyGrid.width > historyGrid.height, "History uses compact horizontal weeks");
   if (process.env.ORBIT_SCREENSHOT)
     await p.screenshot({ path: process.env.ORBIT_SCREENSHOT.replace(".png", "-history.png") });

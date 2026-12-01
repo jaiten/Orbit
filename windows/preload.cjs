@@ -24,7 +24,13 @@ contextBridge.exposeInMainWorld("orbit", {
     return result.message;
   },
   sync: () => ipcRenderer.invoke("sync"),
-  linkedCalendars: (request) => ipcRenderer.invoke("linked-calendars", request),
+  linkedCalendars: async (request) => {
+    const result = await ipcRenderer.invoke("linked-calendars", request).catch(() => {
+      throw Error("Couldn’t complete the calendar request. Try again.");
+    });
+    if (result.error) throw Error(result.error);
+    return result.value;
+  },
   resolve: (key, choice) => ipcRenderer.invoke("resolve", { key, choice }),
   onSyncStatus: (callback) => ipcRenderer.on("sync-status", (_, value) => callback(value)),
   onChange: (callback) => ipcRenderer.on("changed", () => callback()),

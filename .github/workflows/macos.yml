@@ -2,6 +2,8 @@ name: Mac app
 on:
   workflow_call:
     secrets:
+      GOOGLE_CLIENT_SECRET:
+        required: false
       MAC_DEVELOPER_ID_CERTIFICATE_BASE64:
         required: false
       MAC_DEVELOPER_ID_CERTIFICATE_PASSWORD:
@@ -32,6 +34,11 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - name: Configure Google Calendar sign-in
+        if: github.ref == 'refs/heads/main'
+        env:
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: node scripts/configure-calendar.cjs
       - name: Package Orbit for Mac
         env:
           CSC_LINK: ${{ github.ref == 'refs/heads/main' && secrets.MAC_DEVELOPER_ID_CERTIFICATE_BASE64 || '' }}

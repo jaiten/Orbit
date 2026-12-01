@@ -33,7 +33,7 @@ const mica = process.env.ORBIT_MICA === "1" && isWindows && Number(os.release().
 const overlayTitleBar = !mica && (isWindows || (!isMac && process.env.ORBIT_TITLEBAR === "overlay"));
 const TITLE_BAR_HEIGHT = 32;
 const calendarExport = require("./calendar-export.cjs");
-const { CalendarAccounts } = require("./calendar-accounts.cjs");
+const { CalendarAccounts, calendarErrorMessage } = require("./calendar-accounts.cjs");
 const { correctedZone, parseWindowsZone, WINDOWS_ZONE_SCRIPT } = require("./time-zone.cjs");
 // The zone the engine chose from Windows, before Orbit corrects anything.
 const engineZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -517,24 +517,33 @@ app.whenReady().then(async () => {
   });
   handle("sync", () => sync.run());
   handle("linked-calendars", async ({ command, provider, account, calendar, event, shown, changes } = {}) => {
-    if (command === "connect") {
-      try {
-        return await calendarAccounts.connect(provider);
-      } finally {
-        // Sign-in ends in the browser; bring Orbit back in front either way.
-        if (!window.isDestroyed()) {
-          if (window.isMinimized()) window.restore();
-          window.show();
-          window.focus();
-        }
+    try {
+      switch (command) {
+        case "connect":
+          return { value: await calendarAccounts.connect(provider) };
+        case "disconnect":
+          return { value: await calendarAccounts.disconnect(account) };
+        case "show":
+          return { value: await calendarAccounts.setShown(calendar, shown === true) };
+        case "update":
+          return { value: await calendarAccounts.update(event, changes || {}) };
+        case "delete":
+          return { value: await calendarAccounts.remove(event) };
+        case "refresh":
+          return { value: await calendarAccounts.refresh() };
+        default:
+          throw Error("Invalid calendar command");
+      }
+    } catch (error) {
+      return { error: calendarErrorMessage(error, command) };
+    } finally {
+      // Sign-in ends in the browser. Bring Orbit back in front either way.
+      if (command === "connect" && !window.isDestroyed()) {
+        if (window.isMinimized()) window.restore();
+        window.show();
+        window.focus();
       }
     }
-    if (command === "disconnect") return calendarAccounts.disconnect(account);
-    if (command === "show") return calendarAccounts.setShown(calendar, shown === true);
-    if (command === "update") return calendarAccounts.update(event, changes || {});
-    if (command === "delete") return calendarAccounts.remove(event);
-    if (command === "refresh") return calendarAccounts.refresh();
-    throw Error("Invalid calendar command");
   });
   handle("onboarded", () => void store.setting("onboarded", "yes"));
   handle("resolve", ({ key, choice }) => {

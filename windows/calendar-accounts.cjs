@@ -5,6 +5,22 @@
 const http = require("node:http");
 const { createHash, randomBytes } = require("node:crypto");
 
+class CalendarRequestError extends Error {}
+
+function calendarErrorMessage(error, command) {
+  if (error instanceof CalendarRequestError) return error.message;
+  if (error?.revoked && command !== "connect") return "Sign in again to keep this calendar connected.";
+  if (error?.status === 429) return "The calendar service is busy. Wait a few minutes and try again.";
+  if (error?.message === "fetch failed") return "Couldn’t reach your calendar. Check your connection and try again.";
+  const messages = {
+    connect: "Couldn’t connect your calendar. Try signing in again from Settings.",
+    refresh: "Couldn’t refresh your calendars. Try again in a moment.",
+    update: "Couldn’t save this event. Try again in a moment.",
+    delete: "Couldn’t delete this event. Try again in a moment.",
+  };
+  return Object.hasOwn(messages, command) ? messages[command] : "Couldn’t complete the calendar request. Try again.";
+}
+
 const PROVIDERS = {
   google: {
     name: "Google",
@@ -235,7 +251,11 @@ class CalendarAccounts {
   async connect(provider) {
     const settings = this.providers[provider];
     if (!settings || !this.available(provider))
-      throw Error("This build of Orbit isn't set up to connect that calendar.");
+      throw new CalendarRequestError("This build of Orbit isn't set up to connect that calendar.");
+    if (provider === "google" && !this.config.googleClientSecret)
+      throw new CalendarRequestError(
+        "Google Calendar sign-in is unavailable in this build. Update Orbit and try again.",
+      );
     const verifier = base64url(randomBytes(48)),
       state = base64url(randomBytes(24));
     this.signingIn = provider;
@@ -262,7 +282,8 @@ class CalendarAccounts {
         redirect_uri: redirect,
         code_verifier: verifier,
       });
-      if (!token.refresh_token) throw Error("The sign-in didn't allow Orbit to stay connected. Please try again.");
+      if (!token.refresh_token)
+        throw new CalendarRequestError("The sign-in didn't allow Orbit to stay connected. Please try again.");
       // Google lets people untick calendar access on its consent screen; without it nothing would load.
       if (!calendarGranted(provider, token.scope)) {
         answer("calendar");
@@ -270,7 +291,7 @@ class CalendarAccounts {
           await this.fetch("https://oauth2.googleapis.com/revoke?token=" + encodeURIComponent(token.refresh_token), {
             method: "POST",
           }).catch(() => {});
-        throw Error(
+        throw new CalendarRequestError(
           "Orbit needs permission to see and edit your calendars. Connect again and tick the calendar box on the permissions screen.",
         );
       }
@@ -325,10 +346,10 @@ class CalendarAccounts {
         };
         if (!ok) {
           answer(url.searchParams.get("error") === "access_denied" ? "cancelled" : "error");
-          const error = Error(
+          const error = new CalendarRequestError(
             url.searchParams.get("error") === "access_denied"
               ? "Sign-in was cancelled."
-              : url.searchParams.get("error_description") || "Sign-in was cancelled.",
+              : "Couldn’t complete calendar sign-in. Try again from Settings.",
           );
           finish(error);
           return;
@@ -337,7 +358,7 @@ class CalendarAccounts {
       });
       const timer = setTimeout(() => {
         server.close();
-        finish(Error("Sign-in timed out. Please try again."));
+        finish(new CalendarRequestError("Sign-in timed out. Please try again."));
       }, timeout);
       let done = false;
       const finish = (error, result) => {
@@ -399,7 +420,8 @@ h1{margin:20px 0 8px;font-size:26px;line-height:1.2}p{margin:0;color:var(--muted
     });
     const value = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const error = Error(value.error_description || value.error || "Couldn't reach the calendar service.");
+      const error = Error("The calendar sign-in request failed.");
+      error.status = response.status;
       error.revoked = value.error === "invalid_grant";
       throw error;
     }
@@ -443,7 +465,7 @@ h1{margin:20px 0 8px;font-size:26px;line-height:1.2}p{margin:0;color:var(--muted
     });
     if (response.status === 204) return {};
     const value = await response.json().catch(() => ({}));
-    if (!response.ok) throw Error(value.error?.message || `The calendar service answered ${response.status}.`);
+    if (!response.ok) throw Object.assign(Error("The calendar request failed."), { status: response.status });
     return value;
   }
 
@@ -471,7 +493,7 @@ h1{margin:20px 0 8px;font-size:26px;line-height:1.2}p{margin:0;color:var(--muted
           events.push(...(await this.loadEvents(account, calendar, from, to)));
         delete this.errors[account.id];
       } catch (error) {
-        this.errors[account.id] = error.revoked ? "Sign in again to keep this calendar connected." : error.message;
+        this.errors[account.id] = calendarErrorMessage(error, "refresh");
         // Keep what was shown before rather than emptying the calendar on a network hiccup.
         calendars.push(...this.calendars.filter((item) => item.account === account.id));
         events.push(...this.events.filter((item) => item.account === account.id));
@@ -526,8 +548,8 @@ h1{margin:20px 0 8px;font-size:26px;line-height:1.2}p{margin:0;color:var(--muted
     const event = this.events.find((item) => item.id === eventID);
     const calendar = event && this.calendars.find((item) => item.id === event.calendarID);
     const account = calendar && this.accounts.find((item) => item.id === calendar.account);
-    if (!account) throw Error("That event is no longer in your calendar.");
-    if (!calendar.writable) throw Error("This calendar is read-only.");
+    if (!account) throw new CalendarRequestError("That event is no longer in your calendar.");
+    if (!calendar.writable) throw new CalendarRequestError("This calendar is read-only.");
     return { event, calendar, account };
   }
   /** Changes one event (one occurrence of a repeating event) in its calendar. */
@@ -588,6 +610,7 @@ h1{margin:20px 0 8px;font-size:26px;line-height:1.2}p{margin:0;color:var(--muted
 }
 
 module.exports = {
+  calendarErrorMessage,
   calendarGranted,
   CalendarAccounts,
   googleEvent,
