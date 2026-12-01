@@ -553,6 +553,7 @@ function bindToday() {
       }),
   );
   document.querySelectorAll("[data-open-calendar]").forEach((button) => (button.onclick = () => goTo("calendar")));
+  document.querySelectorAll("[data-open-history]").forEach((button) => (button.onclick = () => goTo("history")));
   if ($(".completed-items"))
     $(".completed-items").ontoggle = (e) => {
       completedOpen = e.target.open;
@@ -571,22 +572,25 @@ function recentProgressCard(tasks, habits) {
     ...habit,
     createdDay: habit.createdAt ? plannerDay(habit.createdAt) : null,
   }));
-  const days = Array.from({ length: progressRange }, (_, index) =>
-    OrbitHabits.addDays(today(), index - progressRange + 1),
-  );
-  return `<section class="card recent-progress"><div class="recent-progress-head"><h2>Recent progress</h2><span class="secondary">Past week</span></div><div class="progress-days week">${days
+  // In someone's first week the card starts on their first day; the days still ahead show as to come.
+  const logs = habitLogs();
+  const first = OrbitRecentProgress.firstDay(normalized, entries, logs, today());
+  const days = OrbitRecentProgress.days(first, today(), progressRange);
+  const starting = days[0] === first && days[progressRange - 1] > today();
+  return `<section class="card recent-progress"><div class="recent-progress-head"><h2><button type="button" class="recent-progress-link" data-open-history title="Habit history">Recent progress<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></h2><span class="secondary">${starting ? "Your first week" : "Past week"}</span></div><div class="progress-days week">${days
     .map((key) => {
       const progress = OrbitRecentProgress.day(
         normalized,
         entries,
-        habitLogs(),
+        logs,
         key,
         localStorage.getItem("progressIncludesTasks") !== "false",
       );
       const date = localDay(key),
-        ratio = key > today() ? 0 : progress.ratio;
-      const label = `${date.toLocaleDateString([], { month: "short", day: "numeric" })}: ${progress.total ? `${Math.round(ratio * 100)}% complete, ${progress.taskCount} tasks and ${progress.habitCount} habits` : "No scheduled items"}`;
-      return `<div class="progress-day" data-progress-day="${key}" role="img" aria-label="${esc(label)}" title="${esc(label)}"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" class="progress-track"/><circle cx="16" cy="16" r="12" pathLength="100" stroke-dasharray="${ratio >= 1 ? "none" : `${ratio * 100} 100`}" class="progress-value"/></svg><small>${progressRange === 7 ? date.toLocaleDateString([], { weekday: "narrow" }) : date.getDate()}</small></div>`;
+        ahead = key > today(),
+        ratio = ahead ? 0 : progress.ratio;
+      const label = `${date.toLocaleDateString([], { month: "short", day: "numeric" })}: ${ahead ? "Still to come" : progress.total ? `${Math.round(ratio * 100)}% complete, ${progress.taskCount} tasks and ${progress.habitCount} habits` : "No scheduled items"}`;
+      return `<div class="progress-day${ahead ? " ahead" : ""}" data-progress-day="${key}" role="img" aria-label="${esc(label)}" title="${esc(label)}"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" class="progress-track"/>${ratio > 0 ? `<circle cx="16" cy="16" r="12" pathLength="100" stroke-dasharray="${ratio >= 1 ? "none" : `${ratio * 100} 100`}" class="progress-value"/>` : ""}</svg><small>${progressRange === 7 ? date.toLocaleDateString([], { weekday: "narrow" }) : date.getDate()}</small></div>`;
     })
     .join("")}</div></section>`;
 }

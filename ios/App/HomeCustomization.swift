@@ -76,33 +76,51 @@ struct ConsistencyStrip: View {
     let tasks: [PlannerTask]
     private let range = 7
     @AppStorage("progressIncludesTasks") private var includeTasks = true
-    private var days: [Date] { (0..<range).reversed().map { Calendar.current.date(byAdding: .day, value: -$0, to: PlannerLogic.todayDate)! } }
     var body: some View {
-        let fractions = PlannerLogic.consistencySeries(habits: habits, logs: logs, ending: PlannerLogic.todayDate, days: range, tasks: tasks, includeTasks: includeTasks)
+        let today = PlannerLogic.today
+        // In someone's first week the strip starts on their first day; later days show as still to come.
+        let keys = PlannerLogic.progressDays(firstDay: PlannerLogic.firstDay(habits: habits, logs: logs, tasks: tasks, today: today), today: today, count: range)
+        let days = keys.map(Self.date)
+        let fractions = PlannerLogic.consistencySeries(habits: habits, logs: logs, ending: days.last ?? PlannerLogic.todayDate, days: range, tasks: tasks, includeTasks: includeTasks)
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Recent progress").font(.subheadline.weight(.semibold))
-                Spacer()
-
+            NavigationLink { HabitHistoryIndex() } label: {
+                HStack(spacing: 4) {
+                    Text("Recent progress").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    Spacer()
+                }.contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Recent progress").accessibilityHint("Opens habit history")
+            .accessibilityIdentifier("recent-progress-history")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: range == 7 ? 7 : 10), spacing: 6) {
                 ForEach(Array(days.enumerated()), id: \.offset) { index, day in
-                    let ratio = fractions[index]
+                    let ahead = keys[index] > today
+                    let ratio = ahead ? 0 : fractions[index]
                     VStack(spacing: 4) {
-                        Circle().fill(accent.fill.opacity(0.08))
+                        Circle().fill(accent.fill.opacity(ahead ? 0 : 0.08))
                             .overlay {
-                                if ratio >= 1 { Circle().stroke(accent.fill, lineWidth: 3) }
+                                if ahead { Circle().strokeBorder(Color.secondary.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])) }
+                                else if ratio >= 1 { Circle().stroke(accent.fill, lineWidth: 3) }
                                 else { Circle().trim(from: 0, to: ratio).stroke(accent.fill, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)) }
                             }.frame(width: range == 7 ? 30 : 20, height: range == 7 ? 30 : 20)
-                        if range == 7 { Text(day.formatted(.dateTime.weekday(.narrow))).font(.caption2).foregroundStyle(.secondary) }
+                        if range == 7 { Text(day.formatted(.dateTime.weekday(.narrow))).font(.caption2).foregroundStyle(ahead ? .tertiary : .secondary) }
                     }.frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(day.formatted(date: .abbreviated, time: .omitted)), \(Int(ratio * 100)) percent complete")
-                    .accessibilityIdentifier("progress-day-" + PlannerLogic.dayKey(day))
+                    .accessibilityLabel("\(day.formatted(date: .abbreviated, time: .omitted)), " + (ahead ? "still to come" : "\(Int(ratio * 100)) percent complete"))
+                    .accessibilityIdentifier("progress-day-" + keys[index])
                     .accessibilityAddTraits(.isImage)
                 }
             }
         }
+    }
+}
+
+extension ConsistencyStrip {
+    static func date(_ key: String) -> Date {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return PlannerLogic.todayDate }
+        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) ?? PlannerLogic.todayDate
     }
 }
 

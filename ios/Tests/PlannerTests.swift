@@ -265,6 +265,22 @@ import UIKit
         XCTAssertEqual(try other.fetch(FetchDescriptor<PlannerTask>()).first?.title, task.title)
         XCTAssertThrowsError(try PlannerBackup.decode(Data("{\"format\":\"orbit-backup\",\"version\":1,\"records\":[{\"key\":\"owner\",\"payload\":{}}]}".utf8)))
     }
+    func testRecentProgressStartsOnFirstDay() throws {
+        // A new planner: the week starts today, the rest is still to come.
+        XCTAssertEqual(PlannerLogic.progressDays(firstDay: "2026-12-01", today: "2026-12-01", count: 7),
+                       ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07"])
+        XCTAssertEqual(PlannerLogic.progressDays(firstDay: "2026-11-29", today: "2026-12-01", count: 7).first, "2026-11-29")
+        // After the first week, the usual last seven days.
+        XCTAssertEqual(PlannerLogic.progressDays(firstDay: "2026-10-01", today: "2026-12-01", count: 7),
+                       ["2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01"])
+        let context = ModelContext(try Persistence.makeContainer(inMemory: true))
+        XCTAssertEqual(PlannerLogic.firstDay(habits: [], logs: [], tasks: [], today: "2026-12-01"), "2026-12-01")
+        let task = PlannerTask(title: "Earlier"); task.localDate = "2026-11-20"; context.insert(task)
+        let log = HabitLog(habitID: UUID(), dayKey: "2026-11-18"); context.insert(log)
+        let future = PlannerTask(title: "Later"); future.localDate = "2026-12-10"; context.insert(future)
+        XCTAssertEqual(PlannerLogic.firstDay(habits: [], logs: [log], tasks: [task, future], today: "2026-12-01"), "2026-11-18")
+        XCTAssertEqual(PlannerLogic.firstDay(habits: [], logs: [], tasks: [future], today: "2026-12-01"), "2026-12-01")
+    }
     func testBackupWithPreferencesImports() throws {
         // Export includes @rules, quick add rules and day start once set; import must accept them.
         let records = [

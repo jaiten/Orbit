@@ -45,6 +45,24 @@ enum PlannerLogic {
             return total == 0 ? 0 : (habitDone + Double(finished[key] ?? 0)) / Double(total)
         }
     }
+    /// The first day anything was planned or done: a habit's start, a check-in, or a task's day or
+    /// completion. Read from the planner itself, so every synced device agrees. Never later than `today`.
+    static func firstDay(habits: [Habit], logs: [HabitLog], tasks: [PlannerTask], today: String = PlannerLogic.today) -> String {
+        var first = today
+        for habit in habits { first = min(first, plannerDay(habit.createdAt)) }
+        for log in logs where log.count > 0 { first = min(first, log.dayKey) }
+        for task in tasks where !task.note {
+            if let done = task.completedAt { first = min(first, plannerDay(done)) }
+            if let day = task.day { first = min(first, day) }
+        }
+        return first
+    }
+    /// The days Recent progress shows: the last `count` days, or, in someone's first days, a run of
+    /// `count` days starting on their first day (the days still ahead show as not yet happened).
+    static func progressDays(firstDay: String, today: String, count: Int) -> [String] {
+        let start = max(HabitRules.addDays(today, -(count - 1)), min(firstDay, today))
+        return (0..<count).map { HabitRules.addDays(start, $0) }
+    }
     static func dailyProgress(_ habit: Habit, logs: [HabitLog], at date: Date, calendar: Calendar = .current) -> Int {
         max(0, counts(habit, logs: logs)[dayKey(date, calendar: calendar)] ?? 0)
     }

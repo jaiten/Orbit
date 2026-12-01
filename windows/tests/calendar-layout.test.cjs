@@ -66,3 +66,29 @@ test("progress preference excludes tasks and a late completion counts on one day
   assert.equal(progress.day(tasks, [], [], "2026-10-27").ratio, 1);
   assert.equal(progress.day(tasks, [], [], "2026-10-27", false).total, 0);
 });
+
+test("Recent progress starts on the first day, then shows the last seven days", () => {
+  assert.deepEqual(progress.days("2026-12-01", "2026-12-01", 7), [
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-03",
+    "2026-12-04",
+    "2026-12-05",
+    "2026-12-06",
+    "2026-12-07",
+  ]);
+  assert.equal(progress.days("2026-11-29", "2026-12-01", 7)[0], "2026-11-29");
+  assert.equal(progress.days("2026-10-01", "2026-12-01", 7)[0], "2026-11-25");
+  assert.equal(progress.days("2026-10-01", "2026-12-01", 7)[6], "2026-12-01");
+  assert.equal(progress.firstDay([], [], [], "2026-12-01"), "2026-12-01");
+  const tasks = [
+    { day: "2026-11-20", completedDay: null },
+    { day: "2026-12-10", completedDay: null },
+    { day: "2026-11-01", isNote: true },
+  ];
+  assert.equal(
+    progress.firstDay(tasks, [{ createdDay: "2026-11-25" }], [{ dayKey: "2026-11-18", count: 1 }], "2026-12-01"),
+    "2026-11-18",
+  );
+  assert.equal(progress.firstDay([tasks[1]], [], [{ dayKey: "2026-11-01", count: 0 }], "2026-12-01"), "2026-12-01");
+});
