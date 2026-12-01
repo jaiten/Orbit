@@ -579,13 +579,13 @@ function planCard(done, total) {
  * keep the wider layout so they do not become excessively tall.
  * Opacity is set from data-o after render (the page's CSP blocks inline styles).
  */
-function boxGrid(levels, color, label, weeks = 12) {
+function boxGrid(levels, color, label, weeks = 12, dayLabels = []) {
   const done = levels.filter((l) => l >= 1).length;
   const cells = levels
-    .map((level) =>
+    .map((level, index) =>
       level < 0
         ? '<i class="future"></i>'
-        : `<i data-o="${level <= 0 ? 0 : (0.3 + 0.7 * Math.min(1, level)).toFixed(2)}"></i>`,
+        : `<i data-o="${level <= 0 ? 0 : (0.3 + 0.7 * Math.min(1, level)).toFixed(2)}"${dayLabels[index] ? ` title="${esc(dayLabels[index])}"` : ""}></i>`,
     )
     .join("");
   return `<div class="box-grid fill-${color}" role="img" aria-label="${esc(label)}: ${done} of ${levels.length} days over the last ${weeks} weeks">${cells}</div>`;

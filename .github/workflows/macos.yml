@@ -93,7 +93,7 @@ jobs:
   smoke-apple-silicon:
     needs: package
     timeout-minutes: 15
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

@@ -310,13 +310,14 @@ struct BoxGrid: View {
     }
 }
 
-/// Seven circular check-ins with neutral off days and a spoken status for each date.
+/// Seven circular check-ins with daily progress, neutral off days and a spoken status for each date.
 struct WeekSegments: View {
     let done: [Bool]
     let days: [Date]
     let color: Color
     var scheduled: [Bool] = []
     var available: [Bool] = []
+    var progress: (counts: [String: Int], target: Int)? = nil
     /// When supplied, past and present cells become buttons for correcting missed check-ins.
     var toggle: ((Date) -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -326,11 +327,18 @@ struct WeekSegments: View {
                 let checked = done.indices.contains(index) && done[index]
                 let due = !scheduled.indices.contains(index) || scheduled[index]
                 let existed = !available.indices.contains(index) || available[index]
-                let status = checked ? "Checked" : !existed ? "Before this habit was added" : due ? "Not checked" : "Not scheduled"
+                let recorded = progress?.counts[PlannerLogic.dayKey(day)] ?? 0
+                let count: Int? = progress != nil && existed && (due || recorded > 0) ? recorded : nil
+                let status = count.map { "\($0) of \(progress?.target ?? 1) check-ins" }
+                    ?? (checked ? "Checked" : !existed ? "Before this habit was added" : due ? "Not checked" : "Not scheduled")
+                let fill = checked ? color : (count ?? 0) > 0 ? color.opacity(0.35) : Color.orbitTrack(DesignTokens.tintProgressTrack)
                 let cell = VStack(spacing: 6) {
                     ZStack {
-                        Circle().fill(checked ? color : Color.orbitTrack(DesignTokens.tintProgressTrack))
-                        if checked { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.black.opacity(0.85)) }
+                        Circle().fill(fill)
+                        if let count {
+                            Text(count, format: .number).font(.system(size: 11, weight: .bold)).monospacedDigit()
+                                .foregroundStyle(checked ? Color.black.opacity(0.85) : Color.primary)
+                        } else if checked { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.black.opacity(0.85)) }
                         else if !due || !existed { Image(systemName: "minus").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary) }
                     }.frame(width: 26, height: 26)
                     Text(day.formatted(.dateTime.weekday(.narrow))).font(.caption2).foregroundStyle(.secondary)

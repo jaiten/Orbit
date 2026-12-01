@@ -29,35 +29,53 @@ function habitPeriods(habits) {
 }
 /** "5 of the last 7 days" as seven rounded segments with weekday letters. Unscheduled days are outlined. */
 function weekSegments(h, end = today()) {
+  const target = OrbitHabits.dailyTarget(h);
   const cells = Array.from({ length: 7 }, (_, i) => {
     const key = OrbitHabits.addDays(end, i - 6);
     const done = checked(h, key);
     const scheduled = OrbitHabits.scheduledOn(h, key);
     const name = localDay(key).toLocaleDateString([], { weekday: "narrow" });
     const available = !h.createdAt || plannerDay(h.createdAt) <= key;
-    const status = done
-      ? "checked"
-      : !available
-        ? "before this habit was added"
-        : scheduled
-          ? "not checked"
-          : "not scheduled";
+    const count = dailyCount(h, key);
+    const showCount = target > 1 && available && (scheduled || count > 0);
+    const status = showCount
+      ? `${count} of ${target} check-ins`
+      : done
+        ? "checked"
+        : !available
+          ? "before this habit was added"
+          : scheduled
+            ? "not checked"
+            : "not scheduled";
     const label =
       localDay(key).toLocaleDateString([], { weekday: "long", year: "numeric", month: "long", day: "numeric" }) +
       ": " +
       status;
-    const classes = `segment ${done ? "done" : ""} ${scheduled && available ? "" : "off"}`;
+    const classes = `segment ${done ? "done" : ""} ${scheduled && available ? "" : "off"} ${showCount ? "with-count" : ""} ${showCount && count > 0 && !done ? "partial" : ""}`;
+    const content = `<i aria-hidden="true">${showCount ? count : ""}</i><span aria-hidden="true">${name}</span>`;
     if (!available || key > today() || key < OrbitHabits.addDays(today(), -6))
-      return `<span class="${classes}" role="img" aria-label="${esc(label)}" title="${esc(label)}"><i aria-hidden="true"></i><span aria-hidden="true">${name}</span></span>`;
-    return `<button class="${classes}" data-history-toggle="${esc(h.id)}" data-day="${key}" data-done="${done}" aria-label="${esc(label)}. ${done ? "Remove one check-in" : "Add a check-in"}" title="${esc(label)}"><i aria-hidden="true"></i><span aria-hidden="true">${name}</span></button>`;
+      return `<span class="${classes}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${content}</span>`;
+    return `<button class="${classes}" data-history-toggle="${esc(h.id)}" data-day="${key}" data-done="${done}" aria-label="${esc(label)}. ${done ? "Remove one check-in" : "Add a check-in"}" title="${esc(label)}">${content}</button>`;
   }).join("");
   return `<div class="week-segments fill-${colorName(h.color)}" role="group" aria-label="Last 7 days">${cells}</div>`;
 }
 /** The last 7 days and the last 12 weeks for one habit, in its colour, each with a small label. */
 function habitHistoryCharts(h) {
   const days = gridDays();
-  const levels = days.map((key) => (key > today() ? -1 : Math.min(1, dailyCount(h, key) / OrbitHabits.dailyTarget(h))));
-  return `<div class="history-charts"><div class="history-chart"><span class="history-label">Last 7 days</span>${weekSegments(h)}</div><div class="history-chart"><span class="history-label">Last 12 weeks</span>${boxGrid(levels, colorName(h.color), h.title)}</div></div>`;
+  const end = today();
+  const target = OrbitHabits.dailyTarget(h);
+  const start = h.createdAt ? plannerDay(h.createdAt) : "";
+  const counts = days.map((key) => dailyCount(h, key));
+  const levels = days.map((key, i) => (key > end ? -1 : Math.min(1, counts[i] / target)));
+  const labels =
+    target > 1
+      ? days.map((key, i) =>
+          key >= start && (counts[i] > 0 || OrbitHabits.scheduledOn(h, key))
+            ? `${localDay(key).toLocaleDateString([], { month: "long", day: "numeric" })}: ${counts[i]} of ${target} check-ins`
+            : "",
+        )
+      : [];
+  return `<div class="history-charts"><div class="history-chart"><span class="history-label">Last 7 days</span>${weekSegments(h, end)}</div><div class="history-chart"><span class="history-label">Last 12 weeks</span>${boxGrid(levels, colorName(h.color), h.title, 12, labels)}</div></div>`;
 }
 /** A counter's history: today, the last 7 days and its daily average, then each of the last 7 days and 12 weeks. */
 function counterHistory(h, t) {

@@ -1009,6 +1009,22 @@ button.segment:focus-visible {
   font-style: normal;
   font-weight: 700;
 }
+.segment.with-count i {
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.segment.with-count.done i {
+  color: #151515;
+}
+.segment.with-count i::after {
+  content: none;
+}
+.segment.partial i {
+  background: color-mix(in srgb, var(--fill) 35%, transparent);
+}
 .segment.off:not(.done) i {
   background: transparent;
   outline: 1px dashed var(--line);

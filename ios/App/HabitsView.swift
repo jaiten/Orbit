@@ -184,12 +184,13 @@ struct HabitHistoryCharts: View {
         let color = DayTheme.color(habit.color)
         let week = (-6...0).map { Calendar.current.date(byAdding: .day, value: $0, to: PlannerLogic.todayDate)! }
         let counts = PlannerLogic.counts(habit, logs: logs)
-        let target = Double(PlannerLogic.dailyTarget(habit))
+        let target = PlannerLogic.dailyTarget(habit)
         let today = PlannerLogic.today
         VStack(alignment: .leading, spacing: CGFloat(DesignTokens.spaceL)) {
             WeekSegments(done: week.map { PlannerLogic.checkedToday(habit, logs: logs, at: $0) }, days: week, color: color,
                          scheduled: week.map { HabitRules.scheduledOn(rule: habit.frequencyRule, day: PlannerLogic.dayKey($0)) },
                          available: week.map { PlannerLogic.dayKey($0) >= PlannerLogic.plannerDay(habit.createdAt) },
+                         progress: target > 1 ? (counts, target) : nil,
                          toggle: toggle)
             // The last 12 weeks as a timeline across the card: three weeks a row, square cells that
             // fill the width, so it stays short.
@@ -197,7 +198,7 @@ struct HabitHistoryCharts: View {
                 Text("Last 12 weeks").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 BoxGrid(levels: BoxGrid.days().map { day -> Double? in
                     let key = PlannerLogic.dayKey(day)
-                    return key > today ? nil : Double(counts[key] ?? 0) / target
+                    return key > today ? nil : Double(counts[key] ?? 0) / Double(target)
                 }, color: color, maximumCell: nil, timeline: 21)
             }
             .accessibilityElement(children: .combine)

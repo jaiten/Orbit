@@ -890,6 +890,27 @@ const fs = require("node:fs");
     "Habits always checks in for today",
   );
   await p.locator("#habit-history").click();
+  const mealsID = "b2222222-2222-4222-8222-222222222222";
+  await p.evaluate(
+    async ({ mealsID, pastKey }) => {
+      await window.orbit.batch([
+        {
+          key: `habits/${mealsID}`,
+          payload: { id: mealsID, title: "Meals", target: 3, frequencyRule: "DAILY", updatedAt: Date.now() },
+        },
+        {
+          key: `habit_logs/${mealsID}-${pastKey}`,
+          payload: { id: `meals-${pastKey}`, habitID: mealsID, dayKey: pastKey, count: 2, updatedAt: Date.now() },
+        },
+      ]);
+    },
+    { mealsID, pastKey },
+  );
+  const mealsHistory = p.locator(`[data-flip="history-${mealsID}"]`);
+  const mealsDay = mealsHistory.locator(`[data-day="${pastKey}"]`);
+  await mealsDay.getByText("2", { exact: true }).waitFor();
+  assert.match(await mealsDay.getAttribute("aria-label"), /2 of 3 check-ins/);
+  assert.equal(await mealsHistory.locator('.box-grid [title$="2 of 3 check-ins"]').count(), 1);
   const historicalToggle = p.locator(`[data-history-toggle="${habitID}"][data-day="${pastKey}"]`);
   await historicalToggle.click();
   await p.waitForFunction(
