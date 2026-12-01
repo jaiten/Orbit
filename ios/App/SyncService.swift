@@ -376,10 +376,14 @@ struct ConnectedDevice: Identifiable {
     }
     private func eraseRemotePhotos() async throws {
         guard let uid = (session?["user"] as? [String: Any])?["id"] as? String else { throw CocoaError(.fileReadNoPermission) }
+        var previous: [String] = []
         while true {
             guard let files = try await request("/storage/v1/object/list/" + NotePhotos.bucket, body: ["prefix": uid, "limit": 1000]) as? [[String: Any]] else { throw CocoaError(.coderReadCorrupt) }
             if files.isEmpty { break }
             let paths = files.compactMap { $0["name"] as? String }.map { uid + "/" + $0 }
+            // The same files again means the last delete removed nothing: stop rather than loop forever.
+            guard paths != previous else { throw NSError(domain: "Orbit", code: 1, userInfo: [NSLocalizedDescriptionKey: "Couldn’t remove your note photos. Try again in a moment."]) }
+            previous = paths
             _ = try await request("/storage/v1/object/" + NotePhotos.bucket, body: ["prefixes": paths], method: "DELETE")
         }
     }

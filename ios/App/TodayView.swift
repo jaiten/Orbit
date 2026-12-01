@@ -143,6 +143,22 @@ struct TodayView: View {
         .frame(maxWidth: 760).frame(maxWidth: .infinity)
     }
 
+    /// With nothing left today, names the next dated task, so a task added for later doesn't look lost.
+    private func emptyDayText(_ today: DaySnapshot) -> String {
+        let key = PlannerLogic.dayKey(day)
+        var next: PlannerTask?
+        var nextDay = ""
+        for task in tasks where !task.note && task.completedAt == nil {
+            guard let when: String = TodayRules.item(task).day, when > key else { continue }
+            if next == nil || when < nextDay { next = task; nextDay = when }
+        }
+        let base: String = today.relevant.isEmpty ? "Nothing planned." : "No more tasks scheduled for today."
+        guard let task = next else { return today.relevant.isEmpty ? base + " Add a task to get started." : base }
+        let label: String = TaskRow.dayLabel(nextDay)
+        let when: String = label == "Tomorrow" ? "tomorrow." : "on " + label + "."
+        return base + " Next up: “" + task.title + "” " + when
+    }
+
     /// The daily heading stays above the plan.
     private var header: some View {
         PageHeader(eyebrow: DateText.long(day), title: "Today",
@@ -163,7 +179,7 @@ struct TodayView: View {
                 if a.hasTime != b.hasTime { return a.hasTime }
                 return a.hasTime ? (a.dueDate ?? .distantFuture) < (b.dueDate ?? .distantFuture) : a.sortOrder < b.sortOrder
             }
-            checklistSection("Your day", note: "", items: planned.map { TodayItem(task: $0) }, counts: today.counts, empty: today.relevant.isEmpty ? "Nothing planned. Add a task to get started." : "No more tasks scheduled for today.")
+            checklistSection("Your day", note: "", items: planned.map { TodayItem(task: $0) }, counts: today.counts, empty: emptyDayText(today))
         case "routine":
             // Avoid habits have their own group below, ticked in place each night, so never "open" or "completed".
             let open = today.dueHabits.filter { !today.checked($0) && !$0.isAvoid }

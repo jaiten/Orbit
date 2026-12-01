@@ -19,7 +19,14 @@ import Foundation
         for record in records {
             guard let key = record["key"] as? String, seen.insert(key).inserted, let p = record["payload"] as? [String: Any], let id = p["id"] as? String, UUID(uuidString: id) != nil, try JSONSerialization.data(withJSONObject: p).count <= 100_000 else { throw CocoaError(.coderReadCorrupt) }
             let entity = String(key.split(separator: "/").first ?? "")
-            if entity == "habit_logs" {
+            if entity == "preferences" {
+                // Day start, quick add rules or @rules, as Windows accepts (planner-tools.cjs). Export writes these.
+                let uuid = UUID(uuidString: id)
+                guard key == "preferences/" + id.lowercased(),
+                      uuid == SomedayRules.recordID ? p["rules"] is [Any]
+                        : uuid == CaptureRules.recordID ? (p["places"] == nil || p["places"] is [Any])
+                        : uuid == DayStart.recordID && p["dayStartMinutes"] is Int else { throw CocoaError(.coderReadCorrupt) }
+            } else if entity == "habit_logs" {
                 guard let habit = p["habitID"] as? String, UUID(uuidString: habit) != nil, let day = p["dayKey"] as? String, day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil, key == "habit_logs/" + habit.lowercased() + "-" + day, let count = p["count"] as? Int, count >= 0 else { throw CocoaError(.coderReadCorrupt) }
             } else {
                 guard ["tasks", "habits", "lists", "idea_prompts"].contains(entity), key == entity + "/" + id.lowercased(), let name = p[entity == "lists" ? "name" : entity == "idea_prompts" ? "text" : "title"] as? String, (!name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (entity == "tasks" && p["isNote"] as? Bool == true)) else { throw CocoaError(.coderReadCorrupt) }

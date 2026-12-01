@@ -288,11 +288,21 @@ struct TaskRow: View {
     private var subtitle: String {
         // Progress shows in the ring and row tint, so the title keeps the room (no "In progress" text).
         var parts: [String] = []
+        // A task planned for a later day says which day, so Upcoming isn't a list of bare times.
+        if task.completedAt == nil, let day = TodayRules.item(task).day, day > PlannerLogic.today { parts.append(Self.dayLabel(day)) }
         if task.hasTime, let date = task.dueDate { parts.append(date.formatted(date: .omitted, time: .shortened)) }
         if !task.subtasks.isEmpty { parts.append("\(task.subtasks.filter(\.completed).count)/\(task.subtasks.count) steps") }
         let rule = task.nextOccurrenceID == nil ? RepeatRules.label(rule: task.repeats, every: task.repeatEvery) : ""
         if !rule.isEmpty { parts.append("↻ " + rule) }
         return parts.joined(separator: " · ")
+    }
+    /// "Tomorrow", a weekday within the week, or a short date.
+    static func dayLabel(_ key: String) -> String {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, let date = Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return key }
+        let days = Calendar.current.dateComponents([.day], from: PlannerLogic.todayDate, to: date).day ?? 0
+        if days == 1 { return "Tomorrow" }
+        return days < 7 ? date.formatted(.dateTime.weekday(.wide)) : date.formatted(.dateTime.month(.abbreviated).day())
     }
     /// An open task's due date ("Due Fri"), in red once it has passed (TodayRules.deadlineLabel).
     private var dueBadge: TileBadge? {

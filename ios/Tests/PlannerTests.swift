@@ -265,6 +265,17 @@ import UIKit
         XCTAssertEqual(try other.fetch(FetchDescriptor<PlannerTask>()).first?.title, task.title)
         XCTAssertThrowsError(try PlannerBackup.decode(Data("{\"format\":\"orbit-backup\",\"version\":1,\"records\":[{\"key\":\"owner\",\"payload\":{}}]}".utf8)))
     }
+    func testBackupWithPreferencesImports() throws {
+        // Export includes @rules, quick add rules and day start once set; import must accept them.
+        let records = [
+            "preferences/" + SomedayRules.recordID.uuidString.lowercased(): try SyncRecords.json(["id": SomedayRules.recordID.uuidString.lowercased(), "rules": [], "updatedAt": 1]),
+            "preferences/" + CaptureRules.recordID.uuidString.lowercased(): try SyncRecords.json(["id": CaptureRules.recordID.uuidString.lowercased(), "shortcuts": [], "updatedAt": 1]),
+            "preferences/" + DayStart.recordID.uuidString.lowercased(): try SyncRecords.json(["id": DayStart.recordID.uuidString.lowercased(), "dayStartMinutes": 0, "updatedAt": 1]),
+        ]
+        XCTAssertEqual(try PlannerBackup.decode(PlannerBackup.encode(records)).count, 3)
+        let stranger = UUID().uuidString.lowercased()
+        XCTAssertThrowsError(try PlannerBackup.decode(PlannerBackup.encode(["preferences/" + stranger: try SyncRecords.json(["id": stranger])])))
+    }
     func testCalendarBoundariesAndRecoveryCallback() {
         XCTAssertFalse(PlannerLogic.overlaps(date(2026, 9, 14, 9), date(2026, 9, 14, 10), date(2026, 9, 14, 10), date(2026, 9, 14, 11)))
         XCTAssertTrue(PlannerLogic.overlaps(date(2026, 9, 14, 9), date(2026, 9, 14, 11), date(2026, 9, 14, 10), date(2026, 9, 14, 12)))

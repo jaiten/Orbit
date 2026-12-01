@@ -108,7 +108,7 @@ struct OnboardingView: View {
     private var sync: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Use Orbit on your devices").font(.largeTitle.bold()).tracking(-1)
-            Text("Sign in to share your tasks and habits between iPhone and Windows. This is optional: you can use Orbit on this iPhone without an account.").foregroundStyle(.secondary)
+            Text("Sign in to share your tasks and habits between iPhone, Mac and Windows. This is optional: you can use Orbit on this iPhone without an account.").foregroundStyle(.secondary)
             Button { next() } label: { Text("Start using Orbit").frame(maxWidth: .infinity) }
                 .buttonStyle(.borderedProminent).controlSize(.large).accessibilityIdentifier("onboarding-skip")
             Button { finish(needsReminders, true) } label: { Text("Sign in for sync").frame(maxWidth: .infinity) }
