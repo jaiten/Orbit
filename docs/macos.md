@@ -10,9 +10,11 @@ as the Windows app.
 ## Download and update
 
 Get the universal installer from the [Orbit download page](https://orbit-web-inky.vercel.app/download/mac/).
-It runs on both Apple silicon and Intel Macs and follows the latest desktop release. To update, open
-**Settings → Updates → Download latest for Mac**, then replace Orbit in Applications.
-Your planner and sign-in are kept separately from the app.
+It runs on both Apple silicon and Intel Macs and follows the latest desktop release.
+For ad hoc preview builds, open **Settings → Updates → Download latest for Mac** and replace Orbit
+in Applications. Install the first Developer ID release this way as well. After that, Orbit downloads
+updates in the background and applies them when you quit with **⌘Q**. You can also choose
+**Restart to update** in Orbit. Your planner and sign-in are kept separately from the app.
 
 ## Run and build
 
@@ -28,12 +30,15 @@ npm run pack:mac -- --universal -c.mac.identity=-
 If npm skips the Electron install script, run
 `node node_modules/electron/install.js` after `npm ci`.
 
-The build produces a disk image in `windows/dist`. Open it and drag Orbit to
-Applications. The **Mac app** workflow tests the same universal build on both architectures. The desktop
-release publishes that disk image with the Windows installer once all checks pass. These are development builds with ad hoc
-signing. Public distribution needs Developer ID signing and notarization.
-Install newer Mac builds over the existing app to retain the local planner.
-Automatic updates are currently available on Windows.
+The build produces an ad hoc signed disk image in `windows/dist`. Open it and drag Orbit to
+Applications. The **Mac app** workflow tests the universal build on both architectures.
+
+To enable signed releases, the Apple developer account holder exports a **Developer ID Application**
+certificate with its private key as a password-protected P12. Set GitHub Actions secrets
+`MAC_DEVELOPER_ID_CERTIFICATE_BASE64` and `MAC_DEVELOPER_ID_CERTIFICATE_PASSWORD`.
+The workflow uses the existing App Store Connect team key for notarization, verifies the notarized
+app, and publishes the universal ZIP, its blockmap, and `latest-mac.yml` in the same GitHub release
+as the installers. The website continues to serve the universal disk image.
 
 ## Mac controls
 

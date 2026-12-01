@@ -16,26 +16,30 @@ test("a release stays in draft until every asset is present, then repeated runs 
     "Orbit-Setup.exe",
     "Orbit-Mac.dmg",
   ];
+  const macUpdates = ["latest-mac.yml", "Orbit-0.3.4-universal.zip", "Orbit-0.3.4-universal.zip.blockmap"];
   let release = null;
+  let latest = null;
   let omitAsset = true;
   let uploads = 0;
   const gh = (...args) => {
     assert.equal(args[0], "release", "Drafts must be looked up through a draft-aware API");
     switch (args[1]) {
       case "view":
-        if (release) return JSON.stringify(release);
+        if (args[2] === "--repo" && latest) return JSON.stringify(latest);
+        if (args[2] === "v0.3.4" && release) return JSON.stringify(release);
         throw Object.assign(Error("missing release"), { stderr: "release not found" });
       case "create":
         release = { isDraft: true, targetCommitish: commit, assets: [] };
         return "";
       case "upload":
         uploads++;
-        release.assets = files
-          .filter((name) => !omitAsset || name !== "Orbit-Mac.dmg")
-          .map((name) => ({ name, size: fs.statSync(path.join(dist, name)).size }));
+        release.assets = args
+          .slice(3, args.indexOf("--repo"))
+          .filter((file) => !omitAsset || path.basename(file) !== "Orbit-Mac.dmg")
+          .map((file) => ({ name: path.basename(file), size: fs.statSync(file).size }));
         return "";
       case "edit":
-        assert.equal(release.assets.length, files.length);
+        assert.deepEqual(release.assets.map((asset) => asset.name).sort(), [...files, ...macUpdates].sort());
         assert.ok(args.includes("--draft=false"));
         release.isDraft = false;
         return "";
@@ -51,9 +55,15 @@ test("a release stays in draft until every asset is present, then repeated runs 
     assert.throws(() => publishRelease(options), /Orbit-0.3.4-universal.dmg/);
     assert.equal(release, null);
     fs.writeFileSync(path.join(dist, versioned.at(-1)), versioned.at(-1));
+    latest = { assets: [{ name: "latest-mac.yml" }] };
+    assert.throws(() => publishRelease(options), /after automatic Mac updates have shipped/);
+    latest = null;
     assert.throws(() => publishRelease(options), /upload incomplete/);
     assert.equal(release.isDraft, true);
     omitAsset = false;
+    fs.writeFileSync(path.join(dist, macUpdates[0]), macUpdates[0]);
+    assert.throws(() => publishRelease(options), /Orbit-0.3.4-universal.zip/);
+    macUpdates.slice(1).forEach((name) => fs.writeFileSync(path.join(dist, name), name));
     assert.match(publishRelease(options), /Published https/);
     assert.equal(release.isDraft, false);
     assert.equal(

@@ -23,7 +23,8 @@
     "generate": "node scripts/generate.cjs",
     "test:installer": "node tests/installer-smoke.cjs",
     "test:audit": "node tests/audit-smoke.cjs",
-    "pack:mac": "electron-builder --mac dmg --publish never"
+    "pack:mac": "electron-builder --mac dmg --publish never",
+    "pack:mac:release": "electron-builder --mac dmg zip --universal --publish never -c.forceCodeSigning=true -c.mac.notarize=true -c.dmg.writeUpdateInfo=false -c.extraMetadata.orbitMacUpdates=true"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.118.0",
@@ -83,7 +84,7 @@
     "mac": {
       "category": "public.app-category.productivity",
       "icon": "assets/orbit.png",
-      "artifactName": "Orbit-${version}-${arch}.dmg",
+      "artifactName": "Orbit-${version}-${arch}.${ext}",
       "extendInfo": {
         "CFBundleURLTypes": [
           {

@@ -21,6 +21,10 @@ function publishRelease({ version, repo, commit, dist, gh }) {
   const files = ["latest.yml", installers[0][0], `Orbit-Setup-${version}.exe.blockmap`, `Orbit-${version}.exe`].map(
     checkedAsset,
   );
+  const macZip = `Orbit-${version}-universal.zip`;
+  const macUpdateNames = ["latest-mac.yml", macZip, macZip + ".blockmap"];
+  const hasMacUpdates = macUpdateNames.some((name) => fs.existsSync(path.resolve(dist, name)));
+  if (hasMacUpdates) files.push(...macUpdateNames.map(checkedAsset));
   const sources = installers.map(([versioned]) => checkedAsset(versioned));
   installers.forEach(([, stable], index) => {
     const file = path.resolve(dist, stable);
@@ -28,9 +32,9 @@ function publishRelease({ version, repo, commit, dist, gh }) {
     files.push(file);
   });
   // The REST /releases/tags endpoint cannot find an unpublished draft with no tag ref.
-  const findRelease = () => {
+  const findRelease = (tagArgs = [tag]) => {
     try {
-      return JSON.parse(gh("release", "view", tag, "--repo", repo, "--json", "isDraft,targetCommitish,assets"));
+      return JSON.parse(gh("release", "view", ...tagArgs, "--repo", repo, "--json", "isDraft,targetCommitish,assets"));
     } catch (error) {
       if (!/HTTP 404|release not found/i.test(String(error.stderr))) throw error;
       return null;
@@ -40,11 +44,16 @@ function publishRelease({ version, repo, commit, dist, gh }) {
   if (release && !release.isDraft)
     return `${tag} is already published; bump windows/package.json to ship another update.`;
   if (release && release.targetCommitish !== commit) throw Error("Existing draft belongs to another commit");
+  if (!hasMacUpdates && findRelease([])?.assets.some((asset) => asset.name === "latest-mac.yml"))
+    throw Error("Cannot publish an ad hoc Mac build after automatic Mac updates have shipped");
   if (!release) {
     const notes = path.join(os.tmpdir(), "orbit-windows-release-notes.txt");
+    const macNotes = hasMacUpdates
+      ? "Install this signed build once from the website. It downloads future updates automatically and installs them when you quit Orbit. You can also check in Settings → Updates."
+      : "These preview builds are not Apple-notarized. To update, download the latest disk image and replace the installed app.";
     fs.writeFileSync(
       notes,
-      `Orbit ${version} for Windows and Mac\n\n## Windows\n\nRun Orbit-Setup-${version}.exe to install or upgrade. Your tasks, notes, habits, preferences and sign-in stay on this PC.\n\nInstalled Orbit versions from 0.3.4 download future updates automatically and offer a restart when ready. You can also check in Settings → Updates. The portable executable requires manual updates.\n\n## Mac preview\n\nOpen the universal disk image and drag Orbit to Applications. It runs on Apple silicon and Intel. These preview builds are not Apple-notarized. To update, download the latest disk image and replace the installed app.\n`,
+      `Orbit ${version} for Windows and Mac\n\n## Windows\n\nRun Orbit-Setup-${version}.exe to install or upgrade. Your tasks, notes, habits, preferences and sign-in stay on this PC.\n\nInstalled Orbit versions from 0.3.4 download future updates automatically and offer a restart when ready. You can also check in Settings → Updates. The portable executable requires manual updates.\n\n## Mac\n\nOpen the universal disk image and drag Orbit to Applications. It runs on Apple silicon and Intel. ${macNotes}\n`,
     );
     gh(
       "release",

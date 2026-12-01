@@ -25,8 +25,31 @@ function checkUpdateFeed(dist, version) {
   assert.ok(!config.token && !config.private, "Update checks must not require bundled credentials");
 }
 
-if (require.main === module) {
-  checkUpdateFeed(path.resolve(__dirname, "../dist"), require("../package.json").version);
-  console.log("PASS: GitHub feed points to the versioned installer with a matching SHA-512 checksum");
+function checkMacUpdateFeed(dist, version) {
+  const read = (file) => yaml.load(fs.readFileSync(path.join(dist, file), "utf8"));
+  const feed = read("latest-mac.yml");
+  assert.equal(feed.version, version, "Mac update feed must match the app version");
+  const zip = `Orbit-${version}-universal.zip`;
+  assert.equal(feed.files.length, 1, "Only the universal ZIP belongs in the Mac update feed");
+  const [entry] = feed.files;
+  assert.equal(entry.url, zip);
+  assert.equal(feed.path, zip);
+  const bytes = fs.readFileSync(path.join(dist, zip));
+  const hash = createHash("sha512").update(bytes).digest("base64");
+  assert.equal(entry.size, bytes.length);
+  assert.equal(entry.sha512, hash);
+  assert.equal(feed.sha512, hash);
+  assert.ok(fs.statSync(path.join(dist, zip + ".blockmap")).size > 0);
+  const config = read("mac-universal/Orbit.app/Contents/Resources/app-update.yml");
+  assert.equal(config.provider, "github");
+  assert.equal(config.owner, "jaiten");
+  assert.equal(config.repo, "Orbit");
+  assert.ok(!config.token && !config.private, "Update checks must not require bundled credentials");
 }
-module.exports = { checkUpdateFeed };
+
+if (require.main === module) {
+  const check = process.argv[2] === "mac" ? checkMacUpdateFeed : checkUpdateFeed;
+  check(path.resolve(__dirname, "../dist"), require("../package.json").version);
+  console.log("PASS: GitHub feed points to the versioned update with a matching SHA-512 checksum");
+}
+module.exports = { checkUpdateFeed, checkMacUpdateFeed };

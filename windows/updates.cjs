@@ -7,7 +7,7 @@ const MIN_GAP = 15 * 60 * 1000;
 const RETRY = 10 * 60 * 1000;
 const ANNOUNCED_GAP = 2 * 60 * 1000;
 class UpdateManager {
-  constructor({ updater, version, enabled, onChange = () => {}, now = Date.now }) {
+  constructor({ updater, version, enabled, installOnQuit = false, onChange = () => {}, now = Date.now }) {
     this.updater = updater;
     this.onChange = onChange;
     this.now = now;
@@ -17,7 +17,7 @@ class UpdateManager {
     this.timers = [];
     if (!enabled) return;
     updater.autoDownload = true;
-    updater.autoInstallOnAppQuit = false;
+    updater.autoInstallOnAppQuit = installOnQuit;
     updater.autoRunAppAfterInstall = true;
     updater.allowPrerelease = false;
     updater.allowDowngrade = false;
@@ -101,8 +101,10 @@ class UpdateManager {
   }
 }
 
-function supportsUpdates({ packaged, platform, portable, testData }) {
-  return packaged && platform === "win32" && !portable && !testData;
+function supportsUpdates({ packaged, platform, portable, testData, macRelease }) {
+  return (
+    packaged && !testData && ((platform === "win32" && !portable) || (platform === "darwin" && macRelease === true))
+  );
 }
 
 module.exports = { UpdateManager, supportsUpdates };

@@ -32,7 +32,9 @@ function updateControls(value = updateStatus) {
     unsupported: isMac
       ? "Install new Mac builds over your current copy of Orbit."
       : "Automatic updates are available in the installed Windows app.",
-    idle: "Updates download automatically. You choose when to restart.",
+    idle: isMac
+      ? "Updates download in the background and install when you quit Orbit."
+      : "Updates download automatically. You choose when to restart.",
     checking: "Checking for updates…",
     current: "You’re up to date.",
     downloading: `Downloading Orbit ${value.version}… ${value.percent}%`,
