@@ -1,5 +1,5 @@
 // Desktop integration: native reminders, the tray icon and the global quick-add shortcut.
-const { app, Tray, Menu, Notification, globalShortcut, nativeImage } = require("electron");
+const { app, autoUpdater, Tray, Menu, Notification, globalShortcut, nativeImage } = require("electron");
 const { ReminderScheduler } = require("./reminders.cjs");
 
 /** Offered global shortcuts; "" turns it off. */
@@ -111,9 +111,12 @@ function setupDesktop({ window, store, iconPath }) {
 
   // With a tray, closing the window keeps Orbit running so reminders and the shortcut still work.
   let quitting = false;
-  app.on("before-quit", () => {
+  const allowWindowClose = () => {
     quitting = true;
-  });
+  };
+  app.on("before-quit", allowWindowClose);
+  // The native Mac updater closes windows before Electron emits before-quit.
+  if (isMac) autoUpdater.on("before-quit-for-update", allowWindowClose);
   window.on("close", (event) => {
     if ((tray || isMac) && !quitting) {
       event.preventDefault();

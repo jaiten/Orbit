@@ -725,6 +725,20 @@ const remove = (folder) => {
         (r) => r.payload.title === "Laundry",
       ).payload;
       if (!finishedTask.completedAt) throw Error("Finish did not complete the task");
+      if (isMac) {
+        const prevented = await app.evaluate(({ BrowserWindow, autoUpdater }) => {
+          const window = BrowserWindow.getAllWindows()[0];
+          let prevented;
+          window.once("close", (event) => {
+            prevented = event.defaultPrevented;
+            event.preventDefault();
+          });
+          autoUpdater.emit("before-quit-for-update");
+          window.close();
+          return prevented;
+        });
+        if (prevented !== false) throw Error("Restarting to update was blocked by the Mac window close handler");
+      }
     } finally {
       if (app) await app.close();
       app = null;
