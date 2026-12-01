@@ -778,10 +778,10 @@ function newTask(title, date) {
     updatedAt: Date.now(),
   };
 }
-async function toggle(id) {
+async function toggle(id, completeNow = false) {
   const t = rows("tasks").find((t) => t.id === id);
   if (!t) return;
-  if (!t.completedAt && t.progressTracking === true && !t.startedAt) {
+  if (!completeNow && !t.completedAt && t.progressTracking === true && !t.startedAt) {
     poppedID = t.id;
     await put("tasks", OrbitPlanner.setProgress(t, true, true));
     return;

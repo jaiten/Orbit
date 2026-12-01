@@ -70,8 +70,14 @@ let window,
   recoveryReady = false,
   desktop,
   calendarAccounts;
-let recoveryHandler;
+let recoveryHandler, showWidgetToday;
+let pendingWidgetToday = false;
 const handleConfirmation = (raw) => {
+  if (isMac && raw === "orbit://today") {
+    pendingWidgetToday = true;
+    showWidgetToday?.();
+    return;
+  }
   const notice = confirmationNotice(raw);
   if (!notice) return;
   const candidate = new URL(raw);
@@ -304,6 +310,34 @@ app.whenReady().then(async () => {
         throw Error("Invalid sender");
       return fn(arg);
     });
+  const widgetBridge = path.join(process.resourcesPath, "../Helpers/OrbitWidgetBridge");
+  const widgetsEnabled =
+    isMac &&
+    parseInt(process.getSystemVersion(), 10) >= 14 &&
+    !process.env.ORBIT_TEST_DATA &&
+    fs.existsSync(widgetBridge);
+  handle("mac-widgets", ({ snapshot, acknowledged }) => {
+    if (!widgetsEnabled) return null;
+    if (
+      (snapshot !== null && (typeof snapshot !== "string" || snapshot.length > 1_000_000)) ||
+      !Array.isArray(acknowledged) ||
+      acknowledged.length > 100
+    )
+      throw Error("Invalid widget data");
+    const request = JSON.stringify({ snapshot: snapshot && JSON.parse(snapshot), acknowledged });
+    return new Promise((resolve, reject) => {
+      const child = require("node:child_process").execFile(widgetBridge, { timeout: 4000 }, (error, stdout) => {
+        if (error) return reject(Error("Widget data is unavailable"));
+        try {
+          resolve(JSON.parse(stdout));
+        } catch {
+          reject(Error("Invalid widget response"));
+        }
+      });
+      child.stdin.on("error", () => {});
+      child.stdin.end(request);
+    });
+  });
   const updateOptions = {
     version: app.getVersion(),
     onChange: (value) => {
@@ -755,6 +789,15 @@ app.whenReady().then(async () => {
   setTimeout(() => !window.isDestroyed() && !window.isVisible() && window.show(), 3000).unref?.();
   await window.loadURL("orbit://app");
   pageLoaded();
+  showWidgetToday = () => {
+    if (!pendingWidgetToday || window.isDestroyed()) return;
+    pendingWidgetToday = false;
+    if (window.isMinimized()) window.restore();
+    window.show();
+    window.focus();
+    window.webContents.send("widget-today");
+  };
+  showWidgetToday();
   updates.start();
   if (pendingRecoveryURL) void recoveryHandler();
   window.on("focus", () => {

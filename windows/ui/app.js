@@ -73,6 +73,7 @@ function render() {
     if (page === "settings") void checkForUpdates();
   }
   applyFills();
+  refreshMacWidgets();
   if (keptScroll && (scrollY !== keptScroll.y || scrollX !== keptScroll.x)) window.scrollTo(keptScroll.x, keptScroll.y);
   if (before) settleRows(before);
   else enterPage();
@@ -162,6 +163,7 @@ function refreshCalendarDay() {
   else render();
 }
 window.addEventListener("focus", refreshCalendarDay);
+api.onWidgetToday?.(() => void goTo("today"));
 api.onQuickAdd(() => {
   if (!document.querySelector("dialog[open]")) openQuickAdd();
 });

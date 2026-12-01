@@ -1,12 +1,23 @@
 name: Mac app
 on:
   workflow_call:
+    secrets:
+      MAC_DEVELOPER_ID_CERTIFICATE_BASE64:
+        required: false
+      MAC_DEVELOPER_ID_CERTIFICATE_PASSWORD:
+        required: false
+      ASC_KEY_ID:
+        required: false
+      ASC_ISSUER_ID:
+        required: false
+      ASC_PRIVATE_KEY:
+        required: false
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   package:
-    timeout-minutes: 20
+    timeout-minutes: 40
     runs-on: macos-15-intel
     defaults:
       run:
@@ -21,7 +32,34 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      - run: npm run pack:mac -- --universal -c.mac.identity=-
+      - name: Package Orbit for Mac
+        env:
+          CSC_LINK: ${{ github.ref == 'refs/heads/main' && secrets.MAC_DEVELOPER_ID_CERTIFICATE_BASE64 || '' }}
+          CSC_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.MAC_DEVELOPER_ID_CERTIFICATE_PASSWORD || '' }}
+          APPLE_API_KEY_ID: ${{ github.ref == 'refs/heads/main' && secrets.ASC_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ github.ref == 'refs/heads/main' && secrets.ASC_ISSUER_ID || '' }}
+          ASC_PRIVATE_KEY: ${{ github.ref == 'refs/heads/main' && secrets.ASC_PRIVATE_KEY || '' }}
+        run: |
+          if [[ -z "$CSC_LINK" && -z "$CSC_KEY_PASSWORD" ]]; then
+            npm run pack:mac -- --universal -c.mac.identity=-
+            exit
+          fi
+          : "${CSC_LINK:?Set the Developer ID Application certificate}"
+          : "${CSC_KEY_PASSWORD:?Set the Developer ID Application certificate password}"
+          : "${APPLE_API_KEY_ID:?Set the App Store Connect key ID}"
+          : "${APPLE_API_ISSUER:?Set the App Store Connect issuer}"
+          : "${ASC_PRIVATE_KEY:?Set the App Store Connect key}"
+          brew install xcodegen
+          umask 077
+          notary_key="$(mktemp "$RUNNER_TEMP/orbit-widget-notary.XXXXXX")"
+          trap 'rm -f "$notary_key"' EXIT
+          python3 -c 'import os, sys; sys.path.insert(0, "../scripts"); from prepare_testflight import private_key_pem; print(private_key_pem(os.environ["ASC_PRIVATE_KEY"]))' > "$notary_key"
+          APPLE_API_KEY="$notary_key" npm run pack:mac:widgets
+          xcrun stapler validate dist/mac-universal/Orbit.app
+          for binary in dist/mac-universal/Orbit.app/Contents/{PlugIns/OrbitWidgets.appex,Helpers/OrbitWidgetBridge}; do
+            codesign -dv --verbose=4 "$binary" 2>&1 | grep '^TeamIdentifier=5T6K789X4T$'
+            codesign -d --entitlements - "$binary" | grep -q '5T6K789X4T.orbit.widgets'
+          done
       - name: Verify the universal app and disk image
         run: |
           archs="$(lipo -archs dist/mac-universal/Orbit.app/Contents/MacOS/Orbit)"

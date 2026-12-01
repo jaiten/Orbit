@@ -257,7 +257,7 @@ function compactHabitGroups(habits) {
     )
     .join("");
 }
-function renderToday(tasks, allHabits) {
+function todayWidgetPlan(tasks, allHabits) {
   // Today: dated today or earlier and still open, or finished today. Undated and Someday items stay in Notes.
   // Today is always the current day; past days are reviewed in Calendar.
   const day = today();
@@ -283,6 +283,12 @@ function renderToday(tasks, allHabits) {
     complete = relevant.filter((t) => t.completedAt);
   // Timed tasks first, in time order; then the rest as arranged.
   open.sort((a, b) => (a.hasTime ? a.dueDate : Infinity) - (b.hasTime ? b.dueDate : Infinity));
+  return { relevant, habits, open, complete };
+}
+
+function renderToday(tasks, allHabits) {
+  const day = today();
+  const { relevant, habits, open, complete } = todayWidgetPlan(tasks, allHabits);
   // Tasks from earlier days simply stay on Today with the rest; the user moves them when they like.
   const timed = open.filter((t) => t.hasTime),
     untimed = open.filter((t) => !t.hasTime);

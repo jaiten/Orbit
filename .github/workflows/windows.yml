@@ -2,9 +2,9 @@ name: Desktop apps
 on:
   push:
     branches: [main]
-    paths: ['windows/**', 'shared/**', '.github/workflows/windows.yml', '.github/workflows/macos.yml']
+    paths: ['windows/**', 'macos/**', 'shared/**', '.github/workflows/windows.yml', '.github/workflows/macos.yml']
   pull_request:
-    paths: ['windows/**', 'shared/**', '.github/workflows/windows.yml', '.github/workflows/macos.yml']
+    paths: ['windows/**', 'macos/**', 'shared/**', '.github/workflows/windows.yml', '.github/workflows/macos.yml']
   workflow_dispatch:
 concurrency:
   group: windows-${{ github.ref }}
@@ -65,6 +65,12 @@ jobs:
             windows/dist/latest.yml
   build-mac:
     uses: ./.github/workflows/macos.yml
+    secrets:
+      MAC_DEVELOPER_ID_CERTIFICATE_BASE64: ${{ secrets.MAC_DEVELOPER_ID_CERTIFICATE_BASE64 }}
+      MAC_DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.MAC_DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
   publish-release:
     needs: [build-and-test, build-mac]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

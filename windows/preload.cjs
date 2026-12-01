@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld("orbit", {
   resolve: (key, choice) => ipcRenderer.invoke("resolve", { key, choice }),
   onSyncStatus: (callback) => ipcRenderer.on("sync-status", (_, value) => callback(value)),
   onChange: (callback) => ipcRenderer.on("changed", () => callback()),
+  macWidgets: (snapshot, acknowledged) => ipcRenderer.invoke("mac-widgets", { snapshot, acknowledged }),
+  onWidgetToday: (callback) => ipcRenderer.on("widget-today", () => callback()),
   onWake: (callback) => ipcRenderer.on("wake", () => callback()),
   onQuickAdd: (callback) => ipcRenderer.on("quick-add", () => callback()),
   desktopSettings: (changes) => ipcRenderer.invoke("desktop-settings", changes ?? null),

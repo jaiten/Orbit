@@ -60,3 +60,30 @@ Automatic updates are currently available on Windows.
 - **EventKit on Mac** could let Orbit read or update the calendars configured in
   macOS with permission, removing the need for iPhone to relay those events.
   [Apple Developer](https://developer.apple.com/documentation/eventkit/accessing-the-event-store)
+
+## Native widgets
+
+The macOS 14+ widget extension includes **Today** (Progress, Checklist, or
+Grid), **Habit consistency** (week, month, or follow Today), and **Focus timer**.
+Use **Edit Widgets** on the desktop or in Notification Center. Click a tile to
+open Today. A checklist tick queues a task completion or a habit check-in.
+Orbit applies queued ticks when the desktop app is running and can safely
+refresh the planner. It then syncs the changes as usual.
+
+The Focus timer is a Mac widget with a live countdown. ActivityKit cannot
+start an iPhone-style Live Activity from a macOS app. The compact iPhone Lock
+Screen families are presented in Mac desktop sizes.
+
+The extension and its helper are built in both Mac architectures. They exchange
+a small planner snapshot and checklist actions through the restricted
+`5T6K789X4T.orbit.widgets` App Group. The widget never receives authentication
+tokens, note contents, or direct access to the planner database.
+
+A public widget-enabled download requires a Developer ID Application signing
+certificate and Apple notarization so both processes can use the App Group.
+The release workflow uses `MAC_DEVELOPER_ID_CERTIFICATE_BASE64`,
+`MAC_DEVELOPER_ID_CERTIFICATE_PASSWORD`, and the existing App Store Connect
+team key. For a developer build of the extension and helper, run
+`bash macos/build-widgets.sh` with Xcode and XcodeGen installed. Use
+`npm --prefix windows run pack:mac:widgets` with the signing and notarization
+credentials available to package it with the desktop app.
