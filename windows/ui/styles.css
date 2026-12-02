@@ -5169,8 +5169,10 @@ body[data-view="today"] .today-layout,
     background-color 140ms ease,
     color 140ms ease;
 }
+/* Keyboard focus only: a click leaves its button focused, and :focus-within kept the button out after
+   the pointer had gone. */
 .habit-row:hover :is(.avoid-slip-action, .habit-minus-action),
-.habit-row:focus-within :is(.avoid-slip-action, .habit-minus-action) {
+.habit-row:has(:focus-visible) :is(.avoid-slip-action, .habit-minus-action) {
   opacity: 1;
   pointer-events: auto;
   transform: translate(0, -50%);
@@ -5194,7 +5196,7 @@ body[data-view="today"] .today-layout,
     background-color 160ms ease,
     padding 160ms ease;
 }
-.compact-habits .habit-row:is(:hover, :focus-within):has(.avoid-slip-action, .habit-minus-action) .habit-log {
+.compact-habits .habit-row:is(:hover, :has(:focus-visible)):has(.avoid-slip-action, .habit-minus-action) .habit-log {
   padding-right: 38px;
 }
 @media (hover: none) {
