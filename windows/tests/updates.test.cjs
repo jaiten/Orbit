@@ -179,3 +179,18 @@ test("opening or hiding the window checks when the last check is old, and failur
   assert.ok(f.manager.retry, "a failed check schedules a retry");
   f.manager.stop();
 });
+
+test("a restart that never quits Orbit offers the update again and checks resume", async () => {
+  const f = fixture();
+  f.manager.installWait = 5;
+  f.updater.emit("update-downloaded", { version: "0.3.5" });
+  f.updater.checkForUpdates = async () => f.updater.emit("update-downloaded", { version: "0.3.5" });
+  const update = await f.manager.prepareInstall();
+  assert.equal(f.manager.install(update.version).status, "installing");
+  assert.equal(f.installs().length, 1);
+  assert.equal((await f.manager.check()).status, "installing", "No checks while the restart may still happen");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(f.manager.snapshot().status, "downloaded", "A blocked restart must not freeze updates");
+  f.updater.checkForUpdates = async () => f.updater.emit("update-downloaded", { version: "0.3.6" });
+  assert.equal((await f.manager.check()).version, "0.3.6", "Checks resume and find newer releases");
+});

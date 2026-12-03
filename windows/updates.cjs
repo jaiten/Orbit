@@ -6,11 +6,24 @@ const HOUR = 60 * 60 * 1000;
 const MIN_GAP = 15 * 60 * 1000;
 const RETRY = 10 * 60 * 1000;
 const ANNOUNCED_GAP = 2 * 60 * 1000;
+// If Orbit is still running this long after asking to restart (something blocked the quit, as the Mac
+// window close handler did in 0.3.84), the restart failed: offer it again and keep checking.
+const INSTALL_WAIT = 60 * 1000;
 class UpdateManager {
-  constructor({ updater, version, enabled, installOnQuit = false, onChange = () => {}, now = Date.now }) {
+  constructor({
+    updater,
+    version,
+    enabled,
+    installOnQuit = false,
+    onChange = () => {},
+    now = Date.now,
+    installWait = INSTALL_WAIT,
+  }) {
     this.updater = updater;
     this.onChange = onChange;
     this.now = now;
+    this.installWait = installWait;
+    this.installTimer = null;
     this.lastCheck = 0;
     this.retry = null;
     this.checking = null;
@@ -111,9 +124,15 @@ class UpdateManager {
       return this.snapshot();
     this.preparedVersion = null;
     this.set({ status: "installing" });
+    clearTimeout(this.installTimer);
+    this.installTimer = setTimeout(() => {
+      if (this.state.status === "installing") this.set({ status: "downloaded" });
+    }, this.installWait);
+    this.installTimer.unref?.();
     try {
       this.updater.quitAndInstall(true, true);
     } catch {
+      clearTimeout(this.installTimer);
       this.set({ status: "error" });
       throw Error("Orbit could not restart to update. Please try again from Settings.");
     }
