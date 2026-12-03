@@ -232,8 +232,16 @@ function checkRewards() {
   rewardsReady = true;
 }
 
-/** Settings → Milestones: every badge, earned or with its progress, and what it unlocks. */
-function milestonesSection() {
+/** Settings row that opens Milestones, with how many badges are earned. */
+function milestonesRow() {
+  const have = new Set(earnedBadges());
+  const all = OrbitRewards.progress(rewardValues());
+  const earned = all.filter((badge) => have.has(badge.id)).length;
+  return `<button class="card account-row" data-open-page="milestones" id="open-milestones"><span>Milestones</span><span class="secondary">${earned} of ${all.length} badges ›</span></button>`;
+}
+
+/** Settings → Milestones: every badge, earned or with its progress, and what it unlocks, a page of its own. */
+function renderMilestonesPage() {
   const have = new Set(earnedBadges());
   const values = rewardValues();
   const cards = OrbitRewards.progress(values)
@@ -250,11 +258,13 @@ function milestonesSection() {
       </div>`;
     })
     .join("");
-  return `<section class="settings-block" id="milestones"><h2>Milestones</h2>
+  return `<button id="milestones-back" class="account-back"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h13"/></svg>Back to settings</button><h1>Milestones</h1>
+    <section class="settings-block" id="milestones">
     <p class="secondary">${values.completions} things done on ${values.activeDays} ${values.activeDays === 1 ? "day" : "days"}. Badges unlock new accent colours.</p>
     <div class="badge-grid">${cards}</div></section>`;
 }
 function bindMilestones() {
+  if ($("#milestones-back")) $("#milestones-back").onclick = () => void goTo("settings");
   document
     .querySelectorAll("[data-swatch]")
     .forEach((dot) => dot.style.setProperty("background", `var(--swatch-${dot.dataset.swatch})`));
@@ -262,6 +272,14 @@ function bindMilestones() {
     .querySelectorAll(".badge-bar i[data-progress]")
     .forEach((bar) => (bar.style.width = `${Number(bar.dataset.progress) * 100}%`));
 }
+
+// Escape on Milestones goes back to Settings, unless something on the page (a menu, a picker) took it.
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || event.defaultPrevented || page !== "milestones") return;
+  if (document.querySelector("dialog[open]")) return;
+  event.preventDefault();
+  void goTo("settings");
+});
 
 /**
  * After the first thing finished on this PC, a one-time offer of the evening check-in (off until

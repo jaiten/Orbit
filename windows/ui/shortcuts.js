@@ -152,7 +152,7 @@ function startTyping(char) {
     field.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
   }
-  if (["account", "review", "settings"].includes(page)) return false;
+  if (["account", "review", "settings", "milestones"].includes(page)) return false;
   openQuickAdd();
   const input = $("#quick-add-form").elements.text;
   input.value = char;

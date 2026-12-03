@@ -200,7 +200,7 @@ function renderSettings() {
       <div class="settings-field"><span>Habit and list colours</span><button id="shuffle-colours" title="Give every habit, task category and note section a new colour">Shuffle colours</button></div>
       <h3>Accent</h3><div class="accent-options segmented" role="group" aria-label="Accent">${accentButtons(root.accent)}</div>
     </section>
-    ${milestonesSection()}
+    ${milestonesRow()}
     <section class="settings-block" id="sidebar-order"><h2>Sidebar order</h2>
       <ol class="nav-order-list">${navOrder()
         .map(

@@ -121,6 +121,25 @@ const fs = require("node:fs");
   const syncBox = await p.locator("#sync-status").boundingBox();
   assert.ok(gearBox.x >= syncBox.x + syncBox.width && Math.abs(gearBox.y - syncBox.y) < 8);
   await p.locator('[data-page="settings"]').click();
+  // Milestones sit one level down: Settings shows a row that opens them; Back and Escape return.
+  {
+    const row = p.locator("#open-milestones");
+    assert.match(await row.innerText(), /Milestones[\s\S]*\d+ of \d+ badges/);
+    assert.equal(await p.locator("#milestones, .badge-card").count(), 0);
+    await row.click();
+    assert.equal(await p.locator("h1").innerText(), "Milestones");
+    assert.ok((await p.locator("#milestones .badge-card").count()) > 0);
+    assert.equal(
+      await p.locator('nav [data-page="settings"].selected, .sidebar-footer [data-page="settings"].selected').count(),
+      1,
+    );
+    await p.getByRole("button", { name: "Back to settings" }).click();
+    assert.equal(await p.locator("h1").innerText(), "Settings");
+    await row.click();
+    assert.equal(await p.locator("h1").innerText(), "Milestones");
+    await p.keyboard.press("Escape");
+    assert.equal(await p.locator("h1").innerText(), "Settings");
+  }
   // Three accents to start with; teal waits for its badge.
   assert.equal(await p.locator("button.locked-accent").count(), 6);
   for (const accent of ["sage", "blue"]) {
