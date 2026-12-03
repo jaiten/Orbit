@@ -100,11 +100,11 @@ function calendarList() {
     ${linkedAccounts}
     <div class="fields calendar-connect">${connect}</div>
     ${available.google || available.microsoft ? "" : '<p class="secondary">Calendar sign-in isn\'t set up in this build of Orbit.</p>'}
-    <h3>Calendars from your iPhone</h3>
+    <h3>Calendars from your other devices</h3>
     ${
       apple.length
-        ? `<p class="secondary">Every calendar Orbit reads on your iPhone (iCloud, and Google or Outlook accounts added there), so you only connect it once. Turning one off hides it across devices. Edits made here are saved to the calendar the next time Orbit syncs on your iPhone.</p><div class="calendar-toggles">${apple.map((calendar) => calendarToggle(calendar, "data-calendar-shown", calendar.account)).join("")}</div>`
-        : '<p class="secondary">To see your iPhone calendars here, connect calendars in Orbit on iPhone (Settings → Calendars) and sign in to the same Orbit account.</p>'
+        ? `<p class="secondary">Calendars connected on your iPhone, Mac or PC, so you only connect each one once: the first device to connect a calendar is its source. Turning one off hides it across devices. Edits to an iPhone's calendars are saved the next time Orbit syncs on that iPhone; calendars from another computer are read-only here.</p><div class="calendar-toggles">${apple.map((calendar) => calendarToggle(calendar, "data-calendar-shown", calendar.account)).join("")}</div>`
+        : '<p class="secondary">Calendars you connect in Orbit on your iPhone (Settings → Calendars) or another computer show here when you sign in to the same Orbit account.</p>'
     }`;
 }
 
@@ -239,6 +239,15 @@ function renderSettings() {
         ],
         localStorage.getItem("calendarClock") === "24" ? "24" : "12",
       )}</div>
+      <div class="settings-field"><span>Start week on</span>${macPicker(
+        "calendar-week-start",
+        "Start week on",
+        [
+          ["0", "Sunday"],
+          ["1", "Monday"],
+        ],
+        String(calendarWeekStart === 1 ? 1 : 0),
+      )}</div>
       ${calendarList()}
     </section>
     <section class="settings-block" id="desktop-settings">
@@ -316,6 +325,11 @@ function bindSettings() {
       {
         "calendar-clock": (value) => {
           localStorage.setItem("calendarClock", value);
+          render();
+        },
+        "calendar-week-start": (value) => {
+          localStorage.setItem("calendarWeekStart", value);
+          calendarWeekStart = Number(value);
           render();
         },
       },

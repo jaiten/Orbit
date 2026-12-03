@@ -129,12 +129,13 @@ function renderCalendar(tasks) {
   calendarStart ??= monthOf(calendarDay);
   if (calendarView !== "month") return renderSchedule(tasks);
   const first = localDay(calendarStart),
-    start = OrbitHabits.weekStartKey(calendarStart, weekStart);
+    start = OrbitHabits.weekStartKey(calendarStart, calendarWeekStart);
   const days = Array.from(
     {
       length:
         Math.ceil(
-          (new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate() + ((first.getDay() - weekStart + 7) % 7)) /
+          (new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate() +
+            ((first.getDay() - calendarWeekStart + 7) % 7)) /
             7,
         ) * 7,
     },
@@ -225,7 +226,7 @@ function renderCalendar(tasks) {
 }
 function renderSchedule(tasks) {
   const dayView = calendarView === "day";
-  const start = dayView ? calendarDay : OrbitHabits.weekStartKey(calendarDay, weekStart);
+  const start = dayView ? calendarDay : OrbitHabits.weekStartKey(calendarDay, calendarWeekStart);
   const days = Array.from({ length: dayView ? 1 : 7 }, (_, index) => OrbitHabits.addDays(start, index));
   const items = tasks.filter((task) => days.includes(taskDate(task)));
   // Completed tasks stay out of the week and day views, so the page never scrolls past the grid.

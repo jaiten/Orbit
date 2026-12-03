@@ -109,7 +109,7 @@ function enhanceDateInput(input) {
     const value = nativeValue.get.call(input),
       now = today();
     const first = pickerDate(month);
-    const offset = (first.getDay() - weekStart + 7) % 7;
+    const offset = (first.getDay() - calendarWeekStart + 7) % 7;
     const start = pickerAddDays(month, -offset);
     const weeks = Math.ceil((offset + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7);
     const names = Array.from({ length: 7 }, (_, index) =>
@@ -128,7 +128,7 @@ function enhanceDateInput(input) {
       return `<button type="button" class="date-day ${classes}" data-pick-day="${key}" aria-label="${label}" aria-pressed="${key === value}" tabindex="${key === focusKey ? 0 : -1}">${date.getDate()}</button>`;
     }).join("");
     // Next week: the start of the coming week, never today.
-    const nextWeek = pickerAddDays(now, (weekStart - pickerDate(now).getDay() + 7) % 7 || 7);
+    const nextWeek = pickerAddDays(now, (calendarWeekStart - pickerDate(now).getDay() + 7) % 7 || 7);
     const quick = [
       ["Today", now],
       ["Tomorrow", pickerAddDays(now, 1)],

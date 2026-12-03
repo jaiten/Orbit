@@ -472,6 +472,15 @@ const weekStart = (() => {
     return 0;
   }
 })();
+/** The day Calendar's weeks and the date picker start on: Settings → Calendar, else the system's. Like iPhone. */
+let calendarWeekStart = (() => {
+  try {
+    const saved = localStorage.getItem("calendarWeekStart");
+    return saved === "0" || saved === "1" ? Number(saved) : weekStart;
+  } catch {
+    return weekStart;
+  }
+})();
 /**
  * All check-ins, one shared list until the records change, so OrbitHabits can index it once (see
  * logIndex) instead of scanning it for every day of every habit. Read it; don't change it.

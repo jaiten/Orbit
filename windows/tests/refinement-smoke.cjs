@@ -867,9 +867,14 @@ const fs = require("node:fs");
   assert.ok(clockMenu.y >= 0 && clockMenu.y + clockMenu.height <= 720, "Calendar menu stays inside the window");
 
   await p.getByRole("option", { name: "24 hour", exact: true }).click();
+  // Calendar's weeks start on the day chosen here, as on iPhone.
+  await p.getByRole("combobox", { name: "Start week on", exact: true }).click();
+  await p.getByRole("option", { name: "Monday", exact: true }).click();
   await p.locator("#progress-tasks").uncheck();
   await p.keyboard.press("Control+2");
   assert.doesNotMatch(await p.locator(".time-axis").innerText(), /AM|PM/);
+  const firstShown = await p.locator(".day-tile[data-day]").first().getAttribute("data-day");
+  assert.equal(new Date(firstShown + "T12:00:00").getDay(), 1, "Calendar's week starts on Monday");
   assert.equal(await p.evaluate(() => localStorage.getItem("progressIncludesTasks")), "false");
   await p.keyboard.press("Control+1");
   const row = p.locator(".task-row", { hasText: "Drag calendar task" });
