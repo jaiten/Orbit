@@ -58,6 +58,8 @@ function render() {
   const before = !changedPage ? captureRows() : null;
   // Redrawing the same page (a tick, a check-in, a sync) keeps the window where it was scrolled to.
   const keptScroll = !changedPage ? { x: scrollX, y: scrollY } : null;
+  // The notes list scrolls on its own: opening a page from it, or going back, leaves it where it was.
+  const notesNavScroll = $("#content .notes-nav")?.scrollTop || 0;
   shownView = view;
   // Notes fill the window edge to edge, like a document app; other pages keep the reading width.
   document.body.dataset.view = page === "note" ? "lists" : page;
@@ -65,6 +67,7 @@ function render() {
   fresh.innerHTML = pageHTML();
   keepUnchangedPanels(fresh, changedPage);
   $("#content").replaceChildren(...fresh.childNodes);
+  keepNotesNavScroll(notesNavScroll);
   renderLists();
   bind();
   if (changedPage) {
@@ -81,6 +84,18 @@ function render() {
   poppedID = null;
   if (focusSelector) document.querySelector(focusSelector)?.focus({ preventScroll: true });
   if (state.recoveryReady && !$("#password-editor").open) openDialog($("#password-editor"));
+}
+
+/** Puts the redrawn notes list back where it was scrolled, then makes sure the open page's row shows. */
+function keepNotesNavScroll(top) {
+  const nav = $("#content .notes-nav");
+  if (!nav) return;
+  nav.scrollTop = top;
+  const row = nav.querySelector(".notes-nav-page.selected");
+  if (!row) return;
+  const box = nav.getBoundingClientRect(),
+    rowBox = row.getBoundingClientRect();
+  if (rowBox.top < box.top || rowBox.bottom > box.bottom) row.scrollIntoView({ block: "nearest" });
 }
 
 /**

@@ -318,6 +318,47 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
   assert.ok(caretBottom < 800 - 90, `caret at ${caretBottom}px should sit above the chin`);
   if (shots) await p.screenshot({ path: path.join(shots, "note-chin.png") });
 
+  // Opening a page near the bottom of a long notes list leaves the list where it was scrolled, and
+  // going back to the overview does too.
+  await p.locator(".note-toolbar [data-back-notes]").click();
+  await p.locator(".notes-overview").waitFor();
+  const fillerKeys = Array.from({ length: 40 }, (_, i) => `tasks/filler${i}`);
+  await p.evaluate(
+    (keys) =>
+      window.orbit.batch(
+        keys.map((key, i) => ({
+          key,
+          payload: {
+            id: key.slice(6),
+            title: `Filler ${i}`,
+            notes: "",
+            isNote: true,
+            listID: null,
+            photos: [],
+            updatedAt: Date.now() - i,
+          },
+        })),
+      ),
+    fillerKeys,
+  );
+  await p.locator(".notes-nav-page", { hasText: "Filler 39" }).first().waitFor();
+  const navTop = () => p.evaluate(() => document.querySelector("#content .notes-nav").scrollTop);
+  await p.evaluate(() => {
+    const nav = document.querySelector("#content .notes-nav");
+    nav.scrollTop = nav.scrollHeight;
+  });
+  const scrolled = await navTop();
+  assert.ok(scrolled > 200, `the notes list should scroll (${scrolled}px)`);
+  await p.locator(".notes-nav-page", { hasText: "Filler 37" }).first().click();
+  await until(() => document.querySelector("#note-title")?.value === "Filler 37");
+  assert.equal(await navTop(), scrolled, "Opening a note keeps the list's scroll");
+  assert.equal(await p.locator(".notes-nav-page.selected", { hasText: "Filler 37" }).isVisible(), true);
+  await p.locator(".note-toolbar [data-back-notes]").click();
+  await p.locator(".notes-overview").waitFor();
+  assert.equal(await navTop(), scrolled, "Going back to the overview keeps the list's scroll");
+  await p.evaluate((keys) => window.orbit.batch(keys.map((key) => ({ key, deleted: true }))), fillerKeys);
+  await p.locator(".notes-nav-page", { hasText: "Filler 0" }).waitFor({ state: "detached" });
+
   // A long capture on Habits becomes a note too.
   await p.keyboard.press("Escape");
   await p.keyboard.press("Control+5");
