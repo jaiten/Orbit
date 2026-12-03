@@ -114,8 +114,8 @@ struct ConsistencyStrip: View {
                     .accessibilityAddTraits(.isImage)
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture { showHistory = true }
+            // A see-through layer takes the tap, so each day stays its own image for VoiceOver (the heading is the button).
+            .overlay { Color.clear.contentShape(Rectangle()).onTapGesture { showHistory = true }.accessibilityHidden(true) }
         }
         .navigationDestination(isPresented: $showHistory) { HabitHistoryIndex() }
     }

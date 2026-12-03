@@ -146,13 +146,16 @@ final class ChecklistUITests: XCTestCase {
         XCTAssertEqual(input.value as? String, longText)
         app.buttons["Dismiss keyboard"].tap()
         app.swipeDown()
-        let past = Calendar.current.date(byAdding: .day, value: -2, to: .now)!
-        let pieces = Calendar.current.dateComponents([.year, .month, .day], from: past)
+        // Fresh test data starts today, and Recent progress starts on someone's first day: today's ring is there.
+        let pieces = Calendar.current.dateComponents([.year, .month, .day], from: .now)
         let key = String(format: "%04d-%02d-%02d", pieces.year!, pieces.month!, pieces.day!)
         let progress = app.descendants(matching: .any).matching(identifier: "progress-day-" + key).firstMatch
         XCTAssertTrue(progress.waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "progress-day-")).count, 0)
+        // Tapping the rings opens habit history, like the heading; coming back leaves Today on the current date.
         progress.tap()
+        XCTAssertTrue(app.staticTexts["Your week and the last 12 weeks. Open a habit for its check-ins."].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertFalse(app.buttons["Back to Today"].exists)
         XCTAssertTrue(app.buttons["Complete Pay bill"].waitForExistence(timeout: 5), "Tapping recent progress must leave Today on the current date")
         selectTab("Notes", in: app); selectTab("Today", in: app)
