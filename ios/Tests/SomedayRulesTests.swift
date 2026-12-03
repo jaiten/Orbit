@@ -48,4 +48,13 @@ final class SomedayRulesTests: XCTestCase {
         XCTAssertNil(result.date)
         XCTAssertEqual(result.title, "Pack laptop @office")
     }
+
+    /// Whichever device shares a Google or Outlook calendar first stays its source.
+    @MainActor func testTheFirstDeviceToShareACalendarStaysItsSource() {
+        let others = [(device: "b-desktop", title: "Jaiten K")]
+        XCTAssertTrue(CalendarShare.sharedElsewhere("jaiten k", alreadyMine: false, device: "c-iphone", others: others))
+        XCTAssertFalse(CalendarShare.sharedElsewhere("Work", alreadyMine: false, device: "c-iphone", others: others))
+        XCTAssertFalse(CalendarShare.sharedElsewhere("Jaiten K", alreadyMine: true, device: "a-iphone", others: others), "shared first here")
+        XCTAssertTrue(CalendarShare.sharedElsewhere("Jaiten K", alreadyMine: true, device: "c-iphone", others: others), "both at once: lower id wins")
+    }
 }

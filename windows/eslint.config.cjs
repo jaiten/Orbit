@@ -127,6 +127,7 @@ const shared = Object.fromEntries(
     "OrbitCalendarEvents",
     "applyCalendarStyles",
     "calendarEvents",
+    "sharedCalendars",
     "calendarColor",
     "openEvent",
     "openEventMenu",

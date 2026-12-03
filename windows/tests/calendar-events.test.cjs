@@ -110,3 +110,32 @@ test("an event is over once its end has passed; an all-day event once its last d
   assert.equal(ended({ allDay: true, startDay: "2026-11-26" }, now), false);
   assert.equal(ended({ allDay: true, startDay: "2026-11-24", endDay: "2026-11-28" }, now), false);
 });
+
+test("an iPhone's Google or Outlook calendar shows once when this computer connects the same calendar", () => {
+  const shared = [
+    { id: "home", title: "Home", shown: true },
+    { id: "icloud-work", title: "Work", shown: true, apple: true },
+    { id: "google", title: "Jaiten K", shown: true, apple: false },
+    { id: "outlook", title: "Team", shown: true, apple: false },
+  ];
+  const linked = [{ id: "g1", title: "jaiten k", provider: "google" }];
+  const calendars = events.withoutLinked(shared, linked);
+  assert.deepEqual(
+    calendars.filter((calendar) => calendar.shown !== false).map((calendar) => calendar.id),
+    ["home", "icloud-work", "outlook"],
+  );
+  assert.equal(calendars.find((calendar) => calendar.id === "google").alsoLinked, true);
+  const list = [
+    { id: "a", calendarID: "google", title: "Kidz @ James'", allDay: true, startDay: "2026-12-03" },
+    { id: "b", calendarID: "outlook", title: "Standup", allDay: true, startDay: "2026-12-03" },
+  ];
+  assert.deepEqual(
+    events.visible(list, calendars).map((event) => event.id),
+    ["b"],
+  );
+  assert.deepEqual(
+    events.visible(list, events.withoutLinked(shared, [])).map((event) => event.id),
+    ["a", "b"],
+    "with nothing connected here, every iPhone calendar shows",
+  );
+});

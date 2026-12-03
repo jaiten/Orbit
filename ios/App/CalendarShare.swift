@@ -2,7 +2,8 @@ import CryptoKit
 import EventKit
 import Foundation
 
-/// Shares the Apple calendars (iCloud and On My iPhone) Orbit reads on this iPhone with Orbit's other devices through sync, and applies
+/// Shares every calendar Orbit reads on this iPhone (iCloud, On My iPhone, and Google, Outlook or other accounts
+/// added to the iPhone) with Orbit's other devices through sync, so a calendar is connected once, and applies
 /// changes made there. Each calendar is a `calendars/<id>` record and each event occurrence in a window
 /// around today an `events/<id>` record. Windows can't reach the calendar itself, so it asks for an edit
 /// or a delete by adding a `request` to an event record; this device makes the change in the calendar,
@@ -13,11 +14,17 @@ import Foundation
     typealias Put = (_ key: String, _ payload: [String: Any], _ deleted: Bool, _ base: Int) async throws -> Void
     private struct Record { let payload: [String: Any]; let revision: Int; let deleted: Bool }
 
-    /// Only Apple calendars are shared: Google and Outlook calendars are linked on Windows directly, so
-    /// sharing them too would show every event twice.
+    /// iCloud or On My iPhone. Other calendars are shared too, marked `apple: false`, so a desktop that also
+    /// connects that Google or Outlook account itself shows its own copy instead of both.
     static func isApple(_ calendar: EKCalendar) -> Bool {
         guard let source = calendar.source else { return false }
         return source.sourceType == .local || (source.sourceType == .calDAV && source.title == "iCloud")
+    }
+    /// Whether another device is already the source of a Google, Outlook or other calendar called `title`
+    /// (the first device to share a calendar stays its source; two that shared it at once settle on the lower
+    /// device id). Same rule as Windows (calendar-share.cjs). `others` are other devices' non-Apple calendars.
+    static func sharedElsewhere(_ title: String, alreadyMine: Bool, device: String, others: [(device: String, title: String)]) -> Bool {
+        others.contains { $0.title.lowercased() == title.lowercased() && (!alreadyMine || $0.device < device) }
     }
     nonisolated static func owns(_ key: String) -> Bool { key.hasPrefix("calendars/") || key.hasPrefix("events/") }
 
@@ -59,7 +66,7 @@ import Foundation
     /// `window` is the days whose events are shared (first day, day after the last), so another device can tell
     /// that a day inside it really has no matching event (Someday "no matching event" rules).
     static func payload(_ calendar: EKCalendar, shown: Bool, window: (from: String, through: String)? = nil) -> [String: Any] {
-        var value: [String: Any] = ["id": calendarID(calendar), "device": device, "title": calendar.title, "account": calendar.source?.title ?? "", "color": hex(calendar.cgColor), "writable": calendar.allowsContentModifications, "shown": shown]
+        var value: [String: Any] = ["id": calendarID(calendar), "device": device, "title": calendar.title, "account": calendar.source?.title ?? "", "color": hex(calendar.cgColor), "writable": calendar.allowsContentModifications, "shown": shown, "apple": isApple(calendar)]
         if let window { value["eventsFrom"] = window.from; value["eventsThrough"] = window.through }
         return value
     }
@@ -103,8 +110,17 @@ import Foundation
         let start = Calendar.current.date(byAdding: .day, value: -daysBack, to: Calendar.current.startOfDay(for: .now))!
         let end = Calendar.current.date(byAdding: .day, value: daysAhead, to: start)!
         var synced = UserDefaults.standard.dictionary(forKey: "calendarShownSynced") as? [String: Bool] ?? [:]
-        for calendar in bridge.store.calendars(for: .event) where isApple(calendar) {
+        let others = server.filter { $0.key.hasPrefix("calendars/") }.values.compactMap { record -> (device: String, title: String)? in
+            guard !record.deleted, record.payload["apple"] as? Bool == false, let owner = record.payload["device"] as? String, owner != device,
+                  let title = record.payload["title"] as? String, record.payload["calendarID"] == nil else { return nil }
+            return (owner, title)
+        }
+        var skipped: Set<String> = []
+        for calendar in bridge.store.calendars(for: .event) {
             let id = calendarID(calendar), local = bridge.isShown(calendar), last = synced[id]
+            if !isApple(calendar), sharedElsewhere(calendar.title, alreadyMine: mine["calendars/" + id] != nil, device: device, others: others) {
+                skipped.insert(calendar.calendarIdentifier); continue
+            }
             var shown = local
             if let remote = server["calendars/" + id], !remote.deleted, let value = remote.payload["shown"] as? Bool, let last, local == last, value != last {
                 shown = value; bridge.setShown(calendar, value)
@@ -114,7 +130,7 @@ import Foundation
         }
         UserDefaults.standard.set(synced, forKey: "calendarShownSynced")
         // Events in the shared window, from the calendars that are shown.
-        for event in bridge.events(from: start, to: end) where isApple(event.calendar) { desired["events/" + eventID(event)] = payload(event) }
+        for event in bridge.events(from: start, to: end) where !skipped.contains(event.calendar.calendarIdentifier) { desired["events/" + eventID(event)] = payload(event) }
         for (key, value) in desired {
             if let current = server[key], !current.deleted, NSDictionary(dictionary: current.payload).isEqual(to: value) { continue }
             if let current = server[key], !current.deleted, (current.payload["device"] as? String) != device { continue }

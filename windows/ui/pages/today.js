@@ -553,7 +553,8 @@ function bindToday() {
       }),
   );
   document.querySelectorAll("[data-open-calendar]").forEach((button) => (button.onclick = () => goTo("calendar")));
-  document.querySelectorAll("[data-open-history]").forEach((button) => (button.onclick = () => goTo("history")));
+  // The whole Recent progress card opens habit history (the heading is its button for the keyboard).
+  document.querySelectorAll("[data-open-history-card]").forEach((card) => (card.onclick = () => goTo("history")));
   if ($(".completed-items"))
     $(".completed-items").ontoggle = (e) => {
       completedOpen = e.target.open;
@@ -577,7 +578,7 @@ function recentProgressCard(tasks, habits) {
   const first = OrbitRecentProgress.firstDay(normalized, entries, logs, today());
   const days = OrbitRecentProgress.days(first, today(), progressRange);
   const starting = days[0] === first && days[progressRange - 1] > today();
-  return `<section class="card recent-progress"><div class="recent-progress-head"><h2><button type="button" class="recent-progress-link" data-open-history title="Habit history">Recent progress<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></h2><span class="secondary">${starting ? "Your first week" : "Past week"}</span></div><div class="progress-days week">${days
+  return `<section class="card recent-progress" data-open-history-card title="Open habit history"><div class="recent-progress-head"><h2><button type="button" class="recent-progress-link" data-open-history>Recent progress<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></h2><span class="secondary">${starting ? "Your first week" : "Past week"}</span></div><div class="progress-days week">${days
     .map((key) => {
       const progress = OrbitRecentProgress.day(
         normalized,

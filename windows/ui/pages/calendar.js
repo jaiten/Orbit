@@ -16,10 +16,12 @@ const calendarHour = (hour) =>
     : `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
 const chevron = (path) => `<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 const monthOf = (key) => key.slice(0, 8) + "01";
-/** Events your iPhone shares through sync, with this PC's pending edits applied. */
 // Google and Microsoft calendars linked on this PC (read in the main process; hidden ones aren't loaded).
 const linked = () => state.linkedCalendars || { accounts: [], calendars: [], events: [] };
-const calendarEvents = () => [...OrbitCalendarEvents.visible(rows("events"), rows("calendars")), ...linked().events];
+/** Calendars your iPhone shares through sync, less those this PC also connects itself. */
+const sharedCalendars = () => OrbitCalendarEvents.withoutLinked(rows("calendars"), linked().calendars);
+/** Events your iPhone shares, with this PC's pending edits applied, and those of the calendars linked here. */
+const calendarEvents = () => [...OrbitCalendarEvents.visible(rows("events"), sharedCalendars()), ...linked().events];
 const eventCalendar = (event) =>
   (event.provider ? linked().calendars : rows("calendars")).find((calendar) => calendar.id === event.calendarID);
 const calendarColor = (event) => {

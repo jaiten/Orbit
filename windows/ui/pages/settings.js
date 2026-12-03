@@ -64,7 +64,7 @@ applyCaptureHidden(localStorage.getItem("captureHidden") === "true");
 const calendarToggle = (calendar, attribute, subtitle) =>
   `<label class="toggle calendar-toggle" data-event-color="${/^#[0-9a-f]{6}$/i.test(calendar.color || "") ? calendar.color : "var(--muted)"}"><input type="checkbox" ${attribute}="${esc(calendar.id)}" ${calendar.shown === false ? "" : "checked"} /><span class="calendar-name"><i></i><span>${esc(calendar.title)}${subtitle ? `<small>${esc(subtitle)}</small>` : ""}</span></span></label>`;
 
-/** Settings → Calendar: Google and Microsoft accounts linked on this device, then Apple calendars from the iPhone. */
+/** Settings → Calendar: Google and Microsoft accounts linked on this device, then the calendars the iPhone shares. */
 function calendarList() {
   const { accounts = [], calendars = [], available = {} } = state.linkedCalendars || {};
   const service = { google: "Google", microsoft: "Outlook" };
@@ -87,20 +87,24 @@ function calendarList() {
         `<button data-connect-calendar="${provider}" ${available[provider] ? "" : "disabled"}>Connect ${provider === "google" ? "Google Calendar" : "Outlook / Microsoft 365"}</button>`,
     )
     .join("");
-  const apple = rows("calendars").sort(
-    (a, b) =>
-      String(a.account || "").localeCompare(String(b.account || "")) || String(a.title).localeCompare(String(b.title)),
-  );
+  // A calendar also connected above is listed there only; turning it off here would hide it on the iPhone too.
+  const apple = sharedCalendars()
+    .filter((calendar) => !calendar.alsoLinked)
+    .sort(
+      (a, b) =>
+        String(a.account || "").localeCompare(String(b.account || "")) ||
+        String(a.title).localeCompare(String(b.title)),
+    );
   return `<h3>Google & Outlook</h3>
     <p class="secondary">Connect an account to see and edit its calendars here. Changes are saved straight to the calendar.</p>
     ${linkedAccounts}
     <div class="fields calendar-connect">${connect}</div>
     ${available.google || available.microsoft ? "" : '<p class="secondary">Calendar sign-in isn\'t set up in this build of Orbit.</p>'}
-    <h3>Apple calendars</h3>
+    <h3>Calendars from your iPhone</h3>
     ${
       apple.length
-        ? `<p class="secondary">Your iCloud calendars, shared by Orbit on iPhone. Turning one off hides it across devices. Edits made here are saved to the calendar the next time Orbit syncs on your iPhone.</p><div class="calendar-toggles">${apple.map((calendar) => calendarToggle(calendar, "data-calendar-shown", calendar.account)).join("")}</div>`
-        : '<p class="secondary">To see iCloud calendars here, connect calendars in Orbit on iPhone (Settings → Calendars) and sign in to the same Orbit account.</p>'
+        ? `<p class="secondary">Every calendar Orbit reads on your iPhone (iCloud, and Google or Outlook accounts added there), so you only connect it once. Turning one off hides it across devices. Edits made here are saved to the calendar the next time Orbit syncs on your iPhone.</p><div class="calendar-toggles">${apple.map((calendar) => calendarToggle(calendar, "data-calendar-shown", calendar.account)).join("")}</div>`
+        : '<p class="secondary">To see your iPhone calendars here, connect calendars in Orbit on iPhone (Settings → Calendars) and sign in to the same Orbit account.</p>'
     }`;
 }
 

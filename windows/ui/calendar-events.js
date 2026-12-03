@@ -37,6 +37,19 @@
       );
   }
 
+  /**
+   * The iPhone's shared calendars, with any Google or Outlook calendar this computer also connects itself
+   * (same title, case aside) turned off, so its events show once, from the direct connection that edits straight away.
+   */
+  function withoutLinked(shared, linkedCalendars) {
+    const direct = new Set(linkedCalendars.map((calendar) => String(calendar.title || "").toLowerCase()));
+    return shared.map((calendar) =>
+      calendar.apple === false && direct.has(String(calendar.title || "").toLowerCase())
+        ? { ...calendar, shown: false, alsoLinked: true }
+        : calendar,
+    );
+  }
+
   /** All-day events covering a day (their end day is exclusive). */
   function allDayOn(events, key) {
     return events.filter(
@@ -101,7 +114,7 @@
     return Math.max(event.end || 0, event.start) <= now;
   }
 
-  const api = { effective, visible, allDayOn, timedOn, ended, editRequest, deleteRequest, addDays };
+  const api = { effective, visible, withoutLinked, allDayOn, timedOn, ended, editRequest, deleteRequest, addDays };
   if (typeof module === "object") module.exports = api;
   else root.OrbitCalendarEvents = api;
 })(typeof globalThis === "undefined" ? this : globalThis);

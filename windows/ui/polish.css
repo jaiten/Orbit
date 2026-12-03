@@ -3105,7 +3105,22 @@ body[data-view="calendar"] .cal-more {
   margin: 0;
 }
 
-/* Recent progress: the heading opens habit history; an arrow shows while the card is hovered. */
+/* Recent progress: the whole card opens habit history. Hovering lifts it a little and slides in a ">" by the heading. */
+.recent-progress[data-open-history-card] {
+  cursor: pointer;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
+}
+.recent-progress[data-open-history-card]:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--accent-text) 30%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, #000 10%, transparent);
+}
+.recent-progress[data-open-history-card]:active {
+  transform: none;
+}
 .recent-progress-link {
   display: inline-flex;
   align-items: center;
@@ -3136,11 +3151,12 @@ body[data-view="calendar"] .cal-more {
   opacity: 0.7;
   transform: none;
 }
-.recent-progress-link:hover {
+.recent-progress:hover .recent-progress-link {
   color: var(--accent-text);
 }
-.recent-progress-link:hover .ui-icon {
+.recent-progress:hover .recent-progress-link .ui-icon {
   opacity: 1;
+  transform: translateX(2px);
 }
 /* Days still to come in someone's first week. */
 .progress-day.ahead .progress-track {
@@ -3152,7 +3168,11 @@ body[data-view="calendar"] .cal-more {
   opacity: 0.55;
 }
 @media (prefers-reduced-motion: reduce) {
-  .recent-progress-link .ui-icon {
+  .recent-progress-link .ui-icon,
+  .recent-progress[data-open-history-card] {
     transition: none;
+  }
+  .recent-progress[data-open-history-card]:hover {
+    transform: none;
   }
 }

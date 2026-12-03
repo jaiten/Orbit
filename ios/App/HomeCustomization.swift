@@ -76,6 +76,8 @@ struct ConsistencyStrip: View {
     let tasks: [PlannerTask]
     private let range = 7
     @AppStorage("progressIncludesTasks") private var includeTasks = true
+    /// The whole card opens habit history: the heading is the link, and tapping the rings does the same.
+    @State private var showHistory = false
     var body: some View {
         let today = PlannerLogic.today
         // In someone's first week the strip starts on their first day; later days show as still to come.
@@ -83,7 +85,7 @@ struct ConsistencyStrip: View {
         let days = keys.map(Self.date)
         let fractions = PlannerLogic.consistencySeries(habits: habits, logs: logs, ending: days.last ?? PlannerLogic.todayDate, days: range, tasks: tasks, includeTasks: includeTasks)
         VStack(alignment: .leading, spacing: 10) {
-            NavigationLink { HabitHistoryIndex() } label: {
+            Button { showHistory = true } label: {
                 HStack(spacing: 4) {
                     Text("Recent progress").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
@@ -112,7 +114,10 @@ struct ConsistencyStrip: View {
                     .accessibilityAddTraits(.isImage)
                 }
             }
+            .contentShape(Rectangle())
+            .onTapGesture { showHistory = true }
         }
+        .navigationDestination(isPresented: $showHistory) { HabitHistoryIndex() }
     }
 }
 

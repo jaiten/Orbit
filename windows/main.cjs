@@ -41,7 +41,8 @@ const { confirmationNotice } = require("./auth-links.cjs");
 const { authErrorMessage } = require("./auth-messages.cjs");
 const { PlannerTools, encodeBackup, decodeBackup, planImport, encodeTasksCSV } = require("./planner-tools.cjs");
 const { SOMEDAY_LIST_ID } = require("./ui/planner.js");
-const { createHash, randomBytes } = require("node:crypto");
+const { createHash, randomBytes, randomUUID } = require("node:crypto");
+const calendarShare = require("./calendar-share.cjs");
 const path = require("node:path");
 const fs = require("node:fs");
 const { pathToFileURL } = require("node:url");
@@ -136,11 +137,14 @@ app.whenReady().then(async () => {
   if (!store.setting("onboarded") && store.rows().length) store.setting("onboarded", "yes");
   const onboarded = () =>
     store.setting("onboarded") === "yes" || (!!process.env.ORBIT_TEST_DATA && !process.env.ORBIT_ONBOARDING);
+  // Set once calendar accounts load (below); runs after every change, so another device's calendars are seen.
+  let shareCalendars = () => {};
   const notify = (kind = "data") => {
     if (kind === "status") window?.webContents.send("sync-status", { status: sync.status, syncing: sync.busy });
     else {
       // Records from older devices may still contain repeating tasks.
       if (migrate()) void sync.run();
+      shareCalendars();
       desktop?.scheduler.reschedule();
       window?.webContents.send("changed");
     }
@@ -181,6 +185,21 @@ app.whenReady().then(async () => {
   // Google and Microsoft calendars linked on this device; the account list (with its refresh tokens) is
   // encrypted like the Orbit session.
   const calendarAccountsPath = path.join(app.getPath("userData"), "calendar-accounts.enc");
+  // Calendars connected here are shared with the other devices (calendar-share.cjs) and uploaded by the next sync.
+  shareCalendars = () => {
+    // Only once this device has synced, so it knows which calendars another device already shares.
+    if (!calendarAccounts || !store.setting("sync_full_at")) return;
+    try {
+      let device = store.setting("calendar_device");
+      if (!device) store.setting("calendar_device", (device = randomUUID()));
+      const records = store.rowsOf(["calendars", "events"]);
+      const writes = calendarShare.plan({ records, linked: calendarAccounts.snapshot(), device });
+      for (const write of writes) store.put(write.key, write.payload, write.deleted);
+      if (writes.length) void sync.run();
+    } catch (error) {
+      console.warn("Couldn't share calendars", error);
+    }
+  };
   calendarAccounts = new CalendarAccounts({
     config,
     load: () =>
