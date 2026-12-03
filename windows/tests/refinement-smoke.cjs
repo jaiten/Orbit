@@ -431,8 +431,12 @@ const fs = require("node:fs");
     await p.getByRole("button", { name: `Complete ${title}`, exact: true }).waitFor();
   }
   // On Today a click on the title checks the task off; Ctrl-click still selects it.
-  await p.getByRole("button", { name: "Complete First selection", exact: true }).click({ modifiers: ["Control"] });
-  await p.getByRole("button", { name: "Complete Second selection", exact: true }).click({ modifiers: ["Control"] });
+  await p
+    .getByRole("button", { name: "Complete First selection", exact: true })
+    .click({ modifiers: ["ControlOrMeta"] });
+  await p
+    .getByRole("button", { name: "Complete Second selection", exact: true })
+    .click({ modifiers: ["ControlOrMeta"] });
   await p.locator("#copy-selected").click();
   const copied = await p.evaluate(() => window.copiedTexts.at(-1));
   assert.ok(copied.includes("First selection") && copied.includes("Second selection"));
@@ -830,7 +834,12 @@ const fs = require("node:fs");
   );
   // Recent progress is read-only: earlier days are reviewed, not edited, from Today.
   assert.equal(await p.locator("button[data-progress-day]").count(), 0);
-  const pastKey = await p.locator("[data-progress-day]").nth(2).getAttribute("data-progress-day");
+  // Two days ago. Not read from the strip: in someone's first week it starts today and the later rings are days ahead.
+  const pastKey = await p.evaluate(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 2);
+    return d.toLocaleDateString("en-CA");
+  });
   const taskID = "a1111111-1111-4111-8111-111111111111",
     habitID = "b1111111-1111-4111-8111-111111111111";
   await p.evaluate(
