@@ -79,6 +79,9 @@ struct CheckTile: View {
     /// A habit with several check-ins to reach (3 a day, 3 a week): how far along it is, 0–1. The circle
     /// fills as a ring until the goal is met, then shows the usual tick. nil for everything else.
     var fill: Double? = nil
+    /// @tags in the title that have a Someday rule: drawn as accent links that open the rule.
+    var ruleTags: [String] = []
+    var openRule: (String) -> Void = { _ in }
     @Environment(\.orbitAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.groupedRows) private var grouped
@@ -141,6 +144,7 @@ struct CheckTile: View {
                     .buttonStyle(RowPress(pressed: $pressed)).accessibilityLabel(tapChecks ? title : "Edit " + title)
                     .accessibilityHint(tapChecks ? "Checks it off. Swipe right or touch and hold to edit." : "")
                     .accessibilityValue(subtitle).accessibilityIdentifier("checklist-title")
+                    .modifier(RuleTagActions(tags: ruleTags, open: openRule))
                 if !progressOptions.isEmpty {
                     Menu {
                         ForEach(progressOptions, id: \.title) { option in Button(option.title, action: option.action) }
@@ -212,11 +216,34 @@ struct CheckTile: View {
         }.padding(.trailing, splitsDetail ? 0 : 14).padding(.vertical, typeSize.isAccessibilitySize ? 10 : 4)
             .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading).contentShape(Rectangle())
     }
+    /// The title, with each ruled @tag as an accent pill-like link to its rule (tapping it opens the rule,
+    /// not the row). Without one it is plain text, as before.
+    private var titleContent: Text {
+        guard !ruleTags.isEmpty else { return Text(title) }
+        var text = AttributedString()
+        for part in SomedayRules.titleParts(title, ruled: Set(ruleTags)) {
+            var piece = AttributedString(part.text)
+            if let tag = part.tag {
+                piece.link = RuleLink.url(tag)
+                piece.foregroundColor = struck ?? done ? .secondary : accent.text
+                piece.backgroundColor = accent.fill.opacity(struck ?? done ? 0.06 : 0.14)
+                piece.font = .body.weight(.semibold)
+            }
+            text += piece
+        }
+        return Text(text)
+    }
     private var titleText: some View {
-        Text(title).font(.body).foregroundStyle(struck ?? done ? .secondary : .primary)
+        titleContent.font(.body).foregroundStyle(struck ?? done ? .secondary : .primary)
             .strikethrough(struck ?? done, color: .secondary)
             .lineLimit(typeSize.isAccessibilitySize ? nil : 2).fixedSize(horizontal: false, vertical: true)
             .animation(reduceMotion ? nil : .orbit, value: struck ?? done)
+            .tint(accent.text)
+            .environment(\.openURL, OpenURLAction { url in
+                guard let tag = RuleLink.tag(from: url) else { return .systemAction }
+                openRule(tag)
+                return .handled
+            })
     }
     @ViewBuilder private var badgeText: some View {
         if let badge {
@@ -234,7 +261,24 @@ struct CheckTile: View {
     }
 }
 
+/// VoiceOver: one action per ruled @tag in a row ("Rule @office, opens rule settings").
+struct RuleTagActions: ViewModifier {
+    let tags: [String]
+    let open: (String) -> Void
+    func body(content: Content) -> some View {
+        tags.reduce(AnyView(content)) { view, tag in
+            AnyView(view.accessibilityAction(named: "Rule @\(tag), opens rule settings") { open(tag) })
+        }
+    }
+}
+
 struct TaskRow: View {
+    @AppStorage(SomedayRules.storageKey, store: SomedayRules.defaults) private var visibilityData = Data()
+    /// The title's tags that have a rule; read only for titles with an "@", so most rows decode nothing.
+    private var ruleTags: [String] {
+        guard task.title.contains("@") else { return [] }
+        return SomedayRules.ruledTags(in: task.title, rules: SomedayRules.decode(visibilityData))
+    }
     @Environment(\.orbitAccent) private var accent
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -322,8 +366,9 @@ struct TaskRow: View {
     private var row: some View {
         CheckTile(title: task.title, subtitle: subtitle, done: done, color: accent.fill,
                   completionLabel: completionLabel,
-                  toggle: toggle, edit: edit, remove: remove, moves: moves, icon: ItemIcons.suggested(for: task.title), progress: progress, progressOptions: progressOptions, badge: dueBadge, tapChecks: tapChecks)
-            .modifier(TaskActions(task: task, edit: edit)).modifier(MutationErrorModifier(error: $error))
+                  toggle: toggle, edit: edit, remove: remove, moves: moves, icon: ItemIcons.suggested(for: task.title), progress: progress, progressOptions: progressOptions, badge: dueBadge, tapChecks: tapChecks,
+                  ruleTags: ruleTags, openRule: { RuleLink.shared.open($0) })
+            .modifier(TaskActions(task: task, edit: edit, ruleTags: ruleTags)).modifier(MutationErrorModifier(error: $error))
             .sensoryFeedback(.impact(weight: .light), trigger: feedback)
             .sensoryFeedback(.impact(weight: .medium), trigger: startedFeedback)
     }

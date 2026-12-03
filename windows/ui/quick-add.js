@@ -88,6 +88,10 @@ function describeCapture(result) {
   const active = activeSomedayTags(today());
   return [...tags].some((tag) => active.has(tag)) ? text.replace(/^Someday/, "Today") : text;
 }
+/** "Rule @office · Shows on Office day" when a task's @tag has a Someday rule, so it's clear the rule decides. */
+function ruleChip(result) {
+  return result.kind === "task" ? OrbitSomedayRules.chip(result.title || "", somedayRules()) : "";
+}
 function quickParse() {
   return parseCapture($("#quick-add-form").elements.text.value, quickContext.defaultDate);
 }
@@ -114,6 +118,8 @@ function updateQuickPreview() {
   if (text && quickContext.listID === SOMEDAY && result.kind === "task" && !result.date) text = "Someday";
   const suggestion = text && suggestedCategory(result);
   if (suggestion) text += " · " + suggestion.name;
+  const rule = text && ruleChip(result);
+  if (rule) text += " · " + rule;
   if (text && result.kind === "task" && learnedProgress(result.title) === "auto") text += " · Start & finish";
   showChip($("#quick-add-preview"), text);
 }
@@ -375,6 +381,7 @@ function bindInlineCapture() {
           : [
               describeCapture(parsed),
               suggestedCategory(parsed, quickAddContext().listID)?.name,
+              ruleChip(parsed),
               parsed.kind === "task" && learnedProgress(parsed.title) === "auto" ? "Start & finish" : "",
             ]
               .filter(Boolean)

@@ -11,6 +11,11 @@ import Combine
         do {
             #if DEBUG
             let loaded = try Persistence.makeContainer(inMemory: ProcessInfo.processInfo.arguments.contains("--ui-testing"))
+            if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
+                // UI tests start with no @rules: they live in the shared defaults, not the in-memory store.
+                SomedayRules.defaults.removeObject(forKey: SomedayRules.storageKey)
+                SomedayRules.defaults.removeObject(forKey: SomedayRules.storageKey + "UpdatedAt")
+            }
             if ProcessInfo.processInfo.arguments.contains("--ui-testing") && ProcessInfo.processInfo.arguments.contains("--today-load-fixture") {
                 let context = loaded.mainContext
                 let day = PlannerLogic.todayDate
@@ -71,6 +76,7 @@ struct RootView: View {
     @AppStorage("consistencyRange") private var consistencyRange = 7
     @AppStorage("progressIncludesTasks") private var progressIncludesTasks = true
     @ObservedObject private var undo = UndoJournal.shared
+    @ObservedObject private var ruleLink = RuleLink.shared
     /// Not observed here: sync status changes several times a pass, and observing it at the root redrew every page.
     private var sync: SyncService { SyncService.shared }
     @State private var selectedTab = OrbitTab.today
@@ -104,6 +110,12 @@ struct RootView: View {
             OnboardingView { needsReminders, openAccount in
                 onboarded = true; openAccountAfterOnboarding = openAccount; showOnboarding = false
                 if needsReminders { Task { if await NotificationScheduler.shared.requestIfUndecided() { await refreshNotifications() } } }
+            }.environment(\.orbitAccent, OrbitAccent(name: accentTheme))
+        }
+        .sheet(item: $ruleLink.focus) { focus in
+            NavigationStack {
+                CaptureRulesView(focusTag: focus.tag)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { ruleLink.focus = nil } } }
             }.environment(\.orbitAccent, OrbitAccent(name: accentTheme))
         }
         .sheet(isPresented: $showAccount) {

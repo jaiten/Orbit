@@ -3176,3 +3176,44 @@ body[data-view="calendar"] .cal-more {
     transform: none;
   }
 }
+
+/* An @tag with a Someday rule: an accent pill in the task title that opens its rule (Quick add rules). */
+.rule-tag {
+  padding: 0 6px;
+  border-radius: 999px;
+  color: var(--accent-text);
+  font-weight: 550;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-decoration-break: clone;
+  cursor: pointer;
+}
+.rule-tag:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.complete .rule-tag {
+  color: inherit;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+/* The capture chip's rule part ("Rule @office"), a little stronger than the rest. */
+.chip .part[data-part^="Rule @"] {
+  font-weight: 650;
+}
+/* The rule a clicked @tag opened, highlighted for a moment. */
+.rule-card.rule-focus {
+  box-shadow: 0 0 0 2px var(--accent);
+  animation: rule-focus 2.4s ease-out forwards;
+}
+@keyframes rule-focus {
+  0%,
+  60% {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rule-card.rule-focus {
+    animation: none;
+  }
+}

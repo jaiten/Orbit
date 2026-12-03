@@ -62,7 +62,10 @@ struct SomedayRuleSection: View {
     let connected: Bool
     /// Scrolls the event field to the top, so its suggestions sit above the keyboard.
     var reveal: (String) -> Void = { _ in }
+    /// Opened from a ruled @tag in a task: the rule is tinted for a moment.
+    var highlighted = false
     let onRemove: () -> Void
+    @Environment(\.orbitAccent) private var accent
     @FocusState private var eventFocused: Bool
 
     var body: some View {
@@ -71,7 +74,10 @@ struct SomedayRuleSection: View {
                 Text("@").foregroundStyle(.secondary)
                 TextField("Tag, e.g. office", text: $rule.tag)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .accessibilityIdentifier(highlighted ? "focused-rule-tag" : "rule-tag")
             }
+            .id("rule-" + rule.id)
+            .listRowBackground(highlighted ? accent.fill.opacity(0.18) : nil)
             Picker("Show on Today", selection: $rule.trigger) {
                 ForEach(SomedayRules.Trigger.allCases, id: \.self) { Text($0.label).tag($0) }
             }
@@ -104,6 +110,7 @@ struct SomedayRuleSection: View {
             Button("Remove rule", role: .destructive, action: onRemove)
         } header: {
             Text(rule.tag.isEmpty ? "New rule" : "@" + rule.tag.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: "@", with: ""))
+                .foregroundStyle(highlighted ? accent.text : .secondary)
         } footer: {
             if let status { Label(status.text, systemImage: status.on ? "checkmark.circle.fill" : "moon.zzz").foregroundStyle(status.on ? Color.green : .secondary) }
         }

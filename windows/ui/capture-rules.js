@@ -260,6 +260,27 @@ function ruleStatus(rule, shownTitles, todayEvents) {
 }
 
 let somedayDraft = null;
+/** A rule to scroll to and highlight when Quick add rules opens (a ruled @tag in a task was clicked). */
+let focusRuleTag = null;
+/** Settings → Quick add rules, scrolled to the first rule for `tag` and highlighted. */
+function openSomedayRule(tag) {
+  closeRowMenu();
+  somedayDraft = null;
+  focusRuleTag = tag;
+  void goTo("rules");
+}
+function revealFocusedRule(list) {
+  if (!focusRuleTag) return;
+  const tag = focusRuleTag;
+  focusRuleTag = null;
+  const index = somedayDraft.findIndex((rule) => rule.tag === tag);
+  const card = list.querySelector(`[data-rule-index="${index}"]`);
+  if (!card) return;
+  list.querySelectorAll(".rule-focus").forEach((other) => other.classList.remove("rule-focus"));
+  card.classList.add("rule-focus");
+  card.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+  card.querySelector('[name="tag"]')?.focus({ preventScroll: true });
+}
 function bindSomedayRules() {
   const list = $("#someday-rule-rows");
   if (!list) return;
@@ -491,4 +512,5 @@ function bindSomedayRules() {
       );
     });
   renderRules();
+  revealFocusedRule(list);
 }

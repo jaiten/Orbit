@@ -305,7 +305,7 @@ function showTick(selector, done, label, detail, complete = done) {
     row.classList.toggle("complete", complete);
     row.classList.remove("in-progress");
     row.querySelectorAll(".row-body, .habit-log").forEach((body) => {
-      if (body.getAttribute("aria-label")) body.setAttribute("aria-label", label);
+      if (body.getAttribute("aria-label")) body.setAttribute("aria-label", label + (body.dataset.ruleLabel || ""));
     });
     if (detail) {
       const text = row.querySelector(".row-detail");
@@ -599,6 +599,37 @@ const categoryOptions = () => taskCategories().map((l) => [l.id, l.name]);
 function rowActions(id, title, habit = false) {
   return `<span class="row-actions"><button class="icon-button" ${habit ? "data-habit-edit" : "data-edit"}="${id}" aria-label="Edit ${habit ? "habit" : "task"}: ${title}" title="Edit (E)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-12 12-6 1 1-6zM14 5l5 5"/></svg></button><button class="icon-button danger" data-delete-row="${id}" aria-label="Delete ${title}" title="Delete"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button></span>`;
 }
+/**
+ * A task title as HTML: links open in the browser, and an @tag that has a Someday rule is an accent pill that
+ * opens that rule in Settings → Quick add rules. Other tags look like the rest of the title.
+ */
+function taskTitleHTML(title, ruled = ruledTags()) {
+  const text = String(title ?? "");
+  const links = OrbitLinks.find(text);
+  const tags = ruled.size
+    ? OrbitSomedayRules.tagRanges(text).filter(
+        (r) => ruled.has(r.tag) && !links.some((link) => r.start < link.end && r.end > link.start),
+      )
+    : [];
+  let out = "",
+    at = 0;
+  for (const r of tags) {
+    out += OrbitLinks.html(text.slice(at, r.start));
+    out += `<span class="rule-tag" data-open-rule="${esc(r.tag)}" title="Rule @${esc(r.tag)}, opens rule settings">${esc(text.slice(r.start, r.end))}</span>`;
+    at = r.end;
+  }
+  return out + OrbitLinks.html(text.slice(at));
+}
+/** Tags that have a Someday rule. */
+const ruledTags = () => new Set(somedayRules().map((rule) => rule.tag));
+/** The ruled tags in a title, in order: what the row's label and menu offer to open. */
+const titleRuleTags = (title, ruled = ruledTags()) => [
+  ...new Set(
+    OrbitSomedayRules.tagRanges(title || "")
+      .map((r) => r.tag)
+      .filter((tag) => ruled.has(tag)),
+  ),
+];
 function taskRow(t) {
   const time = t.hasTime && t.dueDate ? calendarTime(t.dueDate) : "";
   const length = time && t.durationMinutes ? `${t.durationMinutes} min` : "";
@@ -643,10 +674,12 @@ function taskRow(t) {
         })
       : "";
   const search = [t.title, t.notes, ...(t.tags || [])].join(" ").toLowerCase();
+  const rules = titleRuleTags(t.title);
+  const rulesLabel = rules.length ? esc(`. Follows ${rules.map((tag) => "rule @" + tag).join(", ")}`) : "";
   return `<div class="row task-row check-tile ${t.completedAt ? "complete" : ""} ${started ? "in-progress" : ""}" data-flip="task-${id}" data-search="${esc(search)}" data-row-menu="task:${id}">
     <div class="row-line">
       <button class="row-tick" role="checkbox" aria-label="${controlLabel} ${title}" aria-checked="${!!t.completedAt}" data-toggle="${id}">${control}</button
-      ><div class="row-main"><button class="row-body" aria-label="Edit ${title}" data-edit="${id}"><span class="row-title">${OrbitLinks.html(t.title)}</span>${dueChip}${detail ? `<span class="row-detail">${detail}</span>` : ""}</button
+      ><div class="row-main"><button class="row-body" aria-label="Edit ${title}${rulesLabel}" data-rule-label="${rulesLabel}" data-edit="${id}"><span class="row-title">${taskTitleHTML(t.title)}</span>${dueChip}${detail ? `<span class="row-detail">${detail}</span>` : ""}</button
       >${rowActions(id, title)}</div>${timer}${addToToday}${options}
     </div>
   </div>`;
@@ -927,6 +960,18 @@ document.addEventListener(
   },
   true,
 );
+// A ruled @tag in a task title opens its rule, not the task.
+document.addEventListener(
+  "click",
+  (event) => {
+    const tag = event.target.closest?.("[data-open-rule]");
+    if (!tag || event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openSomedayRule(tag.dataset.openRule);
+  },
+  true,
+);
 /** A gentle note when a check-in lands a streak on a milestone (7 days, 4 weeks…), with a bigger burst. */
 let celebrationTimer;
 function celebrateStreak(habit, logs) {
@@ -997,7 +1042,8 @@ function bindTiles() {
     if (checks)
       b.setAttribute(
         "aria-label",
-        b.closest(".row-line")?.querySelector("[data-toggle]")?.getAttribute("aria-label") || "",
+        (b.closest(".row-line")?.querySelector("[data-toggle]")?.getAttribute("aria-label") || "") +
+          (b.dataset.ruleLabel || ""),
       );
     b.onclick = () => (checks ? tickAction(() => toggle(b.dataset.edit)) : openTask(b.dataset.edit));
   });
@@ -1264,6 +1310,7 @@ function openRowMenu(e) {
       entries.push(["Do on…", null, days]);
     }
     if (item.localDate || (item.hasTime && item.dueDate)) entries.push(calendarEntry(item));
+    for (const tag of titleRuleTags(item.title)) entries.push([`Open @${tag} rule`, () => openSomedayRule(tag)]);
     entries.push(["Make it a Note", () => action(() => put("tasks", taskToNote(item)))]);
   }
   if (kind === "task" || kind === "note") entries.push(["Delete", () => action(() => put("tasks", item, true))]);

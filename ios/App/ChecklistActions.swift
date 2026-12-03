@@ -7,12 +7,17 @@ struct TaskActions: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let task: PlannerTask
     var edit: (() -> Void)? = nil
+    /// Ruled @tags in the title: the menu can open each one's rule.
+    var ruleTags: [String] = []
     @State private var error: String?
     @State private var calendarDraft: CalendarDraft?
     func body(content: Content) -> some View {
         // A short menu, so the lifted row hardly moves: the everyday actions first, the rest in two groups.
         content.contextMenu {
             if let edit { Button("Edit", systemImage: "pencil", action: edit) }
+            ForEach(ruleTags, id: \.self) { tag in
+                Button("Open @\(tag) Rule", systemImage: "at") { RuleLink.shared.open(tag) }
+            }
             // Do on…: choose another planned day or file the task in Someday.
             if task.completedAt == nil {
                 Menu("Do on…", systemImage: "sunrise") {

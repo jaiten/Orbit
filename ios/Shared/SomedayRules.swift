@@ -127,13 +127,68 @@ enum SomedayRules {
     static func decode(_ data: Data) -> [Rule] {
         ((try? JSONDecoder().decode([Rule].self, from: data)) ?? []).filter(\.valid)
     }
-    static func tags(in title: String) -> Set<String> {
+    static func tags(in title: String) -> Set<String> { Set(tagRanges(in: title).map(\.tag)) }
+    /// Each @tag in a title, in order: where it sits (from the "@") and the tag in lower case. Same as Windows.
+    static func tagRanges(in title: String) -> [(range: Range<String.Index>, tag: String)] {
         // Full tokens only. An address like name@domain does not opt a task in.
         let pattern = #"(?<![\p{L}\p{N}_@'-])@([\p{L}\p{N}_'-]+)"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
-        return Set(regex.matches(in: title, range: NSRange(title.startIndex..., in: title)).compactMap {
-            Range($0.range(at: 1), in: title).map { title[$0].lowercased() }
-        })
+        return regex.matches(in: title, range: NSRange(title.startIndex..., in: title)).compactMap { match in
+            guard let whole = Range(match.range, in: title), let tag = Range(match.range(at: 1), in: title) else { return nil }
+            return (whole, title[tag].lowercased())
+        }
+    }
+    /// The tags in `title` that have a rule, in the order they appear, each once.
+    static func ruledTags(in title: String, rules: [Rule]) -> [String] {
+        let ruled = Set(rules.map(\.tag))
+        var seen = Set<String>()
+        return tagRanges(in: title).map(\.tag).filter { ruled.contains($0) && seen.insert($0).inserted }
+    }
+
+    /// A title cut into plain text and ruled @tags (`tag` set), for rows that draw ruled tags as links to their rule.
+    static func titleParts(_ title: String, ruled: Set<String>) -> [(text: String, tag: String?)] {
+        var parts: [(text: String, tag: String?)] = []
+        var at = title.startIndex
+        for item in tagRanges(in: title) where ruled.contains(item.tag) {
+            if at < item.range.lowerBound { parts.append((String(title[at..<item.range.lowerBound]), nil)) }
+            parts.append((String(title[item.range]), item.tag))
+            at = item.range.upperBound
+        }
+        if at < title.endIndex { parts.append((String(title[at...]), nil)) }
+        return parts
+    }
+
+    /// When a rule shows its tasks, in a few words: "Shows on Office day", "Shows every 2 weeks". Same as Windows.
+    static func summary(_ rule: Rule) -> String {
+        let title = rule.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        func every(_ unit: String) -> String { rule.interval > 1 ? "Shows every \(rule.interval) \(unit)s" : "Shows every \(unit)" }
+        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        func day(_ key: String) -> String {
+            let parts = key.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3, (1...12).contains(parts[1]) else { return key }
+            return "\(months[parts[1] - 1]) \(parts[2])"
+        }
+        switch rule.trigger {
+        case .event:
+            return title.range(of: #"\bday$"#, options: [.regularExpression, .caseInsensitive]) != nil ? "Shows on \(title)" : "Shows on days with \(title)"
+        case .noEvent: return "Shows on days without \(title)"
+        case .dates:
+            if rule.end.isEmpty || rule.end == rule.start { return "Shows on \(day(rule.start))" }
+            if rule.start.prefix(4) == rule.end.prefix(4) { return "Shows \(day(rule.start)) – \(day(rule.end))" }
+            return "Shows \(day(rule.start)), \(rule.start.prefix(4)) – \(day(rule.end)), \(rule.end.prefix(4))"
+        case .weeks: return every("week")
+        case .months: return every("month")
+        }
+    }
+
+    /// The capture chip's part for a title whose @tags have rules: "Rule @office · Shows on Office day", one pair
+    /// per ruled tag in the order they appear; several rules for a tag join with "or". "" without one. Same as Windows.
+    static func ruleChip(for title: String, rules: [Rule]) -> String {
+        ruledTags(in: title, rules: rules).flatMap { tag -> [String] in
+            let shows = rules.filter { $0.tag == tag }.map(summary)
+            let joined = ([shows[0]] + shows.dropFirst().map { $0.hasPrefix("Shows ") ? String($0.dropFirst(6)) : $0 }).joined(separator: " or ")
+            return ["Rule @" + tag, joined]
+        }.joined(separator: " · ")
     }
     static func save(_ rules: [Rule]) throws {
         defaults.set(try JSONEncoder().encode(rules), forKey: storageKey)

@@ -126,6 +126,11 @@ struct InlineCapture: View {
         guard !value.isEmpty else { return value }
         if listID == nil, let suggested = CategorySuggestion.suggest(for: result, in: context) { value += " · " + suggested.name }
         if result.kind == .task, TaskProgress.learned(for: result.title, in: context) == .auto { value += " · Start & finish" }
+        // "Rule @office · Shows on Office day": the task's @tag has a rule, which decides when it shows.
+        if result.kind == .task, result.title.contains("@") {
+            let rule = SomedayRules.ruleChip(for: result.title, rules: SomedayRules.rules)
+            if !rule.isEmpty { value += " · " + rule }
+        }
         return value
     }
     var body: some View {

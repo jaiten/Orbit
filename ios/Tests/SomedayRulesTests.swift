@@ -57,4 +57,27 @@ final class SomedayRulesTests: XCTestCase {
         XCTAssertFalse(CalendarShare.sharedElsewhere("Jaiten K", alreadyMine: true, device: "a-iphone", others: others), "shared first here")
         XCTAssertTrue(CalendarShare.sharedElsewhere("Jaiten K", alreadyMine: true, device: "c-iphone", others: others), "both at once: lower id wins")
     }
+
+    func testTagRangesTitlePartsAndRuleChip() {
+        XCTAssertEqual(SomedayRules.tagRanges(in: "Print @Office slides, mail me@home").map(\.tag), ["office"])
+        let parts = SomedayRules.titleParts("Print @Office slides @home", ruled: ["office"])
+        XCTAssertEqual(parts.map(\.text), ["Print ", "@Office", " slides @home"])
+        XCTAssertEqual(parts.map(\.tag), [nil, "office", nil])
+        XCTAssertEqual(SomedayRules.titleParts("No tags", ruled: ["office"]).map(\.text), ["No tags"])
+
+        let office = SomedayRules.Rule(tag: "office", trigger: .event, calendar: SomedayRules.anyCalendar, title: "Office day")
+        let gym = SomedayRules.Rule(tag: "gym", trigger: .noEvent, calendar: "Work", title: "Late shift")
+        XCTAssertEqual(SomedayRules.ruleChip(for: "Print slides @office", rules: [office]), "Rule @office · Shows on Office day")
+        XCTAssertEqual(SomedayRules.ruleChip(for: "Print slides @home", rules: [office]), "")
+        XCTAssertEqual(SomedayRules.ruleChip(for: "Pack @gym bag @office @gym", rules: [office, gym]),
+                       "Rule @gym · Shows on days without Late shift · Rule @office · Shows on Office day")
+        let biweekly = SomedayRules.Rule(tag: "office", trigger: .weeks, start: "2026-01-05", interval: 2)
+        XCTAssertEqual(SomedayRules.ruleChip(for: "x @office", rules: [office, biweekly]), "Rule @office · Shows on Office day or every 2 weeks")
+        XCTAssertEqual(SomedayRules.summary(.init(tag: "a", trigger: .event, title: "Gym")), "Shows on days with Gym")
+        XCTAssertEqual(SomedayRules.summary(.init(tag: "a", trigger: .dates, start: "2026-11-18")), "Shows on Nov 18")
+        XCTAssertEqual(SomedayRules.summary(.init(tag: "a", trigger: .dates, start: "2026-11-18", end: "2026-12-02")), "Shows Nov 18 – Dec 2")
+        XCTAssertEqual(SomedayRules.summary(.init(tag: "a", trigger: .dates, start: "2026-12-28", end: "2027-01-03")), "Shows Dec 28, 2026 – Jan 3, 2027")
+        XCTAssertEqual(SomedayRules.summary(.init(tag: "a", trigger: .weeks, start: "2026-11-18", interval: 1)), "Shows every week")
+        XCTAssertEqual(SomedayRules.summary(.init(tag: "a", trigger: .months, start: "2026-11-18", interval: 3)), "Shows every 3 months")
+    }
 }

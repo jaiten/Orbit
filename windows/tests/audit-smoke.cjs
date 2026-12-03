@@ -1,4 +1,4 @@
-/* global load, rows, today, OrbitHabits */
+/* global load, rows, today, page, OrbitHabits */
 // Audit fixes (November 2026): Ctrl+Shift+Enter tasks from long captures, Someday @tag rules in Calendar and
 // Coming up, quick add abbreviations and event addresses.
 const { chromium } = require("playwright");
@@ -188,6 +188,29 @@ const path = require("node:path");
     });
     await p.locator('[data-page="today"]').click();
     await p.locator(".today-main .task-row", { hasText: "Deep work" }).first().waitFor();
+    // 3c. A ruled @tag is an accent pill in the row that opens its rule; quick add names the rule as you type.
+    const deepRow = p.locator(".today-main .task-row", { hasText: "Deep work" }).first();
+    assert.equal(await deepRow.locator(".rule-tag").innerText(), "@remote");
+    assert.match(await deepRow.locator(".row-body").getAttribute("aria-label"), /Follows rule @remote$/);
+    assert.equal(await p.locator(".today-main .task-row", { hasText: "Water plants" }).count(), 0);
+    await input.click();
+    await input.fill("Plan sprint @remote");
+    await p.waitForFunction(() =>
+      document.querySelector("#inline-preview").textContent.includes("Rule @remote · Shows on days without Office day"),
+    );
+    await input.fill("Plan sprint @nowhere");
+    await p.waitForFunction(() => !document.querySelector("#inline-preview").textContent.includes("Rule @"));
+    await input.fill("");
+    await deepRow.locator(".rule-tag").click();
+    await p.locator("#someday-rule-rows .rule-card.rule-focus").waitFor();
+    assert.equal(await p.locator("#someday-rule-rows .rule-card.rule-focus [name='tag']").inputValue(), "remote");
+    assert.equal(await p.evaluate(() => page), "rules");
+    // Right-click offers the same, for keyboard and menu users.
+    await p.locator('[data-page="today"]').click();
+    await deepRow.click({ button: "right" });
+    await p.locator("#row-menu [role=menuitem]", { hasText: "Open @remote rule" }).click();
+    await p.locator("#someday-rule-rows .rule-card.rule-focus").waitFor();
+    await p.locator('[data-page="today"]').click();
     await p.evaluate(async () => {
       await window.orbit.put("events/o1", {
         id: "o1",

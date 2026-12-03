@@ -233,6 +233,7 @@ const shared = Object.fromEntries(
     "captureNoteHead",
     "captureRules",
     "captureRulesRow",
+    "openSomedayRule",
     "renderRulesPage",
     "bindCaptureRules",
     "learnedProgress",

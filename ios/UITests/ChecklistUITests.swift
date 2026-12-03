@@ -774,4 +774,62 @@ final class ChecklistUITests: XCTestCase {
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Complete Morning walk")).firstMatch.waitForExistence(timeout: 2))
     }
 
+
+    /// A task's @tag with a rule says so: quick add names the rule, and the tag in the row opens it in Settings.
+    func testRuledTagShowsInCaptureAndOpensItsRule() {
+        continueAfterFailure = false
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        openSettings(app)
+        let rulesLink = app.buttons["Quick add rules"]
+        for _ in 0..<8 where !rulesLink.isHittable { app.swipeUp() }
+        rulesLink.tap()
+        let example = app.buttons["Add office and home example"]
+        XCTAssertTrue(example.waitForExistence(timeout: 5)); example.tap()
+        app.navigationBars.buttons["Save"].tap()
+        let leave = app.buttons["Leave Them on Their Days"]
+        if leave.waitForExistence(timeout: 2) { leave.tap() }
+        selectTab("Today", in: app)
+
+        let input = app.textViews["inline-task-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 10))
+        input.tap(); input.typeText("Print slides @office")
+        let chip = app.buttons["quick-add-preview"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        XCTAssertTrue(chip.label.contains("Rule @office · Shows on Office day"), chip.label)
+        input.typeText("\n")
+        app.buttons["Dismiss keyboard"].tap()
+
+        // Filed in Someday until the rule says today: find it under Tasks.
+        selectTab("Tasks", in: app)
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Print slides @office'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Ruled tag in a task row"; shot.lifetime = .keepAlways; add(shot)
+
+        // Tapping the tag opens its rule.
+        let link = app.links["@office"]
+        if link.waitForExistence(timeout: 2) {
+            link.tap()
+        } else {
+            // The tag sits after "Print slides " in the title.
+            row.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 150, dy: 0)).tap()
+        }
+        let focused = app.textFields["focused-rule-tag"]
+        XCTAssertTrue(focused.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(focused.value as? String, "office")
+        let opened = XCTAttachment(screenshot: app.screenshot())
+        opened.name = "Rule opened from its tag"; opened.lifetime = .keepAlways; add(opened)
+        app.buttons["Close"].tap()
+
+        // The touch-and-hold menu offers the same.
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.press(forDuration: 1.2)
+        let open = app.buttons["Open @office Rule"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5)); open.tap()
+        XCTAssertTrue(app.textFields["focused-rule-tag"].waitForExistence(timeout: 5))
+        app.buttons["Close"].tap()
+        // A UI-testing launch clears the saved @rules, so they don't reach other tests on this simulator.
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.textViews["inline-task-input"].waitForExistence(timeout: 15))
+    }
 }

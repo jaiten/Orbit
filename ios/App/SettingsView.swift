@@ -262,6 +262,8 @@ private struct DataSection: View {
 /// Settings → Quick add rules: Someday visibility rules for @tags, abbreviations, and words that always track start & finish.
 /// Both sync to your other devices (SomedayRules, CaptureRules).
 struct CaptureRulesView: View {
+    /// Opened from a ruled @tag in a task: scroll to that tag's rule and highlight it for a moment.
+    var focusTag: String? = nil
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var bridge = CalendarBridge.shared
@@ -275,6 +277,8 @@ struct CaptureRulesView: View {
     @State private var askingAboutTagged = false
     @State private var suggestions: [EventSuggestion] = []
     @State private var todayEvents: [(calendar: String, title: String)] = []
+    @State private var highlightedRule: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -294,7 +298,8 @@ struct CaptureRulesView: View {
             ForEach($rules) { $rule in
                 SomedayRuleSection(rule: $rule, suggestions: suggestions, todayEvents: todayEvents,
                                    calendars: shownCalendars, connected: bridge.connected || !bridge.sharedVisible.calendars.isEmpty,
-                                   reveal: { id in withAnimation { proxy.scrollTo(id, anchor: .top) } }) {
+                                   reveal: { id in withAnimation { proxy.scrollTo(id, anchor: .top) } },
+                                   highlighted: highlightedRule == rule.id) {
                     let id = rule.id
                     withAnimation { rules.removeAll { $0.id == id } }
                 }
@@ -311,6 +316,15 @@ struct CaptureRulesView: View {
             } header: { Text("Always track start & finish") } footer: {
                 Text("Orbit also learns: after you track start & finish on a task, similar tasks suggest it, and from the second time on they start with it. Turn it off on one to teach it otherwise.")
             }
+        }
+        .task {
+            // After the form has laid out, so the rule further down can be scrolled to.
+            guard let focusTag, let rule = rules.first(where: { $0.tag == focusTag }) else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            highlightedRule = rule.id
+            withAnimation(reduceMotion ? nil : .orbit) { proxy.scrollTo("rule-" + rule.id, anchor: .top) }
+            try? await Task.sleep(for: .seconds(2.5))
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.6)) { highlightedRule = nil }
         }
         }
         .orbitFormBackground()

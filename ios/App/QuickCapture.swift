@@ -51,6 +51,11 @@ struct QuickCapture: View {
         var value = SomedayRules.chip(QuickAdd.describe(result), for: result)
         if !value.isEmpty, result.kind == .task, !result.someday, result.list == nil, let name = contextListName { value += " · " + name }
         else if !value.isEmpty, selectedListID == nil, let suggested = CategorySuggestion.suggest(for: result, in: context) { value += " · " + suggested.name }
+        // "Rule @office · Shows on Office day": the task's @tag has a rule, which decides when it shows.
+        if !value.isEmpty, result.kind == .task, result.title.contains("@") {
+            let rule = SomedayRules.ruleChip(for: result.title, rules: SomedayRules.rules)
+            if !rule.isEmpty { value += " · " + rule }
+        }
         return value
     }
     private var contextListName: String? {

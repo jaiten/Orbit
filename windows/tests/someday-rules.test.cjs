@@ -59,3 +59,32 @@ test("Any calendar looks in every calendar, a named one only in its own", () => 
   assert.deepEqual(rules.matchingEvents(office, events), []);
   assert.deepEqual(rules.matchingEvents({ ...gym, title: " " }, events), []);
 });
+
+test("tag ranges find full @tags with their offsets, and the capture chip names each ruled tag's rule", () => {
+  assert.deepEqual(rules.tagRanges("Print @Office slides, mail me@home"), [{ start: 6, end: 13, tag: "office" }]);
+  const office = { tag: "office", trigger: "event", calendar: "*", title: "Office day" };
+  const gym = { tag: "gym", trigger: "noEvent", calendar: "Work", title: "Late shift" };
+  assert.equal(rules.chip("Print slides @office", [office]), "Rule @office · Shows on Office day");
+  assert.equal(rules.chip("Print slides @home", [office]), "");
+  assert.equal(
+    rules.chip("Pack @gym bag @office @gym", [office, gym]),
+    "Rule @gym · Shows on days without Late shift · Rule @office · Shows on Office day",
+  );
+  const biweekly = { tag: "office", trigger: "weeks", start: "2026-01-05", interval: 2 };
+  assert.equal(rules.chip("x @office", [office, biweekly]), "Rule @office · Shows on Office day or every 2 weeks");
+  assert.equal(rules.summary({ tag: "a", trigger: "event", title: "Gym" }), "Shows on days with Gym");
+  assert.equal(rules.summary({ tag: "a", trigger: "dates", start: "2026-11-18", end: "" }), "Shows on Nov 18");
+  assert.equal(
+    rules.summary({ tag: "a", trigger: "dates", start: "2026-11-18", end: "2026-12-02" }),
+    "Shows Nov 18 – Dec 2",
+  );
+  assert.equal(
+    rules.summary({ tag: "a", trigger: "dates", start: "2026-12-28", end: "2027-01-03" }),
+    "Shows Dec 28, 2026 – Jan 3, 2027",
+  );
+  assert.equal(rules.summary({ tag: "a", trigger: "weeks", start: "2026-11-18", interval: 1 }), "Shows every week");
+  assert.equal(
+    rules.summary({ tag: "a", trigger: "months", start: "2026-11-18", interval: 3 }),
+    "Shows every 3 months",
+  );
+});

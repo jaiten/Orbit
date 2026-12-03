@@ -1,5 +1,20 @@
 import EventKit
 import Foundation
+import SwiftUI
+
+/// A ruled @tag tapped in a task row: the app opens Settings → Quick add rules at that tag's rule (see OrbitApp).
+@MainActor final class RuleLink: ObservableObject {
+    static let shared = RuleLink()
+    struct Focus: Identifiable, Equatable { let tag: String; var id: String { tag } }
+    @Published var focus: Focus?
+    func open(_ tag: String) { focus = Focus(tag: tag) }
+    /// The link a ruled tag carries in a row title, and the tag back from it.
+    static func url(_ tag: String) -> URL? { URL(string: "orbit-rule:" + (tag.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? tag)) }
+    static func tag(from url: URL) -> String? {
+        guard url.scheme == "orbit-rule" else { return nil }
+        return url.absoluteString.dropFirst("orbit-rule:".count).removingPercentEncoding
+    }
+}
 
 extension SomedayRules {
     /// Tags whose rules match `day`, reading the shown calendars through CalendarBridge.
