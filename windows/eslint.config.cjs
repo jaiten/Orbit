@@ -14,6 +14,7 @@ const shared = Object.fromEntries(
     "bindInlineCapture",
     "OrbitPlanning",
     "OrbitSomedayRules",
+    "OrbitNotesPassword",
     "somedayRules",
     "activeSomedayTags",
     "somedayMatcher",

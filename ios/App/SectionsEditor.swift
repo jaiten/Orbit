@@ -38,10 +38,15 @@ struct ListsView: View {
                             .accessibilityLabel(categoryMode ? "Add category" : "Add Section")
                             .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    // A note section can be locked from the start: its pages open with Face ID or the passcode.
+                    // A note section can be locked from the start: its pages open with the notes password
+                    // (set here if there is none yet), or Face ID once it has been typed on this iPhone.
                     if !categoryMode {
                         Toggle(isOn: $lockNew) { Label("Lock this section", systemImage: "lock") }
                             .accessibilityIdentifier("lock-new-section")
+                            .onChange(of: lockNew) { _, on in
+                                guard on, NotesPassword.current == nil else { return }
+                                Task { if !(await NoteLock.shared.ensurePassword(context)) { lockNew = false } }
+                            }
                     }
 
                 }

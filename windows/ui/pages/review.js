@@ -4,7 +4,8 @@ function versionSummary(p, deleted) {
   const repeat =
     { "FREQ=DAILY": "Daily", "FREQ=WEEKLY": "Weekly", "FREQ=MONTHLY": "Monthly" }[p.recurrenceRule] || "Custom";
   return [
-    p.title || p.name || "Item",
+    p.title || p.name || ("password" in p ? "Notes password" : "Item"),
+    "password" in p ? (p.password ? "Changed " + new Date(p.updatedAt).toLocaleString() : "Removed") : "",
     p.notes,
     p.localDate ? "Planned for " + p.localDate : "",
     p.count !== undefined ? p.count + " check-ins" : "",

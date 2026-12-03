@@ -420,6 +420,8 @@ async function load(force = false) {
   state = next;
   updateSync(next);
   updateUndo(next);
+  // A notes password kept only on this device (before it synced) is uploaded once.
+  void OrbitLocks.migrate();
   try {
     checkRewards();
   } catch (error) {

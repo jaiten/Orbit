@@ -89,7 +89,7 @@ import SwiftData
         default: return nil
         }
     }
-    /// The preferences records (Day starts at, Quick add rules), once someone has set them, so a new device
+    /// The preferences records (Day starts at, Quick add rules, the notes password), once someone has set them, so a new device
     /// never overrides them with the defaults.
     static func preferenceSnapshots() throws -> [String: String] {
         var result: [String: String] = [:]
@@ -101,6 +101,10 @@ import SwiftData
         }
         if SomedayRules.updatedAt > 0 {
             result["preferences/" + SomedayRules.recordID.uuidString.lowercased()] = try json(SomedayRules.record())
+        }
+        // The notes password's salted verifier, never the password (NotesPassword).
+        if NotesPassword.updatedAt > 0 {
+            result["preferences/" + NotesPassword.recordID.uuidString.lowercased()] = try json(NotesPassword.record())
         }
         return result
     }
@@ -282,6 +286,7 @@ import SwiftData
         case "preferences":
             if uuid == CaptureRules.recordID { if !deleted { CaptureRules.receive(p) }; return }
             if uuid == SomedayRules.recordID { if !deleted { SomedayRules.receive(p) }; return }
+            if uuid == NotesPassword.recordID { if !deleted { NotesPassword.receive(p) }; return }
             guard uuid == DayStart.recordID else { return }
             if !deleted { DayStart.receive(minutes: p["dayStartMinutes"] as? Int, updatedAt: p["updatedAt"] as? Double ?? 0) }
         case "idea_prompts":

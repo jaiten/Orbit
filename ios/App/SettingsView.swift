@@ -35,6 +35,7 @@ struct SettingsView: View {
                     }
                     AppearanceSection()
                     ProgressSection()
+                    NotesPasswordSection()
                     RemindersSection(message: $message)
                     CalendarsSection(message: $message)
 
@@ -181,6 +182,22 @@ private struct CalendarsSection: View {
                 }
             }
         } header: { Text("Calendars") } footer: { Text("Shows events from Apple Calendar, including Google or Outlook accounts added to your iPhone. Turn a calendar off to hide it in Orbit. Calendars sync between your devices: connect one once, on any device, and it shows in Orbit everywhere (events from two weeks ago to four months ahead). The first device to connect a calendar is its source, and a calendar this iPhone also reads shows once. Changes made to this iPhone's calendars on another device are saved when Orbit syncs here; calendars from another device are read-only here.") }
+    }
+}
+
+/// The notes password: one password for locked notes and sections on iPhone, Mac and Windows.
+private struct NotesPasswordSection: View {
+    @Environment(\.modelContext) private var context
+    @State private var hasPassword = NotesPassword.current != nil
+    var body: some View {
+        Section("Notes") {
+            Button(hasPassword ? "Change Notes Password" : "Set Notes Password") {
+                Task { await NoteLock.shared.changePassword(context); hasPassword = NotesPassword.current != nil }
+            }.accessibilityIdentifier("notes-password")
+            Text("One password unlocks locked notes and sections on all your devices. After you type it once here, Face ID can open them too. Touch and hold a note or section to lock it.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .onAppear { hasPassword = NotesPassword.current != nil }
     }
 }
 

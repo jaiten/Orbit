@@ -218,8 +218,17 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
   await until(async () =>
     (await window.orbit.read()).records.some((r) => r.payload.id === "n1" && r.payload.locked === true),
   );
-  assert.ok(await p.evaluate(() => JSON.parse(localStorage.getItem("notesLock")).hash.length === 64));
-  assert.equal(await p.evaluate(() => localStorage.getItem("notesLock").includes("orbit")), false);
+  // The password syncs as a salted verifier in a preferences record, never as text.
+  const passwordKey = "preferences/00000000-0000-4000-8000-000000000005";
+  const passwordRecord = () =>
+    p.evaluate(async (key) => (await window.orbit.read()).records.find((r) => r.key === key)?.payload, passwordKey);
+  await until(async () =>
+    (await window.orbit.read()).records.some((r) => r.key === "preferences/00000000-0000-4000-8000-000000000005"),
+  );
+  const synced = await passwordRecord();
+  assert.equal(synced.password.hash.length, 64);
+  assert.equal(JSON.stringify(synced).includes("orbit"), false);
+  assert.equal(await p.evaluate(() => localStorage.getItem("notesLock")), null);
 
   // Lock a section and hide another's titles.
   await p.locator('[data-section-menu="s2"]').first().click({ button: "right" });
@@ -293,6 +302,35 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
   await p.waitForTimeout(300);
   assert.equal(await p.locator("#lock-dialog[open]").count(), 0, "Notes opened without a password prompt");
   await p.locator("#note-title").waitFor();
+
+  // Another device changes the password: the new one opens locked notes here, the old one no longer does.
+  await p.evaluate(async (key) => {
+    const verifier = await window.OrbitNotesPassword.create("from iphone");
+    await window.orbit.put(key, window.OrbitNotesPassword.record(verifier, Date.now() + 1000));
+  }, passwordKey);
+  await p.locator(".notes-nav-page", { hasText: "Locked note" }).first().click();
+  await p.locator("#lock-dialog[open]").waitFor();
+  await p.locator("#lock-dialog").getByLabel("Password", { exact: true }).fill("orbit");
+  await p.locator("#lock-dialog").getByRole("button", { name: "Unlock" }).click();
+  await p.locator(".lock-error", { hasText: "isn't right" }).waitFor();
+  await p.locator("#lock-dialog").getByLabel("Password", { exact: true }).fill("from iphone");
+  await p.locator("#lock-dialog").getByRole("button", { name: "Unlock" }).click();
+  await until(() => document.querySelector("#note-body")?.innerText.includes("Milk, eggs"));
+  await p.getByRole("button", { name: "Lock now" }).click();
+  await until(() => document.querySelector("#note-title")?.value === "" && !document.querySelector(".locked-page"));
+
+  // A password kept only on this device (before passwords synced) is uploaded once, then dropped.
+  const legacy = await p.evaluate(async (key) => {
+    const verifier = await window.OrbitNotesPassword.create("orbit");
+    localStorage.setItem("notesLock", JSON.stringify(verifier));
+    await window.orbit.put(key, null, true);
+    return verifier;
+  }, passwordKey);
+  await until(async () =>
+    (await window.orbit.read()).records.some((r) => r.key === "preferences/00000000-0000-4000-8000-000000000005"),
+  );
+  assert.deepEqual((await passwordRecord()).password, legacy);
+  await until(() => localStorage.getItem("notesLock") === null);
 
   // The chin: typing at the end of a long note keeps the line well above the bottom edge.
   await p.evaluate(() =>

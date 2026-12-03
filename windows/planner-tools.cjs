@@ -1,5 +1,8 @@
 const { isDeepStrictEqual } = require("node:util");
 const { sameContent } = require("./merge.cjs");
+const notesPassword = require("./ui/notes-password.js");
+/** The notes password is not something Undo walks back through: undoing it would quietly unlock notes. */
+const NOTES_PASSWORD_KEY = `preferences/${notesPassword.recordID}`;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function decodeBackup(data) {
   if (Buffer.byteLength(data) > 50000000) throw Error("Backup is too large");
@@ -20,16 +23,19 @@ function decodeBackup(data) {
       throw Error("Invalid backup record");
     seen.add(r.key);
     if (entity === "preferences") {
-      // Day start, or the quick add rules record (capture-rules.js).
+      // Day start, or the quick add rules record (capture-rules.js), or the notes password verifier.
       const rules = p.id.toLowerCase() === "00000000-0000-4000-8000-000000000003";
       const visibility = p.id.toLowerCase() === "00000000-0000-4000-8000-000000000004";
+      const password = p.id.toLowerCase() === notesPassword.recordID;
       if (
         r.key !== `preferences/${p.id.toLowerCase()}` ||
-        (visibility
-          ? !Array.isArray(p.rules)
-          : rules
-            ? !Array.isArray(p.places ?? [])
-            : !Number.isInteger(p.dayStartMinutes))
+        (password
+          ? !notesPassword.validRecord(p)
+          : visibility
+            ? !Array.isArray(p.rules)
+            : rules
+              ? !Array.isArray(p.places ?? [])
+              : !Number.isInteger(p.dayStartMinutes))
       )
         throw Error("Invalid preferences");
     } else if (entity === "habit_logs") {
@@ -239,7 +245,7 @@ class PlannerTools {
     this.store.batch(changes);
     const after = this.current(touched);
     const keys = [...new Set([...before.keys(), ...after.keys()])].filter(
-      (k) => !isDeepStrictEqual(before.get(k), after.get(k)),
+      (k) => k !== NOTES_PASSWORD_KEY && !isDeepStrictEqual(before.get(k), after.get(k)),
     );
     if (!keys.length) return;
     this.version++;

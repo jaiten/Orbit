@@ -258,7 +258,7 @@ function renderSettings() {
         <textarea id="autocorrect-rules" rows="3" placeholder="btw = by the way" spellcheck="false">${esc(OrbitAutocorrect.customText())}</textarea></label>
       <p class="secondary">${shortcutLabel("Ctrl+Z")} right after a correction takes it back.</p>
       <button id="notes-password">${OrbitLocks.hasPassword() ? "Change Notes Password" : "Set Notes Password"}</button>
-      <p class="secondary">One password unlocks locked notes and sections on this device. Right-click a note or section to lock it.</p>
+      <p class="secondary">One password unlocks locked notes and sections on all your devices. Right-click a note or section to lock it.</p>
     </section>
     <section class="settings-block">
       <h2>Data & Backup</h2>

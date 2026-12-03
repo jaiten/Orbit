@@ -42,6 +42,7 @@ enum SyncMerge {
     }
     static func summary(_ payload: [String: Any], deleted: Bool = false) -> String {
         if deleted { return "Removed item" }
+        if payload.keys.contains("password") { return "Notes password\n" + (payload["password"] is [String: Any] ? "Changed" : "Removed") }
         var lines = [payload["title"] as? String ?? payload["name"] as? String ?? "Item"]
         if let notes = payload["notes"] as? String, !notes.isEmpty { lines.append(notes) }
         if let count = payload["count"] as? Int { lines.append("\(count) check-ins") }

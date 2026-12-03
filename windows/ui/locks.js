@@ -1,46 +1,65 @@
 // Locked notes, locked sections and hidden sections.
 //
-// One password unlocks everything that is locked. It never leaves this device: only a salted PBKDF2 hash is
-// kept (in localStorage). Notes still sync as they always have; the lock keeps locked pages, and the
-// pages of a locked section, out of view until the password is entered. Unlocking lasts until the
-// window is minimised or hidden, or "Lock now" is chosen. iPhone uses Face ID or the passcode instead.
+// One password unlocks everything that is locked, on every device. It never leaves this device: only a
+// salted PBKDF2 verifier syncs, as one preferences record (notes-password.js; iPhone: NotesPassword.swift),
+// so a password set here opens the same notes on iPhone, Mac and Windows, and a change carries over.
+// Before it synced, the verifier was kept in localStorage only; that one is uploaded once and dropped.
+// The lock keeps locked pages, and the pages of a locked section, out of view until the password is
+// entered. Unlocking lasts until the window is minimised or hidden, or "Lock now" is chosen.
 //
 // A hidden section shows its pages without their titles or text in lists and search; opening a page
 // shows it as usual.
 const OrbitLocks = (() => {
-  const KEY = "notesLock";
-  const ITERATIONS = 210000;
+  const LEGACY_KEY = "notesLock";
   let unlocked = false;
 
-  const stored = () => {
+  /** The verifier kept on this device before the password synced, if any. */
+  const legacy = () => {
     try {
-      return JSON.parse(localStorage.getItem(KEY) || "null");
+      const saved = JSON.parse(localStorage.getItem(LEGACY_KEY) || "null");
+      const verifier = saved && { salt: saved.salt, iterations: saved.iterations || 210000, hash: saved.hash };
+      return OrbitNotesPassword.valid(verifier) ? verifier : null;
     } catch {
       return null;
     }
   };
-  const hasPassword = () => !!stored()?.hash;
-  const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  async function derive(password, salt, iterations = ITERATIONS) {
-    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, [
-      "deriveBits",
-    ]);
-    const bits = await crypto.subtle.deriveBits(
-      { name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations },
-      key,
-      256,
-    );
-    return hex(bits);
+  const record = () => rows("preferences").find((p) => p.id === OrbitNotesPassword.recordID);
+  /** The synced verifier; the device-only one until it has been uploaded. Null when there is none. */
+  const verifier = () => {
+    const synced = record();
+    if (synced) return OrbitNotesPassword.valid(synced.password) ? synced.password : null;
+    return legacy();
+  };
+  const hasPassword = () => !!verifier();
+  /** Saves the verifier (null removes the password) and reads it back, so the next check sees it. */
+  async function save(value) {
+    await put("preferences", OrbitNotesPassword.record(value, Math.max(Date.now(), (record()?.updatedAt ?? 0) + 1)));
+    await load(true);
   }
   async function setPassword(password) {
-    const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-    localStorage.setItem(KEY, JSON.stringify({ salt, iterations: ITERATIONS, hash: await derive(password, salt) }));
+    await save(await OrbitNotesPassword.create(password));
+    localStorage.removeItem(LEGACY_KEY);
     unlocked = true;
   }
-  async function check(password) {
-    const saved = stored();
-    if (!saved?.hash) return false;
-    return (await derive(password, saved.salt, saved.iterations || ITERATIONS)) === saved.hash;
+  const check = (password) => OrbitNotesPassword.check(password, verifier());
+  /**
+   * Uploads a password kept only on this device. When another device's password has already synced,
+   * that one is the notes password everywhere and this device's old one is dropped.
+   */
+  let migrating = false;
+  async function migrate() {
+    const old = legacy();
+    if (!old || migrating) return;
+    if (record()) return localStorage.removeItem(LEGACY_KEY);
+    migrating = true;
+    try {
+      await save(old);
+      localStorage.removeItem(LEGACY_KEY);
+    } catch (error) {
+      console.warn("orbit.notesPassword", error);
+    } finally {
+      migrating = false;
+    }
   }
 
   const list = (id) => (id ? rows("lists").find((l) => l.id === id) : null);
@@ -95,7 +114,7 @@ const OrbitLocks = (() => {
       <p class="secondary">${esc(
         reason ||
           (creating
-            ? "One password locks every locked note and section on this device. It can't be recovered, so choose one you'll remember."
+            ? "One password locks every locked note and section, on all your devices. It can't be recovered, so choose one you'll remember."
             : "Enter your notes password."),
       )}</p>
       <input type="password" name="password" aria-label="${creating ? "New password" : "Password"}" placeholder="${creating ? "New password" : "Password"}" autocomplete="${creating ? "new-password" : "current-password"}" required />
@@ -165,6 +184,7 @@ const OrbitLocks = (() => {
     ensurePassword,
     lockNow,
     changePassword: () => prompt({ mode: hasPassword() ? "change" : "create" }),
+    migrate,
     get unlocked() {
       return unlocked;
     },

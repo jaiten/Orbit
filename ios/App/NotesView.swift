@@ -279,7 +279,7 @@ struct NoteMenuItems: View {
     @Query(sort: \TaskList.sortOrder) private var lists: [TaskList]
     let note: PlannerTask
     @Binding var error: String?
-    /// Locked pages ask for Face ID or the passcode before their text is copied or moved.
+    /// Locked pages ask for the notes password (or Face ID) before their text is copied or moved.
     private func mayOpen() async -> Bool { NoteLock.isLocked(note, lists: lists) ? await NoteLock.shared.unlock() : true }
     var body: some View {
         Button("Copy text", systemImage: "doc.on.doc") {
@@ -290,7 +290,10 @@ struct NoteMenuItems: View {
                 Task { if await NoteLock.shared.unlock(reason: "Remove the lock from this note") { change { note.locked = nil; note.updatedAt = .now; try Mutations.save(context) } } }
             }
         } else {
-            Button("Lock Note", systemImage: "lock") { change { note.locked = true; note.updatedAt = .now; try Mutations.save(context) } }
+            Button("Lock Note", systemImage: "lock") {
+                // The first lock asks for a notes password, which then opens it on every device.
+                Task { if await NoteLock.shared.ensurePassword(context) { change { note.locked = true; note.updatedAt = .now; try Mutations.save(context) } } }
+            }
         }
         Menu("Move to section", systemImage: "folder") {
             Button("General") { move(nil) }
@@ -391,7 +394,7 @@ struct SectionLockItems: View {
                 Task { if await NoteLock.shared.unlock(reason: "Remove the lock from this section") { save { list.locked = nil } } }
             }
         } else {
-            Button("Lock Section", systemImage: "lock") { save { list.locked = true } }
+            Button("Lock Section", systemImage: "lock") { Task { if await NoteLock.shared.ensurePassword(context) { save { list.locked = true } } } }
         }
         Button(list.hidden == true ? "Show Titles" : "Hide Titles", systemImage: list.hidden == true ? "eye" : "eye.slash") {
             save { list.hidden = list.hidden == true ? nil : true }
@@ -403,7 +406,7 @@ struct SectionLockItems: View {
     }
 }
 
-/// Opens a note, asking for Face ID or the passcode first when it is locked.
+/// Opens a note, asking for the notes password (or Face ID) first when it is locked.
 struct LockedNoteGate: View {
     let note: PlannerTask?
     @Query(sort: \TaskList.sortOrder) private var lists: [TaskList]
