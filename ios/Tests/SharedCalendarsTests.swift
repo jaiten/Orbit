@@ -1,4 +1,5 @@
 import XCTest
+import EventKit
 @testable import Orbit
 
 final class SharedCalendarsTests: XCTestCase {
@@ -83,5 +84,48 @@ final class SharedCalendarsTests: XCTestCase {
         XCTAssertEqual(visible.calendars.map(\.title), ["Team"])
         XCTAssertEqual(visible.events.map(\.id), ["2"])
         XCTAssertEqual(SharedCalendars.withoutLocal(snapshot, localTitles: []), snapshot)
+    }
+
+    func testSameEventFromTwoDevicesUnderTwoNamesShowsOnce() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let timed: [String: Any] = ["allDay": false, "title": "Dentist", "start": Int64(start.timeIntervalSince1970 * 1000), "end": Int64(start.addingTimeInterval(3600).timeIntervalSince1970 * 1000)]
+        let snapshot = SharedCalendars.read([
+            // The iPhone names Google's primary calendar as it shows it; a computer names it by its email.
+            calendar("phone-google", device: "b-phone", title: "Jaiten K"),
+            event("1", calendar: "phone-google", device: "b-phone", payload: timed),
+            calendar("desk-google", device: "a-desk", title: "me@example.com"),
+            event("2", calendar: "desk-google", device: "a-desk", payload: timed.merging(["title": " dentist"]) { _, new in new }),
+            event("3", calendar: "desk-google", device: "a-desk", payload: timed.merging(["title": "Checkup"]) { _, new in new }),
+        ], device: "phone")
+        XCTAssertEqual(snapshot.events.map(\.id).sorted(), ["2", "3"])
+    }
+
+    @MainActor func testSharedEventAlsoOnThisIPhoneShowsOnce() throws {
+        let store = EKEventStore()
+        let day = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 3))!
+        let start = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: day)!
+        let local = EKEvent(eventStore: store)
+        local.title = "Dentist"; local.startDate = start; local.endDate = start.addingTimeInterval(3600)
+        let localAllDay = EKEvent(eventStore: store)
+        localAllDay.title = "Kidz @ James'"; localAllDay.isAllDay = true; localAllDay.startDate = day
+        localAllDay.endDate = Calendar.current.date(byAdding: .second, value: 86399, to: day)
+        let snapshot = SharedCalendars.read([
+            calendar("desk", device: "desk", title: "me@example.com"),
+            event("timed", calendar: "desk", device: "desk", payload: ["allDay": false, "title": "dentist", "start": Int64(start.timeIntervalSince1970 * 1000), "end": Int64(start.addingTimeInterval(3600).timeIntervalSince1970 * 1000)]),
+            event("allday", calendar: "desk", device: "desk", payload: ["allDay": true, "title": "Kidz @ James'", "startDay": "2026-12-03", "endDay": "2026-12-04"]),
+            event("other", calendar: "desk", device: "desk", payload: ["allDay": true, "title": "Kidz @ James'", "startDay": "2026-12-04", "endDay": "2026-12-05"]),
+        ], device: "phone")
+        XCTAssertEqual(SharedCalendars.withoutDuplicates(snapshot.events, of: [local, localAllDay]).map(\.id), ["other"])
+    }
+
+    func testEventsEndWhenTheyAreOver() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let timed = DayEvent.shared(SharedCalendarEvent(id: "a", calendarID: "c", calendarTitle: "Work", color: "#000000", title: "Standup", start: start, end: start.addingTimeInterval(900), allDay: false, location: ""))
+        XCTAssertFalse(timed.ended(at: start.addingTimeInterval(899)))
+        XCTAssertTrue(timed.ended(at: start.addingTimeInterval(900)))
+        let day = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 3))!
+        let allDay = DayEvent.shared(SharedCalendarEvent(id: "b", calendarID: "c", calendarTitle: "Work", color: "#000000", title: "Offsite", start: day, end: Calendar.current.date(byAdding: .day, value: 1, to: day)!, allDay: true, location: ""))
+        XCTAssertFalse(allDay.ended(at: day.addingTimeInterval(23 * 3600)))
+        XCTAssertTrue(allDay.ended(at: Calendar.current.date(byAdding: .day, value: 1, to: day)!.addingTimeInterval(60)))
     }
 }

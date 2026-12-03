@@ -70,8 +70,39 @@ enum SharedCalendars {
             return SharedCalendarEvent(id: id, calendarID: calendarID, calendarTitle: calendar.title, color: calendar.color, title: title,
                                        start: start, end: max(end, start), allDay: allDay, location: payload["location"] as? String ?? "")
         }
+        // The same calendar can be shared under two names (Google calls a primary calendar by its email, an iPhone
+        // by the name it shows): of two copies of an event, the one from the lower device id is kept.
+        var seen: Set<String> = []
+        let unique = list.sorted { (kept[$0.calendarID]?.device ?? "", $0.id) < (kept[$1.calendarID]?.device ?? "", $1.id) }
+            .filter { seen.insert(key($0)).inserted }
         return Snapshot(calendars: byTitle.values.sorted { $0.title.lowercased() < $1.title.lowercased() },
-                        events: list.sorted { ($0.start, $0.title) < ($1.start, $1.title) })
+                        events: unique.sorted { ($0.start, $0.title) < ($1.start, $1.title) })
+    }
+
+    /// What makes two events the same: the title (case and outer spaces aside) and the same days, or times to
+    /// the minute. Same as Windows (sameEventKey in calendar-events.js). For an all-day event `end` is the
+    /// start of the day after its last day.
+    static func key(title: String, allDay: Bool, start: Date, end: Date) -> String {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if allDay { return name + "|day|" + dayKey(start) + "|" + dayKey(max(end, start.addingTimeInterval(1))) }
+        return name + "|time|" + String(Int((start.timeIntervalSince1970 / 60).rounded())) + "|" + String(Int((max(end, start).timeIntervalSince1970 / 60).rounded()))
+    }
+    static func key(_ event: SharedCalendarEvent) -> String { key(title: event.title, allDay: event.allDay, start: event.start, end: event.end) }
+    static func key(_ event: EKEvent) -> String {
+        let start: Date = event.startDate, end: Date = event.endDate ?? event.startDate
+        guard event.isAllDay else { return key(title: event.title ?? "", allDay: false, start: start, end: end) }
+        // EventKit ends an all-day event at the end of its last day.
+        let last = Calendar.current.startOfDay(for: max(start, end.addingTimeInterval(-1)))
+        return key(title: event.title ?? "", allDay: true, start: start, end: Calendar.current.date(byAdding: .day, value: 1, to: last) ?? last)
+    }
+    /// Shared events without those this iPhone already shows from its own calendars.
+    static func withoutDuplicates(_ events: [SharedCalendarEvent], of local: [EKEvent]) -> [SharedCalendarEvent] {
+        let shown = Set(local.map(key))
+        return shown.isEmpty ? events : events.filter { !shown.contains(key($0)) }
+    }
+    static func dayKey(_ date: Date) -> String {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
     /// Leaves out calendars this device also reads itself (same title, case aside): its own copy is shown instead.
@@ -110,6 +141,19 @@ enum DayEvent: Identifiable {
     var start: Date { switch self { case .local(let event): event.startDate; case .shared(let event): event.start } }
     var end: Date { switch self { case .local(let event): event.endDate ?? event.startDate; case .shared(let event): event.end } }
     var allDay: Bool { switch self { case .local(let event): event.isAllDay; case .shared(let event): event.allDay } }
+    /// Over: a timed event once its end has passed, an all-day event once its last day is behind today.
+    func ended(at now: Date = .now) -> Bool {
+        allDay ? Calendar.current.startOfDay(for: now) >= Calendar.current.startOfDay(for: allDayEnd) : end <= now
+    }
+    /// The start of the day after an all-day event's last day.
+    private var allDayEnd: Date {
+        switch self {
+        case .local(let event):
+            let last = Calendar.current.startOfDay(for: max(event.startDate, (event.endDate ?? event.startDate).addingTimeInterval(-1)))
+            return Calendar.current.date(byAdding: .day, value: 1, to: last) ?? last
+        case .shared(let event): return event.end
+        }
+    }
 
     /// This iPhone's events and the shared ones, in time order.
     static func merged(_ local: [EKEvent], _ shared: [SharedCalendarEvent]) -> [DayEvent] {
@@ -122,8 +166,10 @@ extension CalendarBridge {
     var sharedVisible: SharedCalendars.Snapshot {
         SharedCalendars.withoutLocal(shared, localTitles: connected ? Set(store.calendars(for: .event).map(\.title)) : [])
     }
+    /// Shared events in a range, without those already shown from this iPhone's calendars.
     func sharedEvents(from start: Date, to end: Date) -> [SharedCalendarEvent] {
-        sharedVisible.events.filter { $0.overlaps(start, end) }
+        let events = sharedVisible.events.filter { $0.overlaps(start, end) }
+        return events.isEmpty ? [] : SharedCalendars.withoutDuplicates(events, of: self.events(from: start, to: end))
     }
     func sharedEvents(on day: Date) -> [SharedCalendarEvent] {
         let start = Calendar.current.startOfDay(for: day)

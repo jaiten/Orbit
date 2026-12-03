@@ -151,13 +151,22 @@ void load();
 // Keep "today" current when the app stays open across midnight, sleeps, or the time zone changes.
 const zoneSignature = () => Intl.DateTimeFormat().resolvedOptions().timeZone + new Date().getTimezoneOffset();
 let lastCalendarDay = today(),
-  lastZone = zoneSignature();
+  lastZone = zoneSignature(),
+  lastEventCheck = Date.now();
+/** Whether a timed event ended since the last check: it then leaves Coming up and fades in Calendar. */
+function eventEnded() {
+  const from = lastEventCheck,
+    to = Date.now();
+  lastEventCheck = to;
+  return calendarEvents().some((event) => !event.allDay && event.end > from && event.end <= to);
+}
 function refreshCalendarDay() {
   const now = today();
   const zoneChanged = zoneSignature() !== lastZone;
   lastZone = zoneSignature();
   if (zoneChanged) reschedule();
-  if (now === lastCalendarDay && !zoneChanged) return;
+  const ended = eventEnded();
+  if (now === lastCalendarDay && !zoneChanged && !ended) return;
   lastCalendarDay = now;
   if (interacting()) pendingRender = true;
   else render();

@@ -50,6 +50,37 @@
     );
   }
 
+  /** What makes two events the same: the title (case and outer spaces aside) and the same days, or times to the minute. */
+  function sameEventKey(event) {
+    const title = String(event.title || "")
+      .trim()
+      .toLowerCase();
+    if (event.allDay) return `${title}|day|${event.startDay}|${event.endDay || addDays(event.startDay, 1)}`;
+    const end = Number.isFinite(event.end) ? event.end : event.start;
+    return `${title}|time|${Math.round(event.start / 60000)}|${Math.round(end / 60000)}`;
+  }
+
+  /**
+   * Shared events without those already shown: an event also in a calendar connected here (`direct`), or one
+   * another device shares too. The same calendar can reach Orbit under two names (Google calls a primary calendar
+   * by its email, an iPhone by the name it shows), so this compares events rather than calendar titles. Of two
+   * shared copies the one from the lower device id is kept, so every device keeps the same one.
+   */
+  function withoutDuplicates(shared, direct = []) {
+    const seen = new Set(direct.map(sameEventKey));
+    const kept = new Set();
+    const byDevice = [...shared].sort((a, b) =>
+      String(a.device || "") < String(b.device || "") ? -1 : String(a.device || "") > String(b.device || "") ? 1 : 0,
+    );
+    for (const event of byDevice) {
+      const key = sameEventKey(event);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      kept.add(event);
+    }
+    return shared.filter((event) => kept.has(event));
+  }
+
   /** All-day events covering a day (their end day is exclusive). */
   function allDayOn(events, key) {
     return events.filter(
@@ -114,7 +145,19 @@
     return Math.max(event.end || 0, event.start) <= now;
   }
 
-  const api = { effective, visible, withoutLinked, allDayOn, timedOn, ended, editRequest, deleteRequest, addDays };
+  const api = {
+    effective,
+    visible,
+    withoutLinked,
+    withoutDuplicates,
+    sameEventKey,
+    allDayOn,
+    timedOn,
+    ended,
+    editRequest,
+    deleteRequest,
+    addDays,
+  };
   if (typeof module === "object") module.exports = api;
   else root.OrbitCalendarEvents = api;
 })(typeof globalThis === "undefined" ? this : globalThis);

@@ -250,11 +250,15 @@ struct TodayView: View {
     }
 
     private var calendarSection: some View {
-        VStack(alignment: .leading, spacing: CGFloat(DesignTokens.spaceM)) {
-            Text("Calendar").font(.headline)
-            let events = DayEvent.merged(calendars.events, calendars.sharedEvents(on: .now))
-            if events.isEmpty { Text("No events today").font(.subheadline).foregroundStyle(.secondary) }
-            ForEach(events) { event in DayEventRow(event: event) }
+        // Events leave Today once they are over; the section looks again every minute.
+        TimelineView(.everyMinute) { timeline in
+            VStack(alignment: .leading, spacing: CGFloat(DesignTokens.spaceM)) {
+                Text("Calendar").font(.headline)
+                let all = DayEvent.merged(calendars.events, calendars.sharedEvents(on: .now))
+                let events = all.filter { !$0.ended(at: timeline.date) }
+                if events.isEmpty { Text(all.isEmpty ? "No events today" : "No more events today").font(.subheadline).foregroundStyle(.secondary) }
+                ForEach(events) { event in DayEventRow(event: event) }
+            }
         }
     }
 

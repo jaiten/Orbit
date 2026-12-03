@@ -20,8 +20,17 @@ const monthOf = (key) => key.slice(0, 8) + "01";
 const linked = () => state.linkedCalendars || { accounts: [], calendars: [], events: [] };
 /** Calendars your iPhone shares through sync, less those this PC also connects itself. */
 const sharedCalendars = () => OrbitCalendarEvents.withoutLinked(rows("calendars"), linked().calendars);
-/** Events your iPhone shares, with this PC's pending edits applied, and those of the calendars linked here. */
-const calendarEvents = () => [...OrbitCalendarEvents.visible(rows("events"), sharedCalendars()), ...linked().events];
+/**
+ * Events other devices share, with this PC's pending edits applied, and those of the calendars linked here.
+ * An event shown twice (the same calendar shared under another name, or also linked here) shows once.
+ */
+const calendarEvents = () => {
+  const direct = linked().events;
+  return [
+    ...OrbitCalendarEvents.withoutDuplicates(OrbitCalendarEvents.visible(rows("events"), sharedCalendars()), direct),
+    ...direct,
+  ];
+};
 const eventCalendar = (event) =>
   (event.provider ? linked().calendars : rows("calendars")).find((calendar) => calendar.id === event.calendarID);
 const calendarColor = (event) => {

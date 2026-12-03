@@ -139,3 +139,32 @@ test("an iPhone's Google or Outlook calendar shows once when this computer conne
     "with nothing connected here, every iPhone calendar shows",
   );
 });
+
+test("an event shows once when the same calendar reaches Orbit under two names", () => {
+  const start = Date.UTC(2026, 11, 3, 17, 0);
+  // The iPhone shares Google's primary calendar as "Jaiten K"; this computer connects it, named by its email.
+  const fromPhone = [
+    { id: "p1", device: "phone", title: "Kidz @ James' ", allDay: true, startDay: "2026-12-03", endDay: "2026-12-04" },
+    { id: "p2", device: "phone", title: "Dentist", allDay: false, start, end: start + 3600000 },
+    { id: "p3", device: "phone", title: "Only on the phone", allDay: false, start, end: start + 3600000 },
+  ];
+  const direct = [
+    { id: "g1", title: "kidz @ james'", allDay: true, startDay: "2026-12-03", endDay: "2026-12-04" },
+    { id: "g2", title: "Dentist", allDay: false, start: start + 10, end: start + 3600000 },
+  ];
+  assert.deepEqual(
+    events.withoutDuplicates(fromPhone, direct).map((event) => event.id),
+    ["p3"],
+  );
+  // A device that connects nothing sees both devices' copies and keeps the lower device id's.
+  const fromDesk = direct.map((event) => ({ ...event, id: "d" + event.id, device: "desk" }));
+  assert.deepEqual(
+    events.withoutDuplicates([...fromPhone, ...fromDesk], []).map((event) => event.id),
+    ["p3", "dg1", "dg2"],
+  );
+  // The same title at another time is a different event.
+  assert.equal(
+    events.withoutDuplicates([{ ...fromPhone[1], start: start + 7200000, end: start + 9000000 }], direct).length,
+    1,
+  );
+});
