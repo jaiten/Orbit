@@ -342,6 +342,16 @@ document.addEventListener(
   },
   true,
 );
+/**
+ * After an add, the capture bar takes focus back for the next item. With Settings → "Hide quick add until I
+ * type" on, an emptied bar lets go instead, so it hides again; typing anywhere brings it back (startTyping).
+ */
+function refocusCapture(field) {
+  if (!field) return;
+  if (document.documentElement.dataset.captureHidden !== "true") return field.focus();
+  // A draft typed while the save was finishing keeps its focus.
+  if (!field.value && document.activeElement === field) field.blur();
+}
 function bindInlineCapture() {
   const form = $("#inline-add-form");
   if (!form) return;
@@ -482,7 +492,7 @@ function bindInlineCapture() {
           }
           showNotice(error.message);
         } finally {
-          if (focusRequest === inlineFocusGeneration && capturePage === page) $("#inline-task-input")?.focus();
+          if (focusRequest === inlineFocusGeneration && capturePage === page) refocusCapture($("#inline-task-input"));
         }
       })();
       return;
@@ -528,7 +538,7 @@ function bindInlineCapture() {
     }).then(() => {
       const current = $("#inline-task-input");
       if (current) {
-        if (focusRequest === inlineFocusGeneration && capturePage === page) current.focus();
+        if (focusRequest === inlineFocusGeneration && capturePage === page) refocusCapture(current);
         // No success message: the cleared field is the confirmation. Only failures are reported.
         $("#inline-receipt").textContent = inlineDraft
           ? "Could not add this item. Your draft is still here."

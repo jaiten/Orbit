@@ -183,6 +183,38 @@ const fs = require("node:fs");
   await p.keyboard.press("ArrowLeft");
   assert.equal(await p.locator("h1").innerText(), "Today");
   assert.equal(await p.locator("[data-day-step], #go-today").count(), 0);
+  // Settings → "Hide quick add until I type": adding a task hides the bar again until the next keystroke.
+  {
+    const capture = p.locator("#inline-task-input");
+    await p.keyboard.press("Control+6");
+    await p.locator("#capture-hidden").check();
+    await p.locator('[data-page="today"]').click();
+    await p.mouse.move(230, 50);
+    await p.waitForFunction(() => getComputedStyle(document.querySelector(".capture-dock")).opacity === "0");
+    await p.keyboard.type("H");
+    assert.equal(await capture.inputValue(), "H", "The first typed character was lost");
+    await capture.pressSequentially("idden bar task");
+    await capture.press("Enter");
+    await p.getByRole("button", { name: "Complete Hidden bar task", exact: true }).waitFor();
+    await p.waitForFunction(() => document.activeElement?.id !== "inline-task-input");
+    assert.equal(await capture.inputValue(), "");
+    await p.waitForFunction(() => getComputedStyle(document.querySelector(".capture-dock")).opacity === "0");
+    await p.keyboard.type("N");
+    assert.equal(await p.evaluate(() => document.activeElement?.id), "inline-task-input");
+    assert.equal(await capture.inputValue(), "N", "Typing again did not bring the bar back with the character");
+    await p.waitForFunction(() => getComputedStyle(document.querySelector(".capture-dock")).opacity === "1");
+    await capture.fill("");
+    // With the setting off, the bar keeps focus after adding, ready for the next item.
+    await p.keyboard.press("Control+6");
+    await p.locator("#capture-hidden").uncheck();
+    await p.locator('[data-page="today"]').click();
+    await capture.fill("Visible bar task");
+    await capture.press("Enter");
+    await p.getByRole("button", { name: "Complete Visible bar task", exact: true }).waitFor();
+    await p.waitForFunction(() => !document.querySelector("#inline-task-input").value);
+    assert.equal(await p.evaluate(() => document.activeElement?.id), "inline-task-input");
+    await capture.blur();
+  }
   await p.locator("#inline-task-input").fill("Visit Japan someday");
   await p.locator("#inline-task-input").press("Enter");
   await p.locator('[data-page="tasks"]').click();
