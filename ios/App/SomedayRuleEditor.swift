@@ -30,15 +30,25 @@ extension CalendarBridge {
             found[key] = EventSuggestion(title: previous?.title ?? title, calendar: source.title,
                                          color: Color(cgColor: source.cgColor), count: (previous?.count ?? 0) + 1, next: next)
         }
+        for event in sharedEvents(from: start, to: end) {
+            let title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { continue }
+            let key = event.calendarTitle + "|" + title.lowercased()
+            let upcoming = event.end >= today ? event.start : nil
+            let previous = found[key]
+            found[key] = EventSuggestion(title: previous?.title ?? title, calendar: event.calendarTitle, color: SharedCalendars.color(event.color),
+                                         count: (previous?.count ?? 0) + 1, next: [previous?.next, upcoming].compactMap { $0 }.min())
+        }
         return found.values.sorted { ($0.count, $1.title) > ($1.count, $0.title) }
     }
 
-    /// Today's events in the shown calendars, as (calendar title, event title).
-    func todayEvents() -> [(calendar: String, title: String)] {
+    /// A day's events in the shown calendars (this iPhone's and those other devices share), as (calendar title, event title).
+    func todayEvents(on day: Date = PlannerLogic.todayDate) -> [(calendar: String, title: String)] {
         let shown = Set(calendars.filter(isShown).map(\.calendarIdentifier))
-        return events(on: PlannerLogic.todayDate)
+        return events(on: day)
             .filter { $0.status != .canceled && shown.contains($0.calendar?.calendarIdentifier ?? "") }
             .map { (calendar: $0.calendar?.title ?? "", title: $0.title ?? "") }
+            + sharedEvents(on: day).map { (calendar: $0.calendarTitle, title: $0.title) }
     }
 }
 

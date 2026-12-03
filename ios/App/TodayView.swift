@@ -241,7 +241,7 @@ struct TodayView: View {
                     .accessibilityValue(showingCompleted ? "Expanded" : "Collapsed")
                     .transition(.opacity)
             }
-        case "calendar": if calendars.connected { calendarSection }
+        case "calendar": if calendars.connected || !calendars.sharedVisible.calendars.isEmpty { calendarSection }
         default:
             if let list = lists.first(where: { "list:" + $0.id.uuidString == id }) {
                 checklistSection(list.name, items: tasks.filter { $0.listID == list.id && $0.completedAt == nil && !$0.note }.map { TodayItem(task: $0) }, counts: today.counts, empty: "No tasks.")
@@ -252,8 +252,9 @@ struct TodayView: View {
     private var calendarSection: some View {
         VStack(alignment: .leading, spacing: CGFloat(DesignTokens.spaceM)) {
             Text("Calendar").font(.headline)
-            if calendars.events.isEmpty { Text("No events today").font(.subheadline).foregroundStyle(.secondary) }
-            ForEach(calendars.events, id: \.calendarItemIdentifier) { event in CalendarEventRow(event: event) }
+            let events = DayEvent.merged(calendars.events, calendars.sharedEvents(on: .now))
+            if events.isEmpty { Text("No events today").font(.subheadline).foregroundStyle(.secondary) }
+            ForEach(events) { event in DayEventRow(event: event) }
         }
     }
 

@@ -77,6 +77,8 @@ struct ConnectedDevice: Identifiable {
         } else { SecItemDelete(query as CFDictionary) }
         #if os(macOS)
         if value == nil { desktopTodayLayout = [:]; sharedCalendarEvents = []; lastLayoutRead = .distantPast }
+        #else
+        if value == nil { CalendarBridge.shared.setShared(.empty) }
         #endif
         session = value; email = (value?["user"] as? [String: Any])?["email"] as? String
     }
@@ -289,6 +291,7 @@ struct ConnectedDevice: Identifiable {
                 sharedCalendarEvents = NativeCalendarEvent.visible(in: calendarRecords)
                 lastCalendarShare = .now
                 #else
+                CalendarBridge.shared.setShared(SharedCalendars.read(calendarRecords, device: CalendarShare.device))
                 try await CalendarShare.sync(calendarRecords) { key, payload, deleted, base in
                     // A refused write means another device changed the record first; the next sync looks again.
                     _ = try await self.request("/rest/v1/rpc/orbit_put", body: ["p_key": key, "p_payload": payload, "p_deleted": deleted, "p_base": base, "p_mutation": UUID().uuidString.lowercased()])

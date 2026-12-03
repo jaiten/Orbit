@@ -19,6 +19,10 @@ struct CalendarDraft: Identifiable {
     private(set) var changeCount = 0
     /// Calendars turned off in Settings (here or on another device), by calendar identifier.
     @Published private(set) var hidden = Set(UserDefaults.standard.stringArray(forKey: "hiddenCalendars") ?? [])
+    /// Calendars and events other devices share through sync (before leaving out those read here too), kept
+    /// between launches so they show before the first sync.
+    @Published private(set) var shared = UserDefaults.standard.data(forKey: "sharedCalendarSnapshot")
+        .flatMap { try? JSONDecoder().decode(SharedCalendars.Snapshot.self, from: $0) } ?? .empty
     private var observer: NSObjectProtocol?
     private init() {
         observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { _ in
@@ -39,6 +43,11 @@ struct CalendarDraft: Identifiable {
     var calendars: [EKCalendar] {
         guard connected else { return [] }
         return store.calendars(for: .event).sorted { ($0.source?.title ?? "", $0.title) < ($1.source?.title ?? "", $1.title) }
+    }
+    func setShared(_ snapshot: SharedCalendars.Snapshot) {
+        guard snapshot != shared else { return }
+        shared = snapshot
+        UserDefaults.standard.set(try? JSONEncoder().encode(snapshot), forKey: "sharedCalendarSnapshot")
     }
     func isShown(_ calendar: EKCalendar) -> Bool { !hidden.contains(calendar.calendarIdentifier) }
     func setShown(_ calendar: EKCalendar, _ shown: Bool) {
@@ -76,6 +85,7 @@ struct CalendarDraft: Identifiable {
         let end = start.addingTimeInterval(Double(duration) * 60)
         let ownEvent = id.flatMap { UserDefaults.standard.string(forKey: "calendarEvent." + $0.uuidString) }
         let calendarConflicts = events(from: start, to: end).filter { !$0.isAllDay && $0.availability != .free && $0.eventIdentifier != ownEvent }.map { $0.title ?? "Calendar event" }
+            + sharedEvents(from: start, to: end).filter { !$0.allDay }.map(\.title)
         let taskConflicts = tasks.filter { candidate in
             candidate.id != id && candidate.hasTime && candidate.completedAt == nil && candidate.dueDate.map { PlannerLogic.overlaps(start, end, $0, $0.addingTimeInterval(Double(candidate.durationMinutes) * 60)) } == true
         }.map(\.title)

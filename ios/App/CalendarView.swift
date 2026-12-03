@@ -43,7 +43,8 @@ struct CalendarView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                let visibleEvents = calendars.events(from: days[0], to: calendar.date(byAdding: .day, value: 1, to: days.last!)!)
+                let visibleRange = (days[0], calendar.date(byAdding: .day, value: 1, to: days.last!)!)
+                let visibleEvents = DayEvent.merged(calendars.events(from: visibleRange.0, to: visibleRange.1), calendars.sharedEvents(from: visibleRange.0, to: visibleRange.1))
                 VStack(alignment: .leading, spacing: CGFloat(DesignTokens.spaceL)) {
                     // The month is the title; Today and + sit at the top right, as in Calendar.
                     PageHeader(eyebrow: selected.formatted(.dateTime.year()), title: selected.formatted(.dateTime.month(.wide))) {
@@ -80,7 +81,7 @@ struct CalendarView: View {
                         }
                     }
                     let linked = Set(selectedTasks.filter(\.hasTime).compactMap { UserDefaults.standard.string(forKey: "calendarEvent." + $0.id.uuidString) })
-                    let events = calendars.events(on: selected).filter { !linked.contains($0.eventIdentifier ?? "") }
+                    let events = calendars.dayEvents(on: selected).filter { if case .local(let event) = $0 { !linked.contains(event.eventIdentifier ?? "") } else { true } }
                     let agenda = agendaEntries(events)
                     SectionLabel(title: selected.formatted(.dateTime.weekday(.wide).month().day()),
                                  note: calendar.isDateInToday(selected) ? "Today" : agenda.isEmpty ? "" : "\(agenda.count) \(agenda.count == 1 ? "item" : "items")")
@@ -96,7 +97,7 @@ struct CalendarView: View {
                                     if index > 0 { Divider().padding(.leading, 16) }
                                     // Dragging lifts a small card with the task's name, not a see-through row.
                                     if let task = entry.task { TaskRow(task: task) { editing = task }.equatable().draggable(task.id.uuidString) { DragChip(title: task.title) } }
-                                    if let event = entry.event { CalendarEventRow(event: event) }
+                                    if let event = entry.event { DayEventRow(event: event) }
                                 }.transition(.orbitRow)
                             }
                         }.animation(reduceMotion ? nil : .orbitFold, value: agenda.map(\.id))
@@ -126,11 +127,11 @@ struct CalendarView: View {
     }
     /// A day in the strip: weekday letter (week view), the date in a circle (filled when chosen, accent
     /// text for today) and a dot when anything is planned.
-    @ViewBuilder private func dayCell(_ day: Date, events: [EKEvent]) -> some View {
+    @ViewBuilder private func dayCell(_ day: Date, events: [DayEvent]) -> some View {
         let isSelected = calendar.isDate(day, inSameDayAs: selected)
         let isToday = calendar.isDateInToday(day)
         let outside = mode == "Month" && !calendar.isDate(day, equalTo: selected, toGranularity: .month)
-        let busy = tasks.contains { $0.day == PlannerLogic.dayKey(day) } || events.contains { $0.startDate < calendar.date(byAdding: .day, value: 1, to: day)! && $0.endDate > day }
+        let busy = tasks.contains { $0.day == PlannerLogic.dayKey(day) } || events.contains { $0.start < calendar.date(byAdding: .day, value: 1, to: day)! && $0.end > day }
         let targeted = dropTarget == day
         VStack(spacing: 5) {
             if mode == "Week" {
@@ -150,8 +151,8 @@ struct CalendarView: View {
         .animation(reduceMotion ? nil : .orbitLift, value: targeted)
     }
     /// All-day events, then tasks without a time, then timed tasks and events in order.
-    private func agendaEntries(_ events: [EKEvent]) -> [Entry] {
-        let allDay: [Entry] = events.filter(\.isAllDay).map { Entry(id: $0.calendarItemIdentifier, date: selected, event: $0) }
+    private func agendaEntries(_ events: [DayEvent]) -> [Entry] {
+        let allDay: [Entry] = events.filter(\.allDay).map { Entry(id: $0.id, date: selected, event: $0) }
         let untimed: [Entry] = selectedTasks.filter { !$0.hasTime && $0.completedAt == nil }.map { Entry(id: $0.id.uuidString, date: selected, task: $0) }
         return allDay + untimed + timeline(events)
     }
@@ -159,10 +160,10 @@ struct CalendarView: View {
         let id: String
         let date: Date
         var task: PlannerTask? = nil
-        var event: EKEvent? = nil
+        var event: DayEvent? = nil
     }
-    private func timeline(_ events: [EKEvent]) -> [Entry] {
-        (selectedTasks.filter { $0.hasTime && $0.completedAt == nil }.map { Entry(id: $0.id.uuidString, date: $0.dueDate ?? selected, task: $0) } + events.filter { !$0.isAllDay }.map { Entry(id: $0.calendarItemIdentifier, date: $0.startDate, event: $0) }).sorted { $0.date < $1.date }
+    private func timeline(_ events: [DayEvent]) -> [Entry] {
+        (selectedTasks.filter { $0.hasTime && $0.completedAt == nil }.map { Entry(id: $0.id.uuidString, date: $0.dueDate ?? selected, task: $0) } + events.filter { !$0.allDay }.map { Entry(id: $0.id, date: $0.start, event: $0) }).sorted { $0.date < $1.date }
     }
     private func move(_ amount: Int) { selected = calendar.date(byAdding: mode == "Week" ? .weekOfYear : .month, value: amount, to: selected)! }
     private func reschedule(_ ids: [String], to day: Date) -> Bool {

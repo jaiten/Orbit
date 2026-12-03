@@ -161,14 +161,26 @@ private struct CalendarsSection: View {
                         }
                     }
                 }
-                Toggle("Show iCloud calendars on your other devices", isOn: Binding(get: { shareEnabled }, set: { shareEnabled = $0; syncSoon() }))
+                Toggle("Share these calendars with your other devices", isOn: Binding(get: { shareEnabled }, set: { shareEnabled = $0; syncSoon() }))
+            }
+            // Calendars connected on another device (a Google or Outlook account in Orbit on a computer), read-only here.
+            ForEach(calendars.sharedVisible.calendars) { calendar in
+                HStack(spacing: 10) {
+                    Circle().fill(SharedCalendars.color(calendar.color)).frame(width: 10, height: 10)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(calendar.title)
+                        Text(calendar.account.isEmpty ? "From another device" : calendar.account + " · from another device").font(.caption).foregroundStyle(.secondary)
+                    }
+                }.accessibilityElement(children: .combine)
+            }
+            if calendars.connected {
                 Button("Disconnect Calendars", role: .destructive) { calendars.disconnect(); syncSoon() }
             } else {
                 Button { Task { do { try await calendars.connect() } catch { message = error.localizedDescription } } } label: {
                     Label { Text("Connect Calendars") } icon: { Image(systemName: "calendar").foregroundStyle(accent.fill) }
                 }
             }
-        } header: { Text("Calendars") } footer: { Text("Shows events from Apple Calendar, including Google accounts added to your iPhone. Turn a calendar off to hide it in Orbit. With Show on your other devices on, your iCloud calendars also appear in Orbit on Windows (events from two weeks ago to four months ahead), and changes made there are saved when Orbit syncs on this iPhone. Connect Google or Outlook in Orbit on Windows directly.") }
+        } header: { Text("Calendars") } footer: { Text("Shows events from Apple Calendar, including Google or Outlook accounts added to your iPhone. Turn a calendar off to hide it in Orbit. Calendars sync between your devices: connect one once, on any device, and it shows in Orbit everywhere (events from two weeks ago to four months ahead). The first device to connect a calendar is its source, and a calendar this iPhone also reads shows once. Changes made to this iPhone's calendars on another device are saved when Orbit syncs here; calendars from another device are read-only here.") }
     }
 }
 
@@ -264,7 +276,7 @@ struct CaptureRulesView: View {
             }
             ForEach($rules) { $rule in
                 SomedayRuleSection(rule: $rule, suggestions: suggestions, todayEvents: todayEvents,
-                                   calendars: shownCalendars, connected: bridge.connected,
+                                   calendars: shownCalendars, connected: bridge.connected || !bridge.sharedVisible.calendars.isEmpty,
                                    reveal: { id in withAnimation { proxy.scrollTo(id, anchor: .top) } }) {
                     let id = rule.id
                     withAnimation { rules.removeAll { $0.id == id } }
@@ -326,7 +338,7 @@ struct CaptureRulesView: View {
         do { try Mutations.save(context, undoable: false) } catch { self.error = error.localizedDescription }
     }
 
-    private var shownCalendars: [String] { Array(Set(bridge.calendars.filter(bridge.isShown).map(\.title))).sorted() }
+    private var shownCalendars: [String] { Array(Set(bridge.calendars.filter(bridge.isShown).map(\.title) + bridge.sharedVisible.calendars.map(\.title))).sorted() }
     private func saveRules() {
         saveWords()
         let values = rules.map { rule in

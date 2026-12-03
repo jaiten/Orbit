@@ -6,15 +6,10 @@ extension SomedayRules {
     @MainActor static func activeTags(on day: Date, rules: [Rule], bridge: CalendarBridge) -> Set<String> {
         let key = PlannerLogic.dayKey(day)
         let active = activeTags(on: key, rules: rules,
-                   calendars: { Set(bridge.calendars.filter(bridge.isShown).map(\.title)) },
-                   events: {
-                       let shown = Set(bridge.calendars.filter(bridge.isShown).map(\.calendarIdentifier))
-                       return bridge.events(on: day)
-                           .filter { $0.status != .canceled && shown.contains($0.calendar?.calendarIdentifier ?? "") }
-                           .map { (calendar: $0.calendar?.title ?? "", title: $0.title ?? "") }
-                   })
+                   calendars: { Set(bridge.calendars.filter(bridge.isShown).map(\.title) + bridge.sharedVisible.calendars.map(\.title)) },
+                   events: { bridge.todayEvents(on: day) })
         // Widgets can't read calendars: keep today's calendar-rule result for them.
-        if key == PlannerLogic.today, bridge.connected {
+        if key == PlannerLogic.today, bridge.connected || !bridge.shared.calendars.isEmpty {
             let calendarTags = Set(rules.filter { $0.trigger.usesCalendar && active.contains($0.tag) }.map(\.tag))
                 .subtracting(rules.filter { !$0.trigger.usesCalendar && $0.matches(key, eventTitles: nil) }.map(\.tag))
             cacheCalendarTags(calendarTags, on: key)
