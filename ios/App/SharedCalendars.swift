@@ -24,6 +24,8 @@ struct SharedCalendarEvent: Codable, Equatable, Identifiable {
     let end: Date
     let allDay: Bool
     let location: String
+    /// The device that shares it, so every device keeps the same copy of an event shared twice.
+    var device: String? = nil
     func overlaps(_ from: Date, _ to: Date) -> Bool { start < to && max(end, start.addingTimeInterval(1)) > from }
 }
 
@@ -68,15 +70,19 @@ enum SharedCalendars {
             guard let start, let end else { return nil }
             let title = (payload["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Event"
             return SharedCalendarEvent(id: id, calendarID: calendarID, calendarTitle: calendar.title, color: calendar.color, title: title,
-                                       start: start, end: max(end, start), allDay: allDay, location: payload["location"] as? String ?? "")
+                                       start: start, end: max(end, start), allDay: allDay, location: payload["location"] as? String ?? "", device: calendar.device)
         }
-        // The same calendar can be shared under two names (Google calls a primary calendar by its email, an iPhone
-        // by the name it shows): of two copies of an event, the one from the lower device id is kept.
-        var seen: Set<String> = []
-        let unique = list.sorted { (kept[$0.calendarID]?.device ?? "", $0.id) < (kept[$1.calendarID]?.device ?? "", $1.id) }
-            .filter { seen.insert(key($0)).inserted }
+        // Every copy is kept: @rules read the copy in the calendar they name. Calendar and Today show one (unique).
         return Snapshot(calendars: byTitle.values.sorted { $0.title.lowercased() < $1.title.lowercased() },
-                        events: unique.sorted { ($0.start, $0.title) < ($1.start, $1.title) })
+                        events: list.sorted { ($0.start, $0.title) < ($1.start, $1.title) })
+    }
+
+    /// One copy of each event. The same calendar can be shared under two names (Google calls a primary calendar
+    /// by its email, an iPhone by the name it shows): of two copies, the one from the lower device id is kept.
+    static func unique(_ events: [SharedCalendarEvent]) -> [SharedCalendarEvent] {
+        var seen: Set<String> = []
+        let kept = Set(events.sorted { ($0.device ?? "", $0.id) < ($1.device ?? "", $1.id) }.filter { seen.insert(key($0)).inserted }.map(\.id))
+        return events.filter { kept.contains($0.id) }
     }
 
     /// What makes two events the same: the title (case and outer spaces aside) and the same days, or times to
@@ -166,10 +172,15 @@ extension CalendarBridge {
     var sharedVisible: SharedCalendars.Snapshot {
         SharedCalendars.withoutLocal(shared, localTitles: connected ? Set(store.calendars(for: .event).map(\.title)) : [])
     }
-    /// Shared events in a range, without those already shown from this iPhone's calendars.
+    /// Shared events in a range to show: one copy of each, without those already shown from this iPhone's calendars.
     func sharedEvents(from start: Date, to end: Date) -> [SharedCalendarEvent] {
-        let events = sharedVisible.events.filter { $0.overlaps(start, end) }
-        return events.isEmpty ? [] : SharedCalendars.withoutDuplicates(events, of: self.events(from: start, to: end))
+        let events = sharedRuleEvents(from: start, to: end)
+        return events.isEmpty ? [] : SharedCalendars.unique(SharedCalendars.withoutDuplicates(events, of: self.events(from: start, to: end)))
+    }
+    /// Every copy of the shared events in a range, for @rules: a rule names a calendar as one device calls it, so
+    /// it reads the copy under that name even when Calendar shows another. Same as Windows (ruleCalendarEvents).
+    func sharedRuleEvents(from start: Date, to end: Date) -> [SharedCalendarEvent] {
+        sharedVisible.events.filter { $0.overlaps(start, end) }
     }
     func sharedEvents(on day: Date) -> [SharedCalendarEvent] {
         let start = Calendar.current.startOfDay(for: day)

@@ -97,7 +97,9 @@ final class SharedCalendarsTests: XCTestCase {
             event("2", calendar: "desk-google", device: "a-desk", payload: timed.merging(["title": " dentist"]) { _, new in new }),
             event("3", calendar: "desk-google", device: "a-desk", payload: timed.merging(["title": "Checkup"]) { _, new in new }),
         ], device: "phone")
-        XCTAssertEqual(snapshot.events.map(\.id).sorted(), ["2", "3"])
+        // @rules read every copy; Calendar and Today show the lower device's.
+        XCTAssertEqual(snapshot.events.map(\.id).sorted(), ["1", "2", "3"])
+        XCTAssertEqual(SharedCalendars.unique(snapshot.events).map(\.id).sorted(), ["2", "3"])
     }
 
     @MainActor func testSharedEventAlsoOnThisIPhoneShowsOnce() throws {

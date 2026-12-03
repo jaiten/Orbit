@@ -1,4 +1,4 @@
-/* global load, rows, today, page, OrbitHabits */
+/* global load, rows, today, page, OrbitHabits, calendarEvents, refreshCalendarDay */
 // Audit fixes (November 2026): Ctrl+Shift+Enter tasks from long captures, Someday @tag rules in Calendar and
 // Coming up, quick add abbreviations and event addresses.
 const { chromium } = require("playwright");
@@ -212,8 +212,20 @@ const path = require("node:path");
     await p.locator("#someday-rule-rows .rule-card.rule-focus").waitFor();
     await p.locator('[data-page="today"]').click();
     await p.evaluate(async () => {
+      // The same calendar shared again under another name (as Google names a primary calendar by its email):
+      // Calendar shows the lower device's copy, and the rule on "Work" still reads its own copy.
+      await window.orbit.put("calendars/w2", { id: "w2", device: "a-desk", title: "me@example.com", shown: true });
+      await window.orbit.put("events/o2", {
+        id: "o2",
+        device: "a-desk",
+        calendarID: "w2",
+        title: "Office day",
+        allDay: true,
+        startDay: today(),
+      });
       await window.orbit.put("events/o1", {
         id: "o1",
+        device: "b-phone",
         calendarID: "w1",
         title: "Office day",
         allDay: true,
@@ -221,6 +233,14 @@ const path = require("node:path");
       });
       await load(true);
     });
+    assert.deepEqual(
+      await p.evaluate(() =>
+        calendarEvents()
+          .filter((event) => event.title === "Office day")
+          .map((event) => event.id),
+      ),
+      ["o2"],
+    );
     await p.waitForFunction(() => !document.querySelector(".today-main")?.textContent.includes("Deep work"));
     await p.locator('[data-page="calendar"]').click();
 
@@ -253,8 +273,30 @@ const path = require("node:path");
       async () => (await window.orbit.read()).records.find((r) => r.key === "events/e1").payload.request,
     );
     assert.equal(kept.location, "12 King St\nSpringfield");
+
+    // 5. An event that ends while quick add has focus leaves Coming up at the next minute check.
+    await p.evaluate(async () => {
+      const now = Date.now();
+      await window.orbit.put("events/soon", {
+        id: "soon",
+        calendarID: "c1",
+        title: "Ending soon",
+        allDay: false,
+        start: now - 60000,
+        end: now + 1500,
+      });
+      await load(true);
+    });
+    await p.locator(".upcoming-row", { hasText: "Ending soon" }).waitFor();
+    await input.click();
+    await p.waitForTimeout(1800);
+    await p.evaluate(() => refreshCalendarDay());
+    assert.equal(await p.locator(".upcoming-row", { hasText: "Ending soon" }).count(), 0);
+    assert.equal(await p.evaluate(() => document.activeElement.id), "inline-task-input");
     assert.deepEqual(errors, []);
-    console.log("PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses");
+    console.log(
+      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events",
+    );
   } finally {
     await browser.close();
   }

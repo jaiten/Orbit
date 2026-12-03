@@ -30,7 +30,7 @@ extension CalendarBridge {
             found[key] = EventSuggestion(title: previous?.title ?? title, calendar: source.title,
                                          color: Color(cgColor: source.cgColor), count: (previous?.count ?? 0) + 1, next: next)
         }
-        for event in sharedEvents(from: start, to: end) {
+        for event in sharedRuleEvents(from: start, to: end) {
             let title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { continue }
             let key = event.calendarTitle + "|" + title.lowercased()
@@ -48,7 +48,8 @@ extension CalendarBridge {
         return events(on: day)
             .filter { $0.status != .canceled && shown.contains($0.calendar?.calendarIdentifier ?? "") }
             .map { (calendar: $0.calendar?.title ?? "", title: $0.title ?? "") }
-            + sharedEvents(on: day).map { (calendar: $0.calendarTitle, title: $0.title) }
+            + sharedRuleEvents(from: Calendar.current.startOfDay(for: day), to: Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: day))!)
+                .map { (calendar: $0.calendarTitle, title: $0.title) }
     }
 }
 

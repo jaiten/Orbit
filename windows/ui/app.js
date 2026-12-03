@@ -176,16 +176,32 @@ function eventEnded() {
   lastEventCheck = to;
   return calendarEvents().some((event) => !event.allDay && event.end > from && event.end <= to);
 }
+/** Coming up drawn again on its own, so an event that ends leaves it even while something on the page has focus. */
+function refreshUpcoming() {
+  const card = document.querySelector(".upcoming-card");
+  if (!card) return;
+  const holder = document.createElement("div");
+  holder.innerHTML = withRenderRows(() => upcomingCard(rows("tasks").filter((task) => !task.isNote)));
+  if (holder.firstElementChild) card.replaceWith(holder.firstElementChild);
+}
+// A redraw the clock asked for while something had focus. It can't wait for sync's pending render, which is
+// dropped when no record changed, so the minute timer draws it once nothing has focus.
+let clockRenderDue = false;
 function refreshCalendarDay() {
   const now = today();
   const zoneChanged = zoneSignature() !== lastZone;
   lastZone = zoneSignature();
   if (zoneChanged) reschedule();
   const ended = eventEnded();
-  if (now === lastCalendarDay && !zoneChanged && !ended) return;
+  if (now !== lastCalendarDay || zoneChanged || ended) clockRenderDue = true;
   lastCalendarDay = now;
-  if (interacting()) pendingRender = true;
-  else render();
+  if (!clockRenderDue) return;
+  if (interacting()) {
+    if (ended) refreshUpcoming();
+    return;
+  }
+  clockRenderDue = false;
+  render();
 }
 window.addEventListener("focus", refreshCalendarDay);
 api.onWidgetToday?.(() => void goTo("today"));

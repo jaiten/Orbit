@@ -31,6 +31,14 @@ const calendarEvents = () => {
     ...direct,
   ];
 };
+/**
+ * Every copy of every event, for @rules: a rule names a calendar as one device calls it ("Jaiten K" on iPhone,
+ * its email from Google), so it reads the copy under that name even when Calendar shows the other one.
+ */
+const ruleCalendarEvents = () => [
+  ...OrbitCalendarEvents.visible(rows("events"), sharedCalendars()),
+  ...linked().events,
+];
 const eventCalendar = (event) =>
   (event.provider ? linked().calendars : rows("calendars")).find((calendar) => calendar.id === event.calendarID);
 const calendarColor = (event) => {

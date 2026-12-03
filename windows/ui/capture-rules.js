@@ -147,7 +147,7 @@ function activeSomedayTags(day) {
   const rules = somedayRules();
   const hasCalendarRule = rules.some((rule) => OrbitSomedayRules.usesCalendar(rule.trigger));
   const calendars = hasCalendarRule ? visibilityCalendars() : [];
-  const events = calendars.length ? eventsOnDay(day, calendars, calendarEvents()) : [];
+  const events = calendars.length ? eventsOnDay(day, calendars, ruleCalendarEvents()) : [];
   const active = rules.filter((rule) => {
     if (!OrbitSomedayRules.usesCalendar(rule.trigger)) return OrbitSomedayRules.matches(rule, day);
     // The same calendar can arrive twice (shared from iPhone and linked here): read every copy.
@@ -215,7 +215,7 @@ function eventSuggestions() {
   const from = +localDay(OrbitCalendarEvents.addDays(now, -60));
   const through = +localDay(OrbitCalendarEvents.addDays(now, 90));
   const found = new Map();
-  for (const event of calendarEvents()) {
+  for (const event of ruleCalendarEvents()) {
     const calendar = byID.get(event.calendarID);
     const title = (event.title || "").trim();
     if (!calendar?.title || !title) continue;
@@ -294,7 +294,7 @@ function bindSomedayRules() {
   const suggestions = eventSuggestions();
   const calendars = visibilityCalendars();
   const shownTitles = [...new Set(calendars.map((calendar) => calendar.title).filter(Boolean))].sort();
-  const todayEvents = eventsOnDay(today(), calendars, calendarEvents());
+  const todayEvents = eventsOnDay(today(), calendars, ruleCalendarEvents());
   const empty = () => ({
     id: crypto.randomUUID(),
     tag: "",
