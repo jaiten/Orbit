@@ -38,7 +38,7 @@ function refreshMacWidgets() {
     day,
     nextDay: +midnight + dayStart() * 60_000,
     accent: localStorage.getItem("accent") || "coral",
-    range: localStorage.getItem("overallProgressRange") === "7" ? 7 : 30,
+    range: widgetRange(),
     items: [
       ...open.map((task) => ({
         id: task.id,
@@ -115,3 +115,9 @@ async function exchangeMacWidgets() {
 }
 
 if (macWidgetEnabled) setInterval(exchangeMacWidgets, 8000);
+
+/** Days of history the Mac widgets show ("Widget history", as on iPhone). Before it was chosen, they followed Overall progress. */
+function widgetRange() {
+  const chosen = localStorage.getItem("consistencyRange") ?? localStorage.getItem("overallProgressRange");
+  return chosen === "7" ? 7 : 30;
+}

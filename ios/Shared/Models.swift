@@ -43,6 +43,8 @@ import SwiftData
     /// "Remind me the day before" the due date (9 AM). Nil means off.
     var remindDue: Bool? = nil
     var photoData: String? = nil
+    /// When the task was added (Mac/Windows sort by it). Nil on tasks from before it was recorded.
+    var createdAt: Date? = nil
     @Attribute(.unique) var id: UUID
     var title: String
     var notes: String
@@ -67,7 +69,7 @@ import SwiftData
         self.dueDate = dueDate; self.hasTime = hasTime; durationMinutes = 60
         if !hasTime { localDate = dueDate.map { PlannerLogic.dayKey($0) } }
         reminders = []; recurrenceRule = ""; priority = 0; tags = []; subtasks = []
-        completedAt = nil; sortOrder = 0; updatedAt = .now
+        completedAt = nil; sortOrder = 0; updatedAt = .now; createdAt = .now
     }
 }
 

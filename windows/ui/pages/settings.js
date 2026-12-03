@@ -99,6 +99,7 @@ function calendarList() {
     <p class="secondary">Connect an account to see and edit its calendars here. Changes are saved straight to the calendar.</p>
     ${linkedAccounts}
     <div class="fields calendar-connect">${connect}</div>
+    <label class="toggle"><input type="checkbox" id="calendar-share-toggle" /> Share these calendars with your other devices</label>
     ${available.google || available.microsoft ? "" : '<p class="secondary">Calendar sign-in isn\'t set up in this build of Orbit.</p>'}
     <h3>Calendars from your other devices</h3>
     ${
@@ -227,6 +228,19 @@ function renderSettings() {
         ],
         localStorage.getItem("overallProgressRange") === "7" ? "7" : "30",
       )}</div>
+      ${
+        isMac
+          ? `<div class="settings-field"><span>Widget history</span>${macPicker(
+              "widget-range",
+              "Widget history",
+              [
+                ["7", "Past week"],
+                ["30", "Past month"],
+              ],
+              String(widgetRange()),
+            )}</div>`
+          : ""
+      }
       ${captureRulesRow()}
     </section>
     <section class="settings-block" id="calendar-preferences"><h2>Calendar</h2>
@@ -303,6 +317,10 @@ function bindSettings() {
           localStorage.setItem("overallProgressRange", value);
           publishTodayLayout();
           render();
+        },
+        "widget-range": (value) => {
+          localStorage.setItem("consistencyRange", value);
+          refreshMacWidgets();
         },
         "day-start": (value) =>
           action(() =>
@@ -473,6 +491,11 @@ async function loadDesktopSettings() {
         showNotice(error.message);
       }
     };
+    const share = $("#calendar-share-toggle");
+    if (share) {
+      share.checked = settings.shareCalendars !== false;
+      share.onchange = (event) => void change({ shareCalendars: event.target.checked });
+    }
     toggle.onchange = (event) => void change({ notifications: event.target.checked });
     bindPickers({ "global-shortcut": (value) => void change({ shortcut: value }) }, wrap);
     const evening = $("#evening-wrap");

@@ -4624,6 +4624,9 @@ body:is([data-view="history"], [data-view="habit-history"]) .page-head {
 .sidebar-settings {
   flex: 0 0 34px;
 }
+.restart-update:not([hidden]) + .sidebar-footer {
+  margin-top: 0;
+}
 .sidebar-settings svg {
   width: 17px;
   height: 17px;
@@ -4647,7 +4650,8 @@ body:is([data-view="history"], [data-view="habit-history"]) .page-head {
   min-width: 0;
   max-width: calc(100% - 8px);
   min-height: 30px;
-  margin: 4px 4px 6px;
+  /* Above the footer: it takes the space the footer would push away, so the footer sits right below it. */
+  margin: auto 4px 4px;
   padding: 3px 3px 3px 10px;
   overflow: hidden;
   line-height: 1.2;

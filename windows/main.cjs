@@ -193,7 +193,9 @@ app.whenReady().then(async () => {
       let device = store.setting("calendar_device");
       if (!device) store.setting("calendar_device", (device = randomUUID()));
       const records = store.rowsOf(["calendars", "events"]);
-      const writes = calendarShare.plan({ records, linked: calendarAccounts.snapshot(), device });
+      // Turned off in Settings: this device takes the calendars it shared off the other devices.
+      const enabled = store.setting("calendarShare") !== "off";
+      const writes = calendarShare.plan({ records, linked: calendarAccounts.snapshot(), device, enabled });
       for (const write of writes) store.put(write.key, write.payload, write.deleted);
       if (writes.length) void sync.run();
     } catch (error) {
@@ -774,7 +776,12 @@ app.whenReady().then(async () => {
   };
   void registerDevice();
   setInterval(() => void registerDevice(), 300000).unref();
-  handle("desktop-settings", (changes) => (changes ? desktop.update(changes) : desktop.settings()));
+  handle("desktop-settings", (changes) => {
+    if (!changes) return desktop.settings();
+    const result = desktop.update(changes);
+    if (typeof changes.shareCalendars === "boolean") shareCalendars();
+    return result;
+  });
   // The page reports its time zone (it notices changes reliably); reminders are re-planned in that zone.
   handle("reschedule", (zone) => {
     if (typeof zone === "string" && /^[A-Za-z0-9_+\-/]{1,64}$/.test(zone) && zone !== process.env.TZ)

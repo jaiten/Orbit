@@ -39,6 +39,8 @@ function setupDesktop({ window, store, iconPath }) {
   const settings = () => ({
     shortcutTaken,
     notifications: store.setting("notifications") !== "off",
+    // Share the Google and Outlook calendars connected here with the other devices (on unless turned off).
+    shareCalendars: store.setting("calendarShare") !== "off",
     shortcut: store.setting("globalShortcut") ?? DEFAULT_SHORTCUT,
     shortcuts: SHORTCUTS,
     // Minutes after midnight for the evening check-in, or null when it is off (the default).
@@ -71,12 +73,13 @@ function setupDesktop({ window, store, iconPath }) {
     }
   };
 
-  const update = ({ notifications, shortcut, eveningCheckIn }) => {
+  const update = ({ notifications, shortcut, eveningCheckIn, shareCalendars }) => {
     let message = null;
     if (eveningCheckIn === null) store.setting("eveningCheckIn", "off");
     else if (Number.isInteger(eveningCheckIn) && eveningCheckIn >= 0 && eveningCheckIn < 1440)
       store.setting("eveningCheckIn", String(eveningCheckIn));
     if (typeof notifications === "boolean") store.setting("notifications", notifications ? "on" : "off");
+    if (typeof shareCalendars === "boolean") store.setting("calendarShare", shareCalendars ? "on" : "off");
     if (typeof shortcut === "string") {
       if (!SHORTCUTS.includes(shortcut)) throw Error("Choose one of the offered shortcuts");
       if (!applyShortcut(shortcut)) {

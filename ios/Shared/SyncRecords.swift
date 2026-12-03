@@ -31,6 +31,7 @@ import SwiftData
         var payload: [String: Any] = ["conversionData": t.conversionData ?? NSNull() as Any, "id": id(t.id), "title": t.title, "notes": t.notes, "listID": id(t.listID), "dueDate": t.hasTime ? stamp(t.dueDate) : NSNull(), "localDate": t.day ?? NSNull() as Any, "hasTime": t.hasTime, "durationMinutes": t.durationMinutes, "reminders": t.reminders.map { $0.timeIntervalSince1970 * 1000 }, "recurrenceRule": t.recurrenceRule, "priority": t.priority, "tags": t.tags, "subtasks": t.subtasks.map { ["id": id($0.id), "title": $0.title, "completed": $0.completed] }, "completedAt": stamp(t.completedAt), "nextOccurrenceID": id(t.nextOccurrenceID), "sortOrder": t.sortOrder, "updatedAt": stamp(t.updatedAt)]
         if let tracking = t.progressTracking { payload["progressTracking"] = tracking }
         if let started = t.startedAt { payload["startedAt"] = stamp(started) }
+        if let created = t.createdAt { payload["createdAt"] = stamp(created) }
         if t.isNote == true { payload["isNote"] = true }
         if let icon = t.noteIcon { payload["noteIcon"] = icon }
         if t.locked == true { payload["locked"] = true }
@@ -269,6 +270,7 @@ import SwiftData
                 guard let id = value["id"], UUID(uuidString: id) != nil else { return nil }
                 return NotePhoto(id: id.lowercased(), position: value["position"], wrap: value["wrap"])
             }
+            t.createdAt = date("createdAt")
             t.completedAt = date("completedAt"); t.nextOccurrenceID = uid("nextOccurrenceID"); t.sortOrder = p["sortOrder"] as? Int ?? 0; t.updatedAt = date("updatedAt") ?? .now
         case "habits":
             let old = try context.fetch(FetchDescriptor<Habit>(predicate: #Predicate { $0.id == uuid })).first

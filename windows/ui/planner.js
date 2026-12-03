@@ -107,6 +107,61 @@
       { id: "completed", name: "Completed", items: entries.filter((e) => e.completedDay) },
     ].filter((group) => group.items.length);
   }
+  /** The Tasks page's sort choices, in menu order. */
+  const TASK_SORTS = [
+    ["date", "By date"],
+    ["added", "Recently added"],
+    ["rule", "By @rule"],
+    ["title", "By title"],
+    ["manual", "As arranged"],
+  ];
+  /** When a task was added: `createdAt`, else a desktop task's first sortOrder (a timestamp), else unknown (0). */
+  const addedAt = (task) => task.createdAt || (task.sortOrder > 1e12 ? task.sortOrder : 0);
+  /** A task's place in time for "By date": timed tasks at their time, all-day ones at the start of their day. */
+  const dateValue = (task, day) =>
+    task.hasTime && task.dueDate
+      ? new Date(task.dueDate).getTime()
+      : day
+        ? new Date(day + "T00:00:00").getTime()
+        : Infinity;
+  /**
+   * Orders tasks for the Tasks page (open before finished). `day(task)` is the task's planned day key.
+   * date: soonest first, undated last; added: newest first; title: A–Z; manual and rule: as arranged.
+   */
+  function sortTasks(tasks, sort, day) {
+    const by = {
+      date: (a, b) => dateValue(a, day(a)) - dateValue(b, day(b)),
+      added: (a, b) => addedAt(b) - addedAt(a),
+      title: (a, b) => (a.title || "").localeCompare(b.title || ""),
+    }[sort];
+    const arranged = (a, b) => (a.sortOrder || 0) - (b.sortOrder || 0);
+    return [...tasks].sort((a, b) => !!a.completedAt - !!b.completedAt || (by ? by(a, b) : 0) || arranged(a, b));
+  }
+  /**
+   * Open tasks grouped by their first @tag: tags with a rule first (in rule order), then other tags A–Z,
+   * then "No @tag", then Completed. `tags(title)` gives a title's tags in order. Each group keeps the
+   * order of `tasks`.
+   */
+  function ruleGroups(tasks, rules, tags) {
+    const ruled = [...new Set(rules.map((rule) => rule.tag))];
+    const first = (task) => tags(task.title || "")[0] ?? null;
+    const open = tasks.filter((task) => !task.completedAt);
+    const found = [...new Set(open.map(first).filter(Boolean))];
+    const order = [
+      ...ruled.filter((tag) => found.includes(tag)),
+      ...found.filter((tag) => !ruled.includes(tag)).sort(),
+    ];
+    return [
+      ...order.map((tag) => ({
+        id: "tag:" + tag,
+        name: "@" + tag,
+        ruled: ruled.includes(tag),
+        items: open.filter((task) => first(task) === tag),
+      })),
+      { id: "untagged", name: "No @tag", ruled: false, items: open.filter((task) => !first(task)) },
+      { id: "completed", name: "Completed", ruled: false, items: tasks.filter((task) => task.completedAt) },
+    ].filter((group) => group.items.length);
+  }
   // Category suggestions. Mirrors ios/Shared/CategorySuggestion.swift; cases in
   // shared/test-cases/category-suggestions.json.
   const STOP_WORDS = new Set(
@@ -226,6 +281,9 @@
     setProgress,
     dateGroup,
     taskGroups,
+    TASK_SORTS,
+    sortTasks,
+    ruleGroups,
     suggestCategory,
     SOMEDAY_LIST_ID,
     onDay,

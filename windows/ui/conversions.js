@@ -45,6 +45,7 @@
         completedAt: null,
         nextOccurrenceID: null,
         sortOrder: now,
+        createdAt: now,
       };
       // Only habits repeat. A restored task is always one-off.
       payload = { ...payload, recurrenceRule: "", nextOccurrenceID: null };

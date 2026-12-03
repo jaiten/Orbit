@@ -1,6 +1,9 @@
 // A permanent home for dated, undated and Someday tasks.
 let taskScope = "all",
-  taskSort = "date",
+  // Kept between launches; an unknown stored value falls back to By date.
+  taskSort = OrbitPlanner.TASK_SORTS.some(([key]) => key === localStorage.getItem("taskSort"))
+    ? localStorage.getItem("taskSort")
+    : "date",
   taskSearch = "";
 function renderTasks(tasks) {
   const current = today(),
@@ -18,30 +21,31 @@ function renderTasks(tasks) {
         (taskScope === "someday" && (!date || task.listID === SOMEDAY)))
     );
   });
-  filtered.sort(
-    (a, b) =>
-      !!a.completedAt - !!b.completedAt ||
-      (taskSort === "title"
-        ? a.title.localeCompare(b.title)
-        : taskSort === "manual"
-          ? (a.sortOrder || 0) - (b.sortOrder || 0)
-          : (taskDate(a) || "9999").localeCompare(taskDate(b) || "9999")),
-  );
+  const sorted = OrbitPlanner.sortTasks(filtered, taskSort, taskDate);
   // Grouped as on iPhone: Someday, tasks with no category by day, then each category.
   const active = activeSomedayTags(current);
-  const entries = filtered.map((task) => ({
+  const entries = sorted.map((task) => ({
     ...planItem(task),
     listID: task.listID,
     task,
     showing: task.listID === SOMEDAY && [...OrbitSomedayRules.tags(task.title || "")].some((tag) => active.has(tag)),
   }));
-  const groups = OrbitPlanner.taskGroups(entries, orderedLists("tasks"), current)
-    .map(({ id, name, items }) => {
-      const tasks = items.map((entry) => entry.task);
-      return id === "completed"
+  // "By @rule" lists tasks under their first @tag instead of by day and category.
+  const grouped =
+    taskSort === "rule"
+      ? OrbitPlanner.ruleGroups(sorted, somedayRules(), (title) =>
+          [...OrbitSomedayRules.tagRanges(title)].map((range) => range.tag),
+        )
+      : OrbitPlanner.taskGroups(entries, orderedLists("tasks"), current).map((group) => ({
+          ...group,
+          items: group.items.map((entry) => entry.task),
+        }));
+  const groups = grouped
+    .map(({ id, name, items: tasks }) =>
+      id === "completed"
         ? `<details class="completed-tasks"><summary>Completed (${tasks.length})</summary>${checklist(tasks)}</details>`
-        : sectionLabel(esc(name), String(tasks.length)) + checklist(tasks);
-    })
+        : sectionLabel(esc(name), String(tasks.length)) + checklist(tasks),
+    )
     .join("");
   return `<div class="narrow wide"><header class="page-head"><h1>Tasks</h1><input id="task-search" type="search" aria-label="Search tasks" placeholder="Search tasks" value="${esc(taskSearch)}" /></header>
     <div class="tasks-controls">${macPicker(
@@ -60,11 +64,7 @@ function renderTasks(tasks) {
     ${macPicker(
       "task-sort",
       "Sort tasks",
-      [
-        ["date", "By date"],
-        ["title", "By title"],
-        ["manual", "As arranged"],
-      ],
+      OrbitPlanner.TASK_SORTS,
       taskSort,
     )}<button class="quiet-control" data-new-list>New category</button></div>
     ${groups || '<p class="empty">No tasks in this view.</p>'}<div class="capture-dock">${addField()}</div></div>`;
@@ -82,6 +82,7 @@ function bindTasks() {
     },
     "task-sort": (value) => {
       taskSort = value;
+      localStorage.setItem("taskSort", value);
       render();
     },
   });

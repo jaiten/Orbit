@@ -293,9 +293,34 @@ const path = require("node:path");
     await p.evaluate(() => refreshCalendarDay());
     assert.equal(await p.locator(".upcoming-row", { hasText: "Ending soon" }).count(), 0);
     assert.equal(await p.evaluate(() => document.activeElement.id), "inline-task-input");
+
+    // 6. Tasks can be sorted By @rule (grouped under each @tag) and Recently added; the choice is kept.
+    await p.locator('[data-page="tasks"]').click();
+    await p.locator("#task-sort").click();
+    await p.locator('[data-picker="task-sort"] [role=option]', { hasText: "By @rule" }).click();
+    const remote = p.locator(".section-label", { hasText: "@remote" });
+    await remote.waitFor();
+    assert.match(await remote.evaluate((label) => label.nextElementSibling.textContent), /Deep work/);
+    assert.equal(await p.evaluate(() => localStorage.getItem("taskSort")), "rule");
+    await p.evaluate(async () => {
+      await window.orbit.put("tasks/newest", {
+        id: "newest",
+        title: "Just added",
+        localDate: null,
+        sortOrder: 0,
+        createdAt: Date.now() + 1000,
+        updatedAt: Date.now(),
+      });
+      await load(true);
+    });
+    await p.locator("#task-sort").click();
+    await p.locator('[data-picker="task-sort"] [role=option]', { hasText: "Recently added" }).click();
+    await p.waitForFunction(() =>
+      document.querySelector("#content .check-list [data-flip]")?.textContent.includes("Just added"),
+    );
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events",
+      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting",
     );
   } finally {
     await browser.close();

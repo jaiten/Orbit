@@ -73,6 +73,12 @@
 
       <div id="sidebar-lists" class="sidebar-lists"></div>
       <button id="new-list" class="quiet-add">+ New section</button>
+      <!-- An update waiting to install sits above the sync and settings buttons. -->
+      <button id="restart-update" class="restart-update" hidden aria-label="Update ready — click to restart">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1" /></svg
+        ><span><strong>Update</strong><small>Restart</small></span>
+      </button>
       <div class="sidebar-footer">
         <button id="sync-status" class="sync-status" aria-label="Sync status" title="Saved locally">
           <span id="sync-dot" aria-hidden="true"></span><span id="sync-text">Saved locally</span></button
@@ -91,11 +97,6 @@
           </svg>
         </button>
       </div>
-      <button id="restart-update" class="restart-update" hidden aria-label="Update ready — click to restart">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1" /></svg
-        ><span><strong>Update</strong><small>Restart</small></span>
-      </button>
     </aside>
     <main>
       <div class="page">

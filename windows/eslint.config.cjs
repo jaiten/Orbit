@@ -68,6 +68,7 @@ const shared = Object.fromEntries(
     "renderToday",
     "todayWidgetPlan",
     "refreshMacWidgets",
+    "widgetRange",
     "actionBusy",
     "focusTimer",
     "renderTasks",

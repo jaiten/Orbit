@@ -819,6 +819,8 @@ function newTask(title, date) {
     completedAt: null,
     nextOccurrenceID: null,
     sortOrder: Date.now(),
+    // When the task was added ("Recently added" on Tasks). Synced; iPhone keeps it too.
+    createdAt: Date.now(),
     updatedAt: Date.now(),
   };
 }
@@ -1320,6 +1322,7 @@ function openRowMenu(e) {
     }
     if (item.localDate || (item.hasTime && item.dueDate)) entries.push(calendarEntry(item));
     for (const tag of titleRuleTags(item.title)) entries.push([`Open @${tag} rule`, () => openSomedayRule(tag)]);
+    entries.push(["Make it a Habit", () => action(() => moveItem("tasks", item))]);
     entries.push(["Make it a Note", () => action(() => put("tasks", taskToNote(item)))]);
   }
   if (kind === "task" || kind === "note") entries.push(["Delete", () => action(() => put("tasks", item, true))]);

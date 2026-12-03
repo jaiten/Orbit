@@ -411,6 +411,10 @@ const fs = require("node:fs");
   assert.equal(await p.locator("#home-update").isVisible(), true);
   assert.match(await p.locator("#restart-update").innerText(), /^Update\s*Restart$/);
   assert.ok((await p.locator("#restart-update").boundingBox()).height <= 32, "The update button is one slim line");
+  const banner = await p.locator("#restart-update").boundingBox(),
+    footer = await p.locator(".sidebar-footer").boundingBox();
+  assert.ok(banner.y + banner.height <= footer.y + 1, "The update sits above the sync and settings buttons");
+  assert.ok(footer.y - (banner.y + banner.height) < 12, "and right above them");
   await p.locator("#home-update").click();
   assert.equal(await p.evaluate(() => window.updateInstalls), 0, "Restart discarded an unfinished task draft");
   await p.keyboard.press("Control+6");
