@@ -119,6 +119,8 @@ const shared = Object.fromEntries(
     "bindPaneLayout",
     "resizeNoteFields",
     "selectRow",
+    "selectionItem",
+    "listNamed",
     "weekStart",
     "habitLogs",
     "dueOn",

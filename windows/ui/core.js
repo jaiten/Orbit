@@ -1309,9 +1309,13 @@ function openRowMenu(e) {
   // Right-clicking one of several selected rows acts on the whole selection.
   if (selectedRows.size > 1 && selectedRows.has(`${kind}:${id}`)) {
     const box = e.currentTarget.getBoundingClientRect();
+    // Only plain tasks can be gathered into a category (not notes or habits).
+    const tasks = [...selectedRows].filter((key) => key.startsWith("task:")).map(selectionItem);
+    const allTasks = tasks.length === selectedRows.size && tasks.every((t) => t && !t.isNote);
     showMenu(
       [
         [`Copy ${selectedRows.size} items`, () => copySelected()],
+        ...(allTasks ? [[`Merge ${tasks.length} tasks into a category…`, () => openList(null, "tasks", tasks)]] : []),
         ["Clear selection", () => (selectedRows.clear(), refreshSelection())],
       ],
       e.clientX || box.left + 24,

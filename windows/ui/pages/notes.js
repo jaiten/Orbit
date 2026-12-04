@@ -790,9 +790,12 @@ function bindNoteDrops() {
   });
 }
 
-let listEditingKind = "notes";
-function openList(id, kind = page === "tasks" ? "tasks" : "notes") {
+let listEditingKind = "notes",
+  mergingTasks = null;
+/** With tasks, the dialog asks for a name and gathers them into that category (new, or one with that name). */
+function openList(id, kind = page === "tasks" ? "tasks" : "notes", tasks = null) {
   listEditingKind = kind;
+  mergingTasks = tasks?.length ? tasks : null;
   $("#list-delete-confirm").hidden = true;
   editingList = rows("lists").find((l) => l.id === id) || null;
   const f = $("#list-form");
@@ -810,6 +813,8 @@ function openList(id, kind = page === "tasks" ? "tasks" : "notes") {
       : editingList
         ? "Edit Category"
         : "New Category";
+  if (mergingTasks) $("#list-editor-title").textContent = `Merge ${mergingTasks.length} Tasks into a Category`;
+  $("#list-form button.primary").textContent = mergingTasks ? "Merge" : "Save";
   openDialog($("#list-editor"));
   f.elements.name.focus();
 }
@@ -822,6 +827,7 @@ $("#list-form").onsubmit = (e) => {
   void saveListForm(f);
 };
 async function saveListForm(f) {
+  if (mergingTasks) return mergeIntoCategory(f.elements.name.value.trim(), f.elements.color.value);
   const lockWanted = listEditingKind === "notes" && f.elements.locked.checked;
   const wasLocked = editingList?.locked === true;
   // Locking needs a password to exist; removing a lock needs it entered.
@@ -842,6 +848,25 @@ async function saveListForm(f) {
     $("#list-editor").close();
   });
 }
+/** Moves the selected tasks into the category with that name, creating it if there is none. */
+async function mergeIntoCategory(name, color) {
+  const tasks = mergingTasks;
+  await action(async () => {
+    const { id, change } = listNamed(name);
+    if (change) change.payload.color = color;
+    const now = Date.now();
+    await saveTasks(
+      tasks.map((t) => ({ ...t, listID: id, updatedAt: now })),
+      change ? [change] : [],
+    );
+    mergingTasks = null;
+    $("#list-editor").close();
+    selectedRows.clear();
+    refreshSelection();
+    showNotice(`Moved ${tasks.length} tasks to ${name}`, { dismissAfter: 2500 });
+  });
+}
+$("#list-editor").addEventListener("close", () => (mergingTasks = null));
 $("#delete-list").onclick = () => {
   $("#list-delete-confirm").hidden = false;
 };

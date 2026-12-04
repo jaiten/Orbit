@@ -415,9 +415,27 @@ const path = require("node:path");
     await icloud.getByText("Work", { exact: true }).click();
     await p.waitForFunction(() => rows("calendars").find((c) => c.id === "work")?.shown === false);
     await p.locator("#calendar-dropdown[open] summary", { hasText: /\d+ of \d+ shown/ }).waitFor();
+
+    // 12. Selecting tasks and right-clicking one merges them into a category, asking for its name.
+    await p.locator('[data-page="today"]').click();
+    for (const id of ["sort-a", "sort-b"]) {
+      await p.locator(`[data-row-menu="task:${id}"]`).click({ button: "right" });
+      await p.getByRole("menuitem", { name: "Select item" }).click();
+    }
+    await p.locator("#selection-count", { hasText: "2 selected" }).waitFor();
+    await p.locator('[data-row-menu="task:sort-b"]').click({ button: "right" });
+    await p.getByRole("menuitem", { name: "Merge 2 tasks into a category…" }).click();
+    await p.locator("#list-editor-title", { hasText: "Merge 2 Tasks into a Category" }).waitFor();
+    await p.locator("#list-form [name=name]").fill("Chores");
+    await p.locator("#list-form button.primary", { hasText: "Merge" }).click();
+    await p.waitForFunction(() => {
+      const chores = rows("lists").find((l) => l.name === "Chores" && l.kind === "tasks");
+      return chores && ["sort-a", "sort-b"].every((id) => rows("tasks").find((t) => t.id === id)?.listID === chores.id);
+    });
+    assert.equal(await p.locator("#selection-bar").isHidden(), true);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps, Today sort, calendar dropdown",
+      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps, Today sort, calendar dropdown, merge into category",
     );
   } finally {
     await browser.close();
