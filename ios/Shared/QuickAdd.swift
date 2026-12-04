@@ -13,6 +13,8 @@ struct QuickAddResult: Equatable {
     var list: String?
     /// The task's due date from "due friday" (YYYY-MM-DD), apart from the day it is planned for.
     var deadline: String? = nil
+    /// "Christmas shopping: mum, dad, sisters": the task's steps, from a list after a colon.
+    var steps: [String] = []
 }
 
 /// Which day plain text lands on: today, the day being viewed, or no day when adding to a list.
@@ -113,7 +115,9 @@ enum QuickAdd {
 
         // A bare hour: "@6", "at 6", or a number ending the line ("gym 6"). Read after the date words,
         // so "jan 6" stays a date. On today it means the next 6 o'clock; on other days 7–11 is morning, 12–6 afternoon.
-        if time == nil, let m = text.take(#"\s(?:@|at\s+)(1[0-2]|0?[1-9])(?::([0-5]\d))?(?=\s)"#) ?? text.take(#"(?<=\S)\s+(1[0-2]|[1-9])\s*$"#) {
+        // A number after words like "chapter" or "page" stays in the title ("Read chapter 3").
+        let counted = text.value.range(of: #"(?i)(?:^|\s)(?:chapter|ch|page|pg|part|step|level|lesson|unit|module|episode|ep|season|week|day|round|set|sets|room|floor|grade|year|no|number|version|ticket|issue|act|book|volume|vol|track|x)\s+(1[0-2]|[1-9])\s*$"#, options: .regularExpression) != nil
+        if time == nil, let m = text.take(#"\s(?:@|at\s+)(1[0-2]|0?[1-9])(?::([0-5]\d))?(?=\s)"#) ?? (counted ? nil : text.take(#"(?<=\S)\s+(1[0-2]|[1-9])\s*$"#)) {
             let hour = Int(m[1]!)! % 12, minute = m.count > 2 ? (m[2].flatMap { Int($0) } ?? 0) : 0
             let morning = hour * 60 + minute, afternoon = morning + 720
             let onToday: Bool
@@ -129,25 +133,39 @@ enum QuickAdd {
             }
         }
 
-        let title = text.value.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        var title = text.value.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: #"\s(?:on|at|by)$"#, with: "", options: [.regularExpression, .caseInsensitive])
         if let schedule { return QuickAddResult(kind: .habit, title: title, date: nil, time: time, schedule: schedule, list: list) }
-        if someday || conditional { return QuickAddResult(kind: .task, title: title, date: nil, time: nil, someday: true, list: list, deadline: deadline) }
+        let (head, steps) = splitSteps(title)
+        title = head
+        if someday || conditional { return QuickAddResult(kind: .task, title: title, date: nil, time: nil, someday: true, list: list, deadline: deadline, steps: steps) }
         if date == nil {
             var fallback = defaultDay
             // Adding to a list: without date words the task stays in the list, undated.
             if fallback == .undated {
-                if time == nil { return QuickAddResult(kind: .task, title: title, date: nil, time: nil, list: list, deadline: deadline) }
+                if time == nil { return QuickAddResult(kind: .task, title: title, date: nil, time: nil, list: list, deadline: deadline, steps: steps) }
                 fallback = .today
             }
-            if case .day(let key) = fallback { return QuickAddResult(kind: .task, title: title, date: key, time: time, list: list, deadline: deadline) }
+            if case .day(let key) = fallback { return QuickAddResult(kind: .task, title: title, date: key, time: time, list: list, deadline: deadline, steps: steps) }
             date = today
             // A bare time that has already passed today means tomorrow.
             let minutes = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
             if let time, time < minutes { date = adding(.day, 1) }
         }
-        return QuickAddResult(kind: .task, title: title, date: PlannerLogic.dayKey(date!, calendar: calendar), time: time, list: list, deadline: deadline)
+        return QuickAddResult(kind: .task, title: title, date: PlannerLogic.dayKey(date!, calendar: calendar), time: time, list: list, deadline: deadline, steps: steps)
+    }
+
+    /// "Christmas shopping: mum, dad, sisters" → the title and its steps. Needs ": " and at least two items
+    /// separated by commas, so "Read: chapter 3" and links stay whole. A leading "and " is dropped.
+    static func splitSteps(_ title: String) -> (title: String, steps: [String]) {
+        guard let colon = title.range(of: ": ") else { return (title, []) }
+        let head = title[..<colon.lowerBound].trimmingCharacters(in: .whitespaces)
+        let steps = title[colon.upperBound...].split(separator: ",").map { item in
+            item.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^and\s+"#, with: "", options: [.regularExpression, .caseInsensitive])
+        }.filter { !$0.isEmpty }
+        guard !head.isEmpty, steps.count >= 2 else { return (title, []) }
+        return (head, steps)
     }
 
     /// Text for the preview chip, e.g. "Habit · Weekdays · 7:00 AM" or "Task · Tomorrow · 6:00 PM · List: Personal".
@@ -160,8 +178,9 @@ enum QuickAdd {
         }
         let list = result.list.map { "List: " + $0 }
         if result.kind == .habit { return (["Habit", HabitRules.label(result.schedule ?? "DAILY")] + [clock].compactMap { $0 }).joined(separator: " · ") }
-        if result.someday { return (["Someday"] + [list].compactMap { $0 }).joined(separator: " · ") }
-        guard let day = result.date else { return (["Task", "Someday"] + [list].compactMap { $0 }).joined(separator: " · ") }
+        let steps: String? = result.steps.isEmpty ? nil : "\(result.steps.count) steps"
+        if result.someday { return (["Someday"] + [steps, list].compactMap { $0 }).joined(separator: " · ") }
+        guard let day = result.date else { return (["Task", "Someday"] + [steps, list].compactMap { $0 }).joined(separator: " · ") }
         let today = PlannerLogic.dayKey(now, calendar: calendar)
         let tomorrow = PlannerLogic.dayKey(calendar.date(byAdding: .day, value: 1, to: now)!, calendar: calendar)
         let label = day == today ? "Today" : day == tomorrow ? "Tomorrow"
@@ -170,7 +189,7 @@ enum QuickAdd {
             "Due " + (key == today ? "today" : key == tomorrow ? "tomorrow"
                 : (HabitRules.date(key).map { $0.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "UTC")!).weekday(.abbreviated).month(.abbreviated).day()) } ?? key))
         }
-        return (["Task", label] + [clock, due, list].compactMap { $0 }).joined(separator: " · ")
+        return (["Task", label] + [clock, due, steps, list].compactMap { $0 }).joined(separator: " · ")
     }
 
     /// The local start of a parsed day, plus its time when there is one.

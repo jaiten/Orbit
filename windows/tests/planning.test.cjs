@@ -23,6 +23,7 @@ test("the preview chip says what will be created", () => {
   );
   assert.equal(describe(parse("learn piano someday", null, now), now, "en-US"), "Someday");
   assert.equal(describe(parse("Buy milk", null, now), now, "en-US"), "Task · Today");
+  assert.equal(describe(parse("Gifts: mum, dad, sis", null, now), now, "en-US"), "Task · Today · 3 steps");
   assert.equal(describe(parse("", null, now), now, "en-US"), "");
 });
 

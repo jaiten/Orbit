@@ -20,6 +20,7 @@ import SwiftData
             let task = PlannerTask(title: result.title, dueDate: start, hasTime: start != nil && result.time != nil, listID: try list(for: result, viewing: listID, in: context))
             task.notes = notes
             task.deadline = result.deadline
+            task.subtasks = result.steps.map { Subtask(id: UUID(), title: $0, completed: false) }
             // Start & finish, learned from similar earlier tasks (or a rule word): on from the second time.
             if TaskProgress.learned(for: result.title, in: context) == .auto { task.progressTracking = true }
             context.insert(task)

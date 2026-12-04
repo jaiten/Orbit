@@ -1,5 +1,5 @@
 {
-  "description": "Quick add phrases. Run by windows/tests/planning.test.cjs and ios/Tests/SharedCaseTests.swift. 'now' is local wall-clock time; date is a local calendar day, time is minutes after midnight. defaultDate is the day the user is viewing (omitted on Today). defaultDate 'undated' means the user is adding to a list: without date words the task stays undated. An @word with no Someday visibility rule stays in the title. `deadline` is the task's due date from \"due …\" (null when none). A case may set its own \"now\". A bare hour (\"gym 6\", \"@6\", \"at 6\") on today is the next such time; on other days and for habits 7-11 is morning and 12-6 afternoon.",
+  "description": "Quick add phrases. Run by windows/tests/planning.test.cjs and ios/Tests/SharedCaseTests.swift. 'now' is local wall-clock time; date is a local calendar day, time is minutes after midnight. defaultDate is the day the user is viewing (omitted on Today). defaultDate 'undated' means the user is adding to a list: without date words the task stays undated. An @word with no Someday visibility rule stays in the title. `deadline` is the task's due date from \"due …\" (null when none). A case may set its own \"now\". A bare hour (\"gym 6\", \"@6\", \"at 6\") on today is the next such time; on other days and for habits 7-11 is morning and 12-6 afternoon. \"Title: a, b, c\" (a colon, a space, and two or more items separated by commas) makes a task with those steps.",
   "now": "2026-10-20T12:00:00",
   "cases": [
     {
@@ -494,6 +494,77 @@
       "expect": {
         "kind": "task",
         "title": "6",
+        "date": "2026-10-20",
+        "time": null
+      }
+    },
+    {
+      "input": "Christmas shopping: mum, dad, sisters, and cousin",
+      "expect": {
+        "kind": "task",
+        "title": "Christmas shopping",
+        "date": "2026-10-20",
+        "time": null,
+        "steps": [
+          "mum",
+          "dad",
+          "sisters",
+          "cousin"
+        ]
+      }
+    },
+    {
+      "input": "Pack: passport, charger tomorrow",
+      "expect": {
+        "kind": "task",
+        "title": "Pack",
+        "date": "2026-10-21",
+        "time": null,
+        "steps": [
+          "passport",
+          "charger"
+        ]
+      }
+    },
+    {
+      "input": "Read: chapter 3",
+      "expect": {
+        "kind": "task",
+        "title": "Read: chapter 3",
+        "date": "2026-10-20",
+        "time": null,
+        "steps": []
+      }
+    },
+    {
+      "input": "Check https://example.com, then reply",
+      "expect": {
+        "kind": "task",
+        "title": "Check https://example.com, then reply",
+        "date": "2026-10-20",
+        "time": null,
+        "steps": []
+      }
+    },
+    {
+      "input": "Gifts: mum, dad someday",
+      "expect": {
+        "kind": "task",
+        "title": "Gifts",
+        "date": null,
+        "time": null,
+        "someday": true,
+        "steps": [
+          "mum",
+          "dad"
+        ]
+      }
+    },
+    {
+      "input": "Watch episode 4",
+      "expect": {
+        "kind": "task",
+        "title": "Watch episode 4",
         "date": "2026-10-20",
         "time": null
       }

@@ -219,7 +219,11 @@ function quickRecords(result) {
   listID = listID || suggestedCategory(result, listID)?.id || null;
   if (result.someday) listID = SOMEDAY;
   if (listID === SOMEDAY && result.date) listID = null;
-  const task = { ...newTask(result.title, result.date), listID };
+  const task = {
+    ...newTask(result.title, result.date),
+    listID,
+    subtasks: (result.steps || []).map((title) => ({ id: crypto.randomUUID(), title, completed: false })),
+  };
   if (result.deadline) task.deadline = result.deadline;
   // Start & finish, learned from similar earlier tasks (or a rule word): on from the second time.
   if (learnedProgress(result.title) === "auto") task.progressTracking = true;

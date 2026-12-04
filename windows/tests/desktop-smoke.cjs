@@ -285,6 +285,10 @@ const remove = (folder) => {
     await p.getByRole("heading", { name: "Account" }).waitFor();
     await p.getByRole("button", { name: "Dismiss message" }).click();
     await p.locator('[data-page="today"]').click();
+    // "Title: a, b" makes a task with steps, each ticked under it.
+    await quickAdd("Gifts: Mum, Dad", "Task · Today · 2 steps");
+    await p.getByRole("checkbox", { name: "Complete step Mum", exact: true }).waitFor();
+    await p.getByRole("checkbox", { name: "Complete step Dad", exact: true }).waitFor();
     for (const title of ["Wash car", "Call Mom"]) {
       await quickAdd(title);
       await p.getByRole("checkbox", { name: "Complete " + title, exact: true }).waitFor();

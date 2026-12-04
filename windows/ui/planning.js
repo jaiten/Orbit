@@ -118,9 +118,15 @@ const OrbitPlanning = (() => {
 
     // A bare hour: "@6", "at 6", or a number ending the line ("gym 6"). Read after the date words,
     // so "jan 6" stays a date. On today it means the next 6 o'clock; on other days 7–11 is morning, 12–6 afternoon.
+    // A number after words like "chapter" or "page" stays in the title ("Read chapter 3").
+    const counted =
+      /(?:^|\s)(?:chapter|ch|page|pg|part|step|level|lesson|unit|module|episode|ep|season|week|day|round|set|sets|room|floor|grade|year|no|number|version|ticket|issue|act|book|volume|vol|track|x)\s+(1[0-2]|[1-9])\s*$/i.test(
+        text,
+      );
     const bare =
       time === null &&
-      (take(/\s(?:@|at\s+)(1[0-2]|0?[1-9])(?::([0-5]\d))?(?=\s)/i) || take(/(?<=\S)\s+(1[0-2]|[1-9])\s*$/));
+      (take(/\s(?:@|at\s+)(1[0-2]|0?[1-9])(?::([0-5]\d))?(?=\s)/i) ||
+        (!counted && take(/(?<=\S)\s+(1[0-2]|[1-9])\s*$/)));
     if (bare) {
       const morning = (Number(bare[1]) % 12) * 60 + Number(bare[2] || 0),
         afternoon = morning + 720;
@@ -134,23 +140,42 @@ const OrbitPlanning = (() => {
       else time = Number(bare[1]) % 12 >= 7 ? morning : afternoon;
     }
 
-    const title = text
+    let title = text
       .replace(/\s+/g, " ")
       .trim()
       .replace(/\s(?:on|at|by)$/i, "");
     if (schedule) return { kind: "habit", title, schedule, time, date: null, someday: false, list };
+    const split = splitSteps(title);
+    title = split.title;
+    const steps = split.steps;
     if (someday || rules.conditional)
-      return { kind: "task", title, date: null, time: null, schedule: null, someday: true, list, deadline };
+      return { kind: "task", title, date: null, time: null, schedule: null, someday: true, list, deadline, steps };
     if (!date) {
       // Adding to a list: without date words the task stays in the list, undated.
       if (defaultDate === "undated" && time === null)
-        return { kind: "task", title, date: null, time, schedule: null, someday, list, deadline };
+        return { kind: "task", title, date: null, time, schedule: null, someday, list, deadline, steps };
       if (defaultDate === "undated") defaultDate = null;
       date = defaultDate ? new Date(defaultDate + "T12:00:00") : today;
       // A bare time that has already passed today means tomorrow.
       if (!defaultDate && time !== null && time < now.getHours() * 60 + now.getMinutes()) date = addDays(today, 1);
     }
-    return { kind: "task", title, date: key(date), time, schedule: null, someday, list, deadline };
+    return { kind: "task", title, date: key(date), time, schedule: null, someday, list, deadline, steps };
+  }
+
+  /**
+   * "Christmas shopping: mum, dad, sisters" → the title and its steps. Needs ": " and at least two items
+   * separated by commas, so "Read: chapter 3" and links stay whole. A leading "and " is dropped.
+   */
+  function splitSteps(title) {
+    const colon = title.indexOf(": ");
+    if (colon < 0) return { title, steps: [] };
+    const head = title.slice(0, colon).trim();
+    const steps = title
+      .slice(colon + 2)
+      .split(",")
+      .map((item) => item.trim().replace(/^and\s+/i, ""))
+      .filter(Boolean);
+    return head && steps.length >= 2 ? { title: head, steps } : { title, steps: [] };
   }
 
   /** Text for the preview chip, e.g. "Habit · Weekdays · 7:00 AM" or "Task · Tomorrow · 6:00 PM · #work". */
@@ -169,8 +194,10 @@ const OrbitPlanning = (() => {
             .replace(/\u202f/g, " "); // Some formats use a narrow no-break space before AM/PM.
     const labels = { DAILY: "Daily", WEEKDAYS: "Weekdays", WEEKENDS: "Weekends", WEEKLY: "Weekly" };
     if (result.kind === "habit") return ["Habit", labels[result.schedule], clock].filter(Boolean).join(" · ");
-    if (result.someday) return ["Someday", result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
-    if (!result.date) return ["Task", "Someday", result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
+    const steps = result.steps?.length ? `${result.steps.length} steps` : "";
+    if (result.someday) return ["Someday", steps, result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
+    if (!result.date)
+      return ["Task", "Someday", steps, result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
     const today = key(now),
       tomorrow = key(addDays(now, 1));
     const day =
@@ -195,7 +222,7 @@ const OrbitPlanning = (() => {
                 day: "numeric",
               }))
       : "";
-    return ["Task", day, clock, due, result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
+    return ["Task", day, clock, due, steps, result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
   }
 
   return { parse, describe, expand };
