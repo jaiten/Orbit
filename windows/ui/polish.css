@@ -3290,3 +3290,53 @@ body[data-view="calendar"] .cal-more {
   color: var(--muted);
   text-decoration: line-through;
 }
+
+/* Settings → Calendar: every calendar in one dropdown, grouped by account. */
+.calendar-dropdown {
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: var(--radius-input);
+  background: var(--surface);
+}
+.calendar-dropdown > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+.calendar-dropdown > summary::-webkit-details-marker {
+  display: none;
+}
+.calendar-dropdown > summary small {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 12px;
+}
+.calendar-dropdown > summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 160ms ease;
+}
+.calendar-dropdown[open] > summary::after {
+  transform: rotate(225deg) translateY(-2px);
+}
+.calendar-dropdown-body {
+  display: grid;
+  padding: 4px 14px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+}
+.calendar-dropdown-body .linked-account {
+  margin: 10px 0 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .calendar-dropdown > summary::after {
+    transition: none;
+  }
+}

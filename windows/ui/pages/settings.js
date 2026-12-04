@@ -64,7 +64,14 @@ applyCaptureHidden(localStorage.getItem("captureHidden") === "true");
 const calendarToggle = (calendar, attribute, subtitle) =>
   `<label class="toggle calendar-toggle" data-event-color="${/^#[0-9a-f]{6}$/i.test(calendar.color || "") ? calendar.color : "var(--muted)"}"><input type="checkbox" ${attribute}="${esc(calendar.id)}" ${calendar.shown === false ? "" : "checked"} /><span class="calendar-name"><i></i><span>${esc(calendar.title)}${subtitle ? `<small>${esc(subtitle)}</small>` : ""}</span></span></label>`;
 
-/** Settings → Calendar: Google and Microsoft accounts linked on this device, then the calendars the iPhone shares. */
+/** Whether Settings → Calendar → Your calendars is open; kept across re-renders. */
+let calendarDropdownOpen = false;
+
+/**
+ * Settings → Calendar: every calendar in one dropdown, grouped by account (Google and Microsoft
+ * accounts linked on this device, then calendars shared from the other devices), then the
+ * buttons to connect another account.
+ */
 function calendarList() {
   const { accounts = [], calendars = [], available = {} } = state.linkedCalendars || {};
   const service = { google: "Google", microsoft: "Outlook" };
@@ -88,25 +95,40 @@ function calendarList() {
     )
     .join("");
   // A calendar also connected above is listed there only; turning it off here would hide it on the iPhone too.
-  const apple = sharedCalendars()
-    .filter((calendar) => !calendar.alsoLinked)
-    .sort(
-      (a, b) =>
-        String(a.account || "").localeCompare(String(b.account || "")) ||
-        String(a.title).localeCompare(String(b.title)),
-    );
-  return `<h3>Google & Outlook</h3>
-    <p class="secondary">Connect an account to see and edit its calendars here. Changes are saved straight to the calendar.</p>
-    ${linkedAccounts}
+  const shared = sharedCalendars().filter((calendar) => !calendar.alsoLinked);
+  const sharedGroups = [...new Set(shared.map((calendar) => calendar.account || "Other devices"))]
+    .sort((a, b) => a.localeCompare(b))
+    .map(
+      (account) => `<div class="linked-account">
+        <div class="linked-account-head"><span><strong>${esc(account)}</strong><small>From your other devices</small></span></div>
+        <div class="calendar-toggles">${shared
+          .filter((calendar) => (calendar.account || "Other devices") === account)
+          .sort((a, b) => String(a.title).localeCompare(String(b.title)))
+          .map((calendar) => calendarToggle(calendar, "data-calendar-shown", ""))
+          .join("")}</div>
+      </div>`,
+    )
+    .join("");
+  const all = [
+    ...calendars.filter((calendar) => accounts.some((account) => account.id === calendar.account)),
+    ...shared,
+  ];
+  const shownCount = all.filter((calendar) => calendar.shown !== false).length;
+  const dropdown = all.length
+    ? `<details class="calendar-dropdown" id="calendar-dropdown" ${calendarDropdownOpen ? "open" : ""}>
+        <summary><span>Your calendars</span><small>${shownCount === all.length ? `${all.length} shown` : `${shownCount} of ${all.length} shown`}</small></summary>
+        <div class="calendar-dropdown-body">${linkedAccounts}${sharedGroups}
+          ${shared.length ? '<p class="secondary">Turning off a calendar from another device hides it on every device. Calendars from another computer are read-only here; edits to an iPhone\'s calendars are saved the next time Orbit syncs on that iPhone.</p>' : ""}
+        </div>
+      </details>`
+    : `${linkedAccounts}<p class="secondary">No calendars yet. Connect an account below, or connect calendars in Orbit on your iPhone (Settings → Calendars) or another computer signed in to the same Orbit account.</p>`;
+  return `<h3>Calendars</h3>
+    ${dropdown}
+    <h3>Connect an account</h3>
+    <p class="secondary">Connect Google or Outlook to see and edit its calendars here. Changes are saved straight to the calendar, and the first device to connect a calendar shares it with the rest.</p>
     <div class="fields calendar-connect">${connect}</div>
     <label class="toggle"><input type="checkbox" id="calendar-share-toggle" /> Share these calendars with your other devices</label>
-    ${available.google || available.microsoft ? "" : '<p class="secondary">Calendar sign-in isn\'t set up in this build of Orbit.</p>'}
-    <h3>Calendars from your other devices</h3>
-    ${
-      apple.length
-        ? `<p class="secondary">Calendars connected on your iPhone, Mac or PC, so you only connect each one once: the first device to connect a calendar is its source. Turning one off hides it across devices. Edits to an iPhone's calendars are saved the next time Orbit syncs on that iPhone; calendars from another computer are read-only here.</p><div class="calendar-toggles">${apple.map((calendar) => calendarToggle(calendar, "data-calendar-shown", calendar.account)).join("")}</div>`
-        : '<p class="secondary">Calendars you connect in Orbit on your iPhone (Settings → Calendars) or another computer show here when you sign in to the same Orbit account.</p>'
-    }`;
+    ${available.google || available.microsoft ? "" : '<p class="secondary">Calendar sign-in isn\'t set up in this build of Orbit.</p>'}`;
 }
 
 /** Settings → Sidebar order: drag a row (anywhere but its buttons); the others slide out of the way. */
@@ -354,6 +376,8 @@ function bindSettings() {
       $("#calendar-preferences"),
     );
   applyCalendarStyles($("#calendar-preferences") || document);
+  const calendarDropdown = $("#calendar-dropdown");
+  if (calendarDropdown) calendarDropdown.ontoggle = () => (calendarDropdownOpen = calendarDropdown.open);
   document.querySelectorAll("[data-linked-calendar]").forEach((box) => {
     box.onchange = () =>
       void action(() =>

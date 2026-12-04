@@ -1440,7 +1440,15 @@ function showMenu(entries, x, y) {
           .querySelectorAll(".row-menu-group.open")
           .forEach((other) => other !== group && other.classList.remove("open"));
         group.classList.add("open");
+        fitSubmenu();
       };
+      // A submenu near the bottom of the window opens upward far enough to stay on screen.
+      const fitSubmenu = () => {
+        submenu.style.top = "";
+        const overflow = submenu.getBoundingClientRect().bottom - (window.innerHeight - 8);
+        if (overflow > 0) submenu.style.top = `${-4 - overflow}px`;
+      };
+      group.addEventListener("focusin", fitSubmenu);
       group.onpointerenter = show;
       group.onpointerleave = () => {
         clearTimeout(closing);

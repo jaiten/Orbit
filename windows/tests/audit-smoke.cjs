@@ -374,9 +374,31 @@ const path = require("node:path");
     assert.equal(await p.evaluate(() => rows("tasks").find((t) => t.id === "gifts").completedAt ?? null), null);
     await p.getByRole("checkbox", { name: "Complete step Dad", exact: true }).click();
     await p.waitForFunction(() => !!rows("tasks").find((t) => t.id === "gifts")?.completedAt);
+
+    // 10. Settings → Calendar lists every calendar in one dropdown, grouped by account; it stays
+    // open after turning a calendar off.
+    await p.evaluate(async () => {
+      await window.orbit.put("calendars/work", { id: "work", title: "Work", account: "iCloud", color: "#cc6633" });
+      await window.orbit.put("calendars/family", {
+        id: "family",
+        title: "Family",
+        account: "iCloud",
+        color: "#33aa66",
+      });
+      await load(true);
+    });
+    await p.locator('[data-page="settings"]').click();
+    const calendars = p.locator("#calendar-dropdown");
+    assert.equal(await calendars.evaluate((d) => d.open), false);
+    await calendars.locator("summary").click();
+    const icloud = calendars.locator(".linked-account", { hasText: "iCloud" });
+    await icloud.getByText("Family", { exact: true }).waitFor();
+    await icloud.getByText("Work", { exact: true }).click();
+    await p.waitForFunction(() => rows("calendars").find((c) => c.id === "work")?.shown === false);
+    await p.locator("#calendar-dropdown[open] summary", { hasText: /\d+ of \d+ shown/ }).waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps",
+      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps, calendar dropdown",
     );
   } finally {
     await browser.close();
