@@ -369,6 +369,7 @@ app.whenReady().then(async () => {
     ...updateOptions,
     updater: require("electron-updater").autoUpdater,
     installOnQuit: process.platform === "darwin",
+    nativeUpdater: process.platform === "darwin" ? require("electron").autoUpdater : null,
     enabled: supportsUpdates({
       packaged: app.isPackaged,
       platform: process.platform,

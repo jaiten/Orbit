@@ -18,6 +18,7 @@ class UpdateManager {
     onChange = () => {},
     now = Date.now,
     installWait = INSTALL_WAIT,
+    nativeUpdater = null,
   }) {
     this.updater = updater;
     this.onChange = onChange;
@@ -28,6 +29,11 @@ class UpdateManager {
     this.retry = null;
     this.checking = null;
     this.preparedVersion = null;
+    // Mac: Squirrel installs from its own copy of the update, which it makes when electron-updater hands
+    // the download over. Every later check makes a fresh copy and deletes the last one, so a check just
+    // before restarting left ShipIt pointing at a deleted copy, and Orbit reopened unchanged (0.3.94).
+    // So on Mac the update counts as downloaded only once Squirrel has its copy, and is then left alone.
+    this.native = nativeUpdater;
     this.state = { status: enabled ? "idle" : "unsupported", currentVersion: version, version: null, percent: 0 };
     this.timers = [];
     if (!enabled) return;
@@ -43,7 +49,12 @@ class UpdateManager {
       if (this.state.status !== "downloading") return;
       this.set({ percent: Math.floor(Math.max(0, Math.min(100, Number(percent) || 0))) });
     });
-    updater.on("update-downloaded", (info) => this.set({ status: "downloaded", version: info.version, percent: 100 }));
+    updater.on("update-downloaded", (info) =>
+      this.set({ status: this.native ? "downloading" : "downloaded", version: info.version, percent: 100 }),
+    );
+    nativeUpdater?.on("update-downloaded", () => {
+      if (this.state.version) this.set({ status: "downloaded", percent: 100 });
+    });
     // Keep network errors in Settings, without disrupting planning or exposing download URLs.
     updater.on("error", () => this.set({ status: "error", percent: 0 }));
   }
@@ -61,6 +72,8 @@ class UpdateManager {
     if (this.checking) return this.checking;
     if (["unsupported", "checking", "downloading", "installing"].includes(this.state.status))
       return Promise.resolve(this.snapshot());
+    // Mac keeps the copy Squirrel is ready to install (see the constructor).
+    if (this.native && this.state.status === "downloaded") return Promise.resolve(this.snapshot());
     this.preparedVersion = null;
     this.checking = this.checkLatest().finally(() => {
       this.checking = null;
@@ -101,6 +114,10 @@ class UpdateManager {
 
   async prepareInstall() {
     let update = this.checking ? await this.checking : this.snapshot();
+    if (this.native) {
+      if (update.status === "downloaded") this.preparedVersion = update.version;
+      return update;
+    }
     while (update.status === "downloaded") {
       const version = update.version;
       update = await this.check();

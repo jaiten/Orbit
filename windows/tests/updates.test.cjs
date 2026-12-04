@@ -194,3 +194,37 @@ test("a restart that never quits Orbit offers the update again and checks resume
   f.updater.checkForUpdates = async () => f.updater.emit("update-downloaded", { version: "0.3.6" });
   assert.equal((await f.manager.check()).version, "0.3.6", "Checks resume and find newer releases");
 });
+
+test("Mac waits for Squirrel's copy, then never re-checks it away before the restart", async () => {
+  const updater = new EventEmitter();
+  const native = new EventEmitter();
+  let checks = 0;
+  const installs = [];
+  updater.checkForUpdates = async () => {
+    checks++;
+    updater.emit("update-available", { version: "0.3.9" });
+    updater.emit("update-downloaded", { version: "0.3.9" });
+  };
+  updater.quitAndInstall = (...args) => installs.push(args);
+  const manager = new UpdateManager({
+    updater,
+    nativeUpdater: native,
+    enabled: true,
+    installOnQuit: true,
+    version: "0.3.4",
+  });
+  await manager.check();
+  // electron-updater has the file, but Squirrel has not made its copy yet.
+  assert.equal(manager.snapshot().status, "downloading");
+  assert.equal((await manager.check()).status, "downloading");
+  native.emit("update-downloaded");
+  assert.equal(manager.snapshot().status, "downloaded");
+  // Hourly checks, opening the window, and the Restart button itself leave Squirrel's copy in place.
+  await manager.check();
+  await manager.checkIfDue(0);
+  const prepared = await manager.prepareInstall();
+  assert.equal(prepared.version, "0.3.9");
+  assert.equal(checks, 1);
+  assert.equal(manager.install("0.3.9").status, "installing");
+  assert.deepEqual(installs, [[true, true]]);
+});
