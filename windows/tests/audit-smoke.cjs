@@ -289,9 +289,15 @@ const path = require("node:path");
     });
     await p.locator(".upcoming-row", { hasText: "Ending soon" }).waitFor();
     await input.click();
-    await p.waitForTimeout(1800);
-    await p.evaluate(() => refreshCalendarDay());
-    assert.equal(await p.locator(".upcoming-row", { hasText: "Ending soon" }).count(), 0);
+    // The minute check, run every half second here (CI clocks are coarse), takes it away once it has ended.
+    await p.waitForFunction(
+      () => {
+        refreshCalendarDay();
+        return ![...document.querySelectorAll(".upcoming-row")].some((row) => row.textContent.includes("Ending soon"));
+      },
+      null,
+      { polling: 500, timeout: 10000 },
+    );
     assert.equal(await p.evaluate(() => document.activeElement.id), "inline-task-input");
 
     // 6. Tasks can be sorted By @rule (grouped under each @tag) and Recently added; the choice is kept.
