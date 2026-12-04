@@ -6,7 +6,10 @@ import Foundation
 enum Sounds {
     enum Kind: String { case tick = "orbit-tick", day = "orbit-day", badge = "orbit-badge" }
     private static var ids: [Kind: SystemSoundID] = [:]
-    static var enabled: Bool { UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true }
+    /// UI tests run silently (see CLAUDE.md).
+    static var enabled: Bool {
+        !ProcessInfo.processInfo.arguments.contains("--ui-testing") && (UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true)
+    }
 
     static func play(_ kind: Kind) {
         guard enabled else { return }

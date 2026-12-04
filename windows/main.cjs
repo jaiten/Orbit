@@ -59,14 +59,21 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "orbit", privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 if (process.env.ORBIT_TEST_DATA) app.setPath("userData", process.env.ORBIT_TEST_DATA);
-// Local test runs can stay out of the way (ORBIT_TEST_QUIET=1): no Dock icon, windows never take focus,
-// and they are see-through and ignore the real mouse. Playwright still drives them directly.
-if (process.env.ORBIT_TEST_DATA && process.env.ORBIT_TEST_QUIET) {
+// Tests on a developer's own computer stay out of the way: hidden and silent (no Dock icon, windows never
+// take focus, are see-through and ignore the real mouse; sound is muted and notifications don't show).
+// Playwright still drives them directly. On by default outside CI; ORBIT_TEST_QUIET=0 shows them, and
+// ORBIT_TEST_QUIET=1 forces it in CI too. See CLAUDE.md.
+const quietTests =
+  !!process.env.ORBIT_TEST_DATA &&
+  (process.env.ORBIT_TEST_QUIET ? process.env.ORBIT_TEST_QUIET !== "0" : !process.env.CI);
+if (quietTests) {
   app.whenReady().then(() => app.dock?.hide());
+  Notification.prototype.show = function () {};
   app.on("browser-window-created", (_event, win) => {
     win.setOpacity(0);
     win.setIgnoreMouseEvents(true);
     win.setFocusable(false);
+    win.webContents.setAudioMuted(true);
     win.show = () => win.showInactive();
     win.focus = () => {};
   });
