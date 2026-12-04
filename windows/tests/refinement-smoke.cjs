@@ -670,7 +670,13 @@ const fs = require("node:fs");
   await p.mouse.down();
   await p.mouse.move(20, mainGrip.y + 200, { steps: 8 });
   await p.mouse.up();
-  assert.equal(await p.locator(".sidebar").isVisible(), false, "Dragging the edge closes the sidebar");
+  // Dragging the edge closes the sidebar; it slides away, then the button at its corner brings it back.
+  await p.locator(".sidebar").waitFor({ state: "hidden" });
+  await p.getByRole("button", { name: "Show main sidebar", exact: true }).click();
+  await p.locator(".sidebar").waitFor({ state: "visible" });
+  // Open, the same button hides it again.
+  await p.getByRole("button", { name: "Hide main sidebar", exact: true }).click();
+  await p.locator(".sidebar").waitFor({ state: "hidden" });
   await p.getByRole("button", { name: "Show main sidebar", exact: true }).click();
   await p.reload();
   await p.locator("h1").filter({ hasText: "Today" }).waitFor();

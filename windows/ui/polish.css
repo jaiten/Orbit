@@ -1788,14 +1788,52 @@ body[data-view="today"] .today-layout {
   display: none;
 }
 
-/* Sidebar show buttons appear only while that sidebar is hidden; an open sidebar closes by dragging
-   its edge well past its narrowest width (or Ctrl+B / Ctrl+Shift+B). */
-:root[data-sidebar-closed="false"] #toggle-sidebar,
+/* The main sidebar's button stays at its top corner to hide or show it (also Ctrl+B, or drag its edge
+   closed). The note list's show button appears only while it is hidden (Ctrl+Shift+B). */
 :root[data-notes-closed="false"] [data-toggle-notes] {
   display: none;
 }
-:root[data-sidebar-closed="false"] .sidebar .search-field {
+/* Icons-only: the strip is too narrow for it beside the pages; Ctrl+B or the edge still close it. */
+:root[data-sidebar-compact="true"] #toggle-sidebar {
+  display: none;
+}
+:root[data-sidebar-compact="true"] .sidebar .search-field {
   margin-right: 0;
+}
+
+/* Opening and closing the sidebar: it slides while the page eases into the room. */
+@property --sidebar-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 216px;
+}
+:root {
+  transition: --sidebar-width 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sidebar {
+  width: var(--sidebar-panel-width, var(--sidebar-width));
+  transform: translateX(
+    calc(
+      min(var(--sidebar-width), var(--sidebar-panel-width, var(--sidebar-width))) -
+        var(--sidebar-panel-width, var(--sidebar-width))
+    )
+  );
+  transition: visibility 0s;
+}
+:root[data-sidebar-closed="true"] .sidebar {
+  visibility: hidden;
+  transition: visibility 0s 240ms;
+}
+:root:has(body.resizing-pane) {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    transition: none;
+  }
+  :root[data-sidebar-closed="true"] .sidebar {
+    transition: none;
+  }
 }
 body.closing-pane :is(.sidebar, .notes-nav) {
   opacity: 0.45;

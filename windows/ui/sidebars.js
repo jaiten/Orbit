@@ -22,10 +22,10 @@ const sidebarIcon =
 function applyPaneLayout() {
   const root = document.documentElement;
   const compact = paneState.main.open && paneState.main.compact;
-  root.style.setProperty(
-    "--sidebar-width",
-    !paneState.main.open ? "0px" : compact ? "64px" : Math.max(180, Math.min(360, paneState.main.width)) + "px",
-  );
+  // The sidebar keeps its own width while it slides away; the page follows --sidebar-width (animated in CSS).
+  const panel = paneState.main.compact ? 64 : Math.max(180, Math.min(360, paneState.main.width));
+  root.style.setProperty("--sidebar-panel-width", panel + "px");
+  root.style.setProperty("--sidebar-width", !paneState.main.open ? "0px" : (compact ? 64 : panel) + "px");
   root.dataset.sidebarCompact = String(compact);
   // Icon-only buttons say their page in a tooltip.
   document.querySelectorAll(".sidebar nav [data-page], #sidebar-search").forEach((button) => {
@@ -40,9 +40,11 @@ function applyPaneLayout() {
   $("#notes-pane-grip")?.setAttribute("aria-valuenow", String(notesWidth()));
   root.dataset.sidebarClosed = String(!paneState.main.open);
   root.dataset.notesClosed = String(!paneState.notes.open);
-  $(".sidebar").hidden = !paneState.main.open;
-  $("#toggle-sidebar").setAttribute("aria-label", paneState.main.open ? "Hide main sidebar" : "Show main sidebar");
-  $("#toggle-sidebar").title = paneState.main.open ? "Hide main sidebar" : "Show main sidebar";
+  // Out of reach while closed (CSS hides it once it has slid away).
+  $(".sidebar").inert = !paneState.main.open;
+  const label = paneState.main.open ? "Hide main sidebar" : "Show main sidebar";
+  $("#toggle-sidebar").setAttribute("aria-label", label);
+  $("#toggle-sidebar").title = `${label} (${shortcutLabel("Ctrl+B")})`;
   document.querySelectorAll(".notes-nav").forEach((nav) => (nav.hidden = !paneState.notes.open));
   document.querySelectorAll("[data-toggle-notes]").forEach((button) => {
     button.innerHTML = sidebarIcon;
@@ -139,9 +141,10 @@ function togglePane(name) {
   savePanes();
 }
 $("#toggle-sidebar").innerHTML = sidebarIcon;
-// Shown only while the sidebar is hidden: brings it back at full width.
+// Always at the sidebar's top corner: hides it, or brings it back at full width.
 $("#toggle-sidebar").onclick = () => {
-  Object.assign(paneState.main, { open: true, compact: false });
+  if (paneState.main.open) paneState.main.open = false;
+  else Object.assign(paneState.main, { open: true, compact: false });
   applyPaneLayout();
   savePanes();
 };
