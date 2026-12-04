@@ -122,4 +122,53 @@ enum PlannerLogic {
         let count = "\(progress(habit, counts: counts, at: date)) of \(habit.target) \(unit.map { "this " + $0 } ?? "today")"
         return schedule == "DAILY" || unit != nil ? count : HabitRules.label(schedule) + " · " + count
     }
+
+    /// Today's sort choices, in menu order. Mirrors OrbitPlanner.TODAY_SORTS on Mac and Windows.
+    static let todaySorts: [(id: String, name: String)] = [
+        ("time", "By time"), ("category", "By category"), ("rule", "By @rule"), ("added", "Recently added"), ("title", "A–Z"),
+    ]
+
+    /// Today's usual order: timed tasks at their time, then the rest as arranged.
+    static func byTime(_ a: PlannerTask, _ b: PlannerTask) -> Bool {
+        if a.hasTime != b.hasTime { return a.hasTime }
+        if a.hasTime, let x = a.dueDate, let y = b.dueDate, x != y { return x < y }
+        return a.sortOrder < b.sortOrder
+    }
+
+    /// Today's open tasks for a sort; a nil name is one plain list. category: each category in
+    /// `categories` order, then "No category"; rule: under each task's first @tag (tags in `ruled`
+    /// order first, then A–Z), then "No @tag"; both keep time order inside a group. added: newest
+    /// first; title: A–Z. Mirrors OrbitPlanner.todayGroups on Mac and Windows.
+    static func todayGroups(_ open: [PlannerTask], sort: String, categories: [(id: UUID, name: String)], ruled: [String])
+        -> [(name: String?, items: [PlannerTask])] {
+        let timed = open.sorted(by: byTime)
+        switch sort {
+        case "added":
+            return [(nil, open.sorted { a, b in
+                let x = a.createdAt ?? .distantPast, y = b.createdAt ?? .distantPast
+                return x != y ? x > y : byTime(a, b)
+            })]
+        case "title":
+            return [(nil, open.sorted { a, b in
+                let order = a.title.localizedStandardCompare(b.title)
+                return order != .orderedSame ? order == .orderedAscending : byTime(a, b)
+            })]
+        case "category":
+            let known = Set(categories.map(\.id))
+            let groups = categories.map { c in (name: Optional(c.name), items: timed.filter { $0.listID == c.id }) }
+                + [(name: Optional("No category"), items: timed.filter { $0.listID.map { !known.contains($0) } ?? true })]
+            return groups.filter { !$0.items.isEmpty }
+        case "rule":
+            let first: (PlannerTask) -> String? = { SomedayRules.tagRanges(in: $0.title).first?.tag }
+            let found = Array(Set(timed.compactMap(first)))
+            var seen = Set<String>()
+            let ruledFound = ruled.filter { found.contains($0) && seen.insert($0).inserted }
+            let order = ruledFound + found.filter { !ruledFound.contains($0) }.sorted()
+            let groups = order.map { tag in (name: Optional("@" + tag), items: timed.filter { first($0) == tag }) }
+                + [(name: Optional("No @tag"), items: timed.filter { first($0) == nil })]
+            return groups.filter { !$0.items.isEmpty }
+        default:
+            return [(nil, timed)]
+        }
+    }
 }

@@ -465,4 +465,24 @@ import UIKit
         XCTAssertEqual(loaded.title, "Persistent intention"); XCTAssertEqual(loaded.subtasks.first?.title, "First step")
         XCTAssertEqual(loaded.tags, ["personal"]); XCTAssertEqual(loaded.reminders.count, 1)
     }
+    /// Same cases as windows/tests/task-sort.test.cjs.
+    func testTodaySortGroupsByCategoryOrRuleOrListsNewestOrAToZ() {
+        let family = UUID(), health = UUID()
+        let at = { (hour: Int) in Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: .now)! }
+        func task(_ title: String, list: UUID? = nil, hour: Int? = nil, order: Int = 0, added: TimeInterval) -> PlannerTask {
+            let t = PlannerTask(title: title, dueDate: hour.map(at), hasTime: hour != nil, listID: list)
+            t.sortOrder = order; t.createdAt = Date(timeIntervalSince1970: added); return t
+        }
+        let open = [task("Gym @gym", list: health, hour: 18, added: 3), task("Buy milk", order: 2, added: 1),
+                    task("Call Mom @phone", list: family, hour: 9, added: 2), task("Stretch", list: health, order: 1, added: 4)]
+        func groups(_ sort: String) -> [String] {
+            PlannerLogic.todayGroups(open, sort: sort, categories: [(family, "Family"), (health, "Health")], ruled: ["phone"])
+                .map { "\($0.name ?? "-"): \($0.items.map(\.title).joined(separator: ", "))" }
+        }
+        XCTAssertEqual(groups("time"), ["-: Call Mom @phone, Gym @gym, Stretch, Buy milk"])
+        XCTAssertEqual(groups("category"), ["Family: Call Mom @phone", "Health: Gym @gym, Stretch", "No category: Buy milk"])
+        XCTAssertEqual(groups("rule"), ["@phone: Call Mom @phone", "@gym: Gym @gym", "No @tag: Stretch, Buy milk"])
+        XCTAssertEqual(groups("added"), ["-: Stretch, Gym @gym, Call Mom @phone, Buy milk"])
+        XCTAssertEqual(groups("title"), ["-: Buy milk, Call Mom @phone, Gym @gym, Stretch"])
+    }
 }

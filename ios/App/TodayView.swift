@@ -29,6 +29,8 @@ struct TodayView: View {
     @State private var customizing = false
     @State private var showSettings = false
     @AppStorage("todayCompletedExpanded") private var showingCompleted = false
+    /// How Today lists its open tasks (PlannerLogic.todaySorts); kept between launches.
+    @AppStorage("todaySort") private var todaySort = "time"
     @State private var error: String?
     @AppStorage("showOverallProgress") private var showOverall = false
     @State private var day = PlannerLogic.todayDate
@@ -175,11 +177,23 @@ struct TodayView: View {
         case "today":
             // Tasks from earlier days simply stay on Today with the rest; move them whenever you like.
             let open = today.relevant.filter { $0.completedAt == nil }
-            let planned = open.sorted { a, b in
-                if a.hasTime != b.hasTime { return a.hasTime }
-                return a.hasTime ? (a.dueDate ?? .distantFuture) < (b.dueDate ?? .distantFuture) : a.sortOrder < b.sortOrder
+            let groups = PlannerLogic.todayGroups(open, sort: todaySort,
+                                                  categories: lists.filter(\.isUserCategory).map { ($0.id, $0.name) },
+                                                  ruled: SomedayRules.decode(visibilityData).map(\.tag))
+            VStack(alignment: .leading, spacing: CGFloat(DesignTokens.spaceS)) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Your day").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    if !open.isEmpty { todaySortMenu }
+                }.padding(.horizontal, 4)
+                if open.isEmpty {
+                    Text(emptyDayText(today)).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.vertical, 8).transition(.opacity)
+                }
+                ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                    if let name = group.name { SectionLabel(title: name, note: "\(group.items.count)").padding(.top, 4) }
+                    checklist(group.items.map { TodayItem(task: $0) }, counts: today.counts)
+                }
             }
-            checklistSection("Your day", note: "", items: planned.map { TodayItem(task: $0) }, counts: today.counts, empty: emptyDayText(today))
         case "routine":
             // Avoid habits have their own group below, ticked in place each night, so never "open" or "completed".
             let open = today.dueHabits.filter { !today.checked($0) && !$0.isAvoid }
@@ -260,6 +274,23 @@ struct TodayView: View {
                 ForEach(events) { event in DayEventRow(event: event) }
             }
         }
+    }
+
+    /// One small menu that picks how Today lists its tasks.
+    private var todaySortMenu: some View {
+        Menu {
+            Picker("Sort", selection: $todaySort) {
+                ForEach(PlannerLogic.todaySorts, id: \.id) { Text($0.name).tag($0.id) }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(PlannerLogic.todaySorts.first { $0.id == todaySort }?.name ?? "By time")
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+            }.font(.footnote).foregroundStyle(.secondary).frame(minHeight: 30).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Sort Today")
+        .accessibilityValue(PlannerLogic.todaySorts.first { $0.id == todaySort }?.name ?? "By time")
+        .accessibilityIdentifier("today-sort")
     }
 
     private func checklistSection(_ title: String, note: String = "", items: [TodayItem], counts: [UUID: [String: Int]], empty: String) -> some View {

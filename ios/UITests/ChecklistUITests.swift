@@ -35,6 +35,42 @@ final class ChecklistUITests: XCTestCase {
         shot.name = "Populated Today remains responsive"; shot.lifetime = .keepAlways; add(shot)
     }
 
+    func testTodaySortMenuGroupsTasks() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        let input = app.textViews["inline-task-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 15))
+        input.tap()
+        for title in ["Gym at 6pm", "Call Mom @phone", "Water plants", "Reply to emails @work", "Christmas shopping"] {
+            input.typeText(title + "\n")
+        }
+        XCTAssertTrue(app.buttons["Complete Christmas shopping"].waitForExistence(timeout: 10))
+        input.typeText("\n")
+        let sort = app.buttons["today-sort"]
+        XCTAssertTrue(sort.waitForExistence(timeout: 5))
+        // The choice is kept between launches; start from the default.
+        if sort.value as? String != "By time" {
+            sort.tap()
+            let time = app.buttons["By time"]
+            XCTAssertTrue(time.waitForExistence(timeout: 5)); time.tap()
+        }
+        XCTAssertEqual(sort.value as? String, "By time")
+        let byTime = XCTAttachment(screenshot: app.screenshot())
+        byTime.name = "Today sorted by time (default)"; byTime.lifetime = .keepAlways; add(byTime)
+        sort.tap()
+        let rule = app.buttons["By @rule"]
+        XCTAssertTrue(rule.waitForExistence(timeout: 5))
+        let menu = XCTAttachment(screenshot: app.screenshot())
+        menu.name = "Today sort menu"; menu.lifetime = .keepAlways; add(menu)
+        rule.tap()
+        XCTAssertTrue(app.staticTexts["@phone"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No @tag"].exists)
+        let grouped = XCTAttachment(screenshot: app.screenshot())
+        grouped.name = "Today sorted by @rule"; grouped.lifetime = .keepAlways; add(grouped)
+    }
+
     func testDoOnCanMoveTaskToSomeday() {
         continueAfterFailure = false
         let app = XCUIApplication()

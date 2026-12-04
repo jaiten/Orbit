@@ -375,7 +375,26 @@ const path = require("node:path");
     await p.getByRole("checkbox", { name: "Complete step Dad", exact: true }).click();
     await p.waitForFunction(() => !!rows("tasks").find((t) => t.id === "gifts")?.completedAt);
 
-    // 10. Settings → Calendar lists every calendar in one dropdown, grouped by account; it stays
+    // 10. Today's Sort dropdown groups the open tasks; By time brings back the usual cards.
+    await p.evaluate(async () => {
+      for (const [id, title] of [
+        ["sort-a", "Water plants @home"],
+        ["sort-b", "Email boss @work"],
+      ])
+        await window.orbit.put("tasks/" + id, { id, title, localDate: today(), updatedAt: Date.now() });
+      await load(true);
+    });
+    await p.locator('[data-page="today"]').click();
+    await p.locator("#today-sort").click();
+    await p.getByRole("option", { name: "By @rule", exact: true }).click();
+    await p.locator(".today-task-card .section-label h2", { hasText: "@home" }).waitFor();
+    await p.locator(".today-task-card .section-label h2", { hasText: "@work" }).waitFor();
+    assert.equal(await p.evaluate(() => localStorage.getItem("todaySort")), "rule");
+    await p.locator("#today-sort").click();
+    await p.getByRole("option", { name: "By time", exact: true }).click();
+    await p.locator(".today-task-card .section-label h2", { hasText: "To-dos" }).waitFor();
+
+    // 11. Settings → Calendar lists every calendar in one dropdown, grouped by account; it stays
     // open after turning a calendar off.
     await p.evaluate(async () => {
       await window.orbit.put("calendars/work", { id: "work", title: "Work", account: "iCloud", color: "#cc6633" });
@@ -398,7 +417,7 @@ const path = require("node:path");
     await p.locator("#calendar-dropdown[open] summary", { hasText: /\d+ of \d+ shown/ }).waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps, calendar dropdown",
+      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps, Today sort, calendar dropdown",
     );
   } finally {
     await browser.close();

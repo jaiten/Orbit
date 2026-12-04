@@ -65,3 +65,34 @@ test("By @rule groups by first tag: ruled tags in rule order, other tags A–Z, 
     [true, true, false, false, false, false],
   );
 });
+
+test("Today's sort groups open tasks by category or @rule, or lists them newest first or A–Z", () => {
+  const at = (hour) => new Date(`2026-12-03T${hour}:00:00`).getTime();
+  const open = [
+    { title: "Gym @gym", listID: "health", hasTime: true, dueDate: at("18"), createdAt: 3 },
+    { title: "Buy milk", sortOrder: 2, createdAt: 1 },
+    { title: "Call Mom @phone", listID: "family", hasTime: true, dueDate: at("09"), createdAt: 2 },
+    { title: "Stretch", listID: "health", sortOrder: 1, createdAt: 4 },
+  ];
+  const categories = [
+    { id: "family", name: "Family" },
+    { id: "health", name: "Health" },
+  ];
+  const groups = (sort) =>
+    planner
+      .todayGroups(open, sort, { categories, rules: [{ tag: "phone" }], tags })
+      .map(({ name, items }) => [name, titles(items)]);
+  assert.deepEqual(groups("time"), [[null, ["Call Mom @phone", "Gym @gym", "Stretch", "Buy milk"]]]);
+  assert.deepEqual(groups("category"), [
+    ["Family", ["Call Mom @phone"]],
+    ["Health", ["Gym @gym", "Stretch"]],
+    ["No category", ["Buy milk"]],
+  ]);
+  assert.deepEqual(groups("rule"), [
+    ["@phone", ["Call Mom @phone"]],
+    ["@gym", ["Gym @gym"]],
+    ["No @tag", ["Stretch", "Buy milk"]],
+  ]);
+  assert.deepEqual(groups("added"), [[null, ["Stretch", "Gym @gym", "Call Mom @phone", "Buy milk"]]]);
+  assert.deepEqual(groups("title"), [[null, ["Buy milk", "Call Mom @phone", "Gym @gym", "Stretch"]]]);
+});

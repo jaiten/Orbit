@@ -3340,3 +3340,28 @@ body[data-view="calendar"] .cal-more {
     transition: none;
   }
 }
+
+/* Today: one small Sort dropdown in the first task card's header. */
+.today-sort {
+  margin-left: auto;
+}
+.today-sort .mac-picker summary {
+  height: 28px;
+  min-width: 0;
+  gap: 6px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+.today-sort .mac-picker summary:hover,
+.today-sort .mac-picker[open] summary {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.today-sort .picker-menu {
+  right: 0;
+  left: auto;
+}

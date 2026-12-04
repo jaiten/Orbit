@@ -162,6 +162,41 @@
       { id: "completed", name: "Completed", ruled: false, items: tasks.filter((task) => task.completedAt) },
     ].filter((group) => group.items.length);
   }
+  /** Today's sort choices, in menu order. Mirrors PlannerLogic.todaySorts on iPhone. */
+  const TODAY_SORTS = [
+    ["time", "By time"],
+    ["category", "By category"],
+    ["rule", "By @rule"],
+    ["added", "Recently added"],
+    ["title", "A–Z"],
+  ];
+  const timeOf = (task) => (task.hasTime && task.dueDate ? new Date(task.dueDate).getTime() : Infinity);
+  /** Today's usual order: timed tasks at their time, then the rest as arranged. */
+  const byTime = (a, b) => timeOf(a) - timeOf(b) || (a.sortOrder || 0) - (b.sortOrder || 0);
+  /**
+   * Today's open tasks for a sort, as [{ name, items }]; `name` is null for one plain list.
+   * category: each category in `categories` order, then "No category"; rule: under each task's first
+   * @tag (ruled tags first), then "No @tag"; both keep time order inside a group. added: newest
+   * first; title: A–Z. Mirrors PlannerLogic.todayGroups on iPhone.
+   */
+  function todayGroups(open, sort, { categories = [], rules = [], tags = () => [] } = {}) {
+    const timed = [...open].sort(byTime);
+    if (sort === "added")
+      return [{ name: null, items: [...open].sort((a, b) => addedAt(b) - addedAt(a) || byTime(a, b)) }];
+    if (sort === "title")
+      return [
+        { name: null, items: [...open].sort((a, b) => (a.title || "").localeCompare(b.title || "") || byTime(a, b)) },
+      ];
+    if (sort === "rule") return ruleGroups(timed, rules, tags).map(({ name, items }) => ({ name, items }));
+    if (sort === "category") {
+      const known = new Set(categories.map((c) => c.id));
+      return [
+        ...categories.map((c) => ({ name: c.name, items: timed.filter((t) => t.listID === c.id) })),
+        { name: "No category", items: timed.filter((t) => !known.has(t.listID)) },
+      ].filter((group) => group.items.length);
+    }
+    return [{ name: null, items: timed }];
+  }
   // Category suggestions. Mirrors ios/Shared/CategorySuggestion.swift; cases in
   // shared/test-cases/category-suggestions.json.
   const STOP_WORDS = new Set(
@@ -283,6 +318,8 @@
     taskGroups,
     TASK_SORTS,
     sortTasks,
+    TODAY_SORTS,
+    todayGroups,
     ruleGroups,
     suggestCategory,
     SOMEDAY_LIST_ID,

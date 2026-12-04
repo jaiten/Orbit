@@ -287,6 +287,10 @@ function todayWidgetPlan(tasks, allHabits) {
   return { relevant, habits, open, complete };
 }
 
+/** How Today lists its open tasks (OrbitPlanner.TODAY_SORTS); kept between launches. */
+let todaySort = OrbitPlanner.TODAY_SORTS.some(([key]) => key === localStorage.getItem("todaySort"))
+  ? localStorage.getItem("todaySort")
+  : "time";
 function renderToday(tasks, allHabits) {
   const day = today();
   const { relevant, habits, open, complete } = todayWidgetPlan(tasks, allHabits);
@@ -302,8 +306,27 @@ function renderToday(tasks, allHabits) {
   const eyebrow = longDate(day);
   const agenda = `      ${focusBanner()}
       ${conflictBanner()}
-      ${timed.length ? `<section class="card today-task-card">${sectionLabel("On the agenda", "Time blocks")}${checklist(timed)}</section>` : ""}
-      ${untimed.length ? `<section class="card today-task-card">${sectionLabel("To-dos")}${checklist(untimed)}</section>` : ""}
+      ${(todaySort === "time"
+        ? [
+            { name: "On the agenda", note: "Time blocks", items: timed },
+            { name: "To-dos", note: "", items: untimed },
+          ]
+        : OrbitPlanner.todayGroups(open, todaySort, {
+            categories: orderedLists("tasks"),
+            rules: somedayRules(),
+            tags: (title) => [...OrbitSomedayRules.tagRanges(title)].map((range) => range.tag),
+          }).map(({ name, items }) => ({ name: name || "To-dos", note: String(items.length), items }))
+      )
+        .filter((group) => group.items.length)
+        .map(
+          ({ name, note, items }, index) =>
+            `<section class="card today-task-card">${
+              index
+                ? sectionLabel(esc(name), note)
+                : `<div class="section-label"><h2>${esc(name)}</h2><div class="today-sort">${macPicker("today-sort", "Sort Today", OrbitPlanner.TODAY_SORTS, todaySort)}</div></div>`
+            }${checklist(items)}</section>`,
+        )
+        .join("")}
       ${
         open.length
           ? ""
@@ -501,6 +524,17 @@ function bindHabitColumns() {
 }
 function bindToday() {
   applyCalendarStyles();
+  if ($("#today-sort"))
+    bindPickers(
+      {
+        "today-sort": (value) => {
+          todaySort = value;
+          localStorage.setItem("todaySort", value);
+          render();
+        },
+      },
+      $(".today-sort"),
+    );
 
   document.querySelectorAll(".upcoming-card [data-edit-event]").forEach((button) => {
     button.onclick = () => openEvent(button.dataset.editEvent);
