@@ -1,4 +1,4 @@
-/* global load, rows, today, page, OrbitHabits, calendarEvents, refreshCalendarDay */
+/* global load, rows, today, page, OrbitHabits, calendarEvents, refreshCalendarDay, toggle, focusTimer */
 // Audit fixes (November 2026): Ctrl+Shift+Enter tasks from long captures, Someday @tag rules in Calendar and
 // Coming up, quick add abbreviations and event addresses.
 const { chromium } = require("playwright");
@@ -318,9 +318,36 @@ const path = require("node:path");
     await p.waitForFunction(() =>
       document.querySelector("#content .check-list [data-flip]")?.textContent.includes("Just added"),
     );
+
+    // 7. A timer chosen in Quick add rules starts by itself when a start & finish task is started.
+    await p.evaluate(async () => {
+      await window.orbit.put("preferences/00000000-0000-4000-8000-000000000003", {
+        id: "00000000-0000-4000-8000-000000000003",
+        progressWords: ["sheets"],
+        shortcuts: [],
+        startTimer: 25,
+        updatedAt: Date.now(),
+      });
+      await window.orbit.put("tasks/sheets", {
+        id: "sheets",
+        title: "Update sheets",
+        localDate: today(),
+        progressTracking: true,
+        sortOrder: 0,
+        updatedAt: Date.now(),
+      });
+      await load(true);
+      await toggle("sheets");
+    });
+    const timer = await p.evaluate(() => focusTimer);
+    assert.equal(timer.taskID, "sheets");
+    assert.ok(Math.abs(timer.endsAt - timer.startedAt - 25 * 60000) < 1000);
+    await p.locator('[data-page="settings"]').click();
+    await p.locator("#open-capture-rules").click();
+    assert.match(await p.locator("#start-timer").textContent(), /25 min/);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting",
+      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer",
     );
   } finally {
     await browser.close();

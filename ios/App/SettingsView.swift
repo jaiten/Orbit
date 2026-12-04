@@ -269,6 +269,7 @@ struct CaptureRulesView: View {
     @ObservedObject private var bridge = CalendarBridge.shared
     @State private var rules = SomedayRules.rules
     @State private var words = ""
+    @State private var startTimer = CaptureRules.startTimer
     @State private var shortcuts = ""
     @State private var error: String?
     @Query private var tasks: [PlannerTask]
@@ -313,8 +314,17 @@ struct CaptureRulesView: View {
             }
             Section {
                 TextField("laundry, print, bake", text: $words).autocorrectionDisabled().textInputAutocapitalization(.never)
+                Picker("Timer when you start", selection: $startTimer) {
+                    Text("Off").tag(0)
+                    ForEach(CaptureRules.startTimerChoices, id: \.self) { Text(FocusSession.label($0)).tag($0) }
+                }
+                .onChange(of: startTimer) { _, minutes in
+                    guard minutes != CaptureRules.startTimer else { return }
+                    CaptureRules.save(startTimer: minutes)
+                    do { try Mutations.save(context, undoable: false) } catch { self.error = error.localizedDescription }
+                }
             } header: { Text("Always track start & finish") } footer: {
-                Text("Orbit also learns: after you track start & finish on a task, similar tasks suggest it, and from the second time on they start with it. Turn it off on one to teach it otherwise.")
+                Text("Orbit also learns: after you track start & finish on a task, similar tasks suggest it, and from the second time on they start with it. Turn it off on one to teach it otherwise. With a timer chosen, starting a task starts a focus timer for that long, here and on your Mac or PC.")
             }
         }
         .task {

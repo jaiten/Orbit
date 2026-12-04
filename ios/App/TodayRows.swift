@@ -376,7 +376,9 @@ struct TaskRow: View {
     /// the row folds away. Tapping again inside the pause simply takes the tick back.
     private func toggle() {
         if progress == 1 {
-            change { try Mutations.setProgress(task, enabled: true, start: true, in: context); startedFeedback += 1; suggestTimer = true }
+            change { try Mutations.setProgress(task, enabled: true, start: true, in: context); startedFeedback += 1 }
+            // Settings → Quick add rules can start a timer by itself; otherwise one is offered.
+            if CaptureRules.startTimer > 0 { startTimer(CaptureRules.startTimer) } else { suggestTimer = true }
             return
         }
         let saved = task.completedAt != nil, target = !done

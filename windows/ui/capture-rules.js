@@ -1,9 +1,12 @@
 // Quick add rules (Settings → Quick add rules), synced as one preferences record like Day starts at.
 //   progressWords: words that always turn on start & finish for a new task with one of them in its title.
+//   startTimer: minutes of focus timer that start by themselves when you start a start & finish task (0: off).
 //   shortcuts: abbreviations quick add expands, [{ abbr, text }] (OrbitPlanning.expand).
 // The same screen holds the Someday visibility rules (someday-rules.js), synced as their own record.
 // iPhone: ios/Shared/CaptureRules.swift.
 const CAPTURE_RULES_ID = "00000000-0000-4000-8000-000000000003";
+/** Lengths offered for the automatic timer (iPhone: CaptureRules.startTimerChoices). */
+const START_TIMER_CHOICES = [15, 25, 30, 45, 60, 90];
 function captureRules() {
   const record = rows("preferences").find((p) => p.id === CAPTURE_RULES_ID) || {};
   return {
@@ -11,6 +14,7 @@ function captureRules() {
     shortcuts: Array.isArray(record.shortcuts)
       ? record.shortcuts.filter((s) => typeof s?.abbr === "string" && typeof s?.text === "string" && s.abbr && s.text)
       : [],
+    startTimer: START_TIMER_CHOICES.includes(record.startTimer) ? record.startTimer : 0,
   };
 }
 /** "mtg = meeting with the team" per line (also -> or →) into [{ abbr, text }]; the last line for a word wins. */
@@ -82,7 +86,13 @@ function renderRulesPage() {
     <h2>Start &amp; finish</h2>
     <label class="settings-stack" for="progress-rules"><span>Always track start &amp; finish for tasks with these words</span>
       <input id="progress-rules" placeholder="laundry, print, bake" spellcheck="false" value="${esc(rules.progressWords.join(", "))}" /></label>
-    <p class="secondary">Orbit also learns: after you track start &amp; finish on a task, similar tasks suggest it, and from the second time on they start with it. Turn it off on one to teach it otherwise.</p>
+    <div class="settings-field"><span>Timer when you start</span>${macPicker(
+      "start-timer",
+      "Timer when you start a task",
+      [["0", "Off"], ...START_TIMER_CHOICES.map((minutes) => [String(minutes), timerLabel(minutes)])],
+      String(rules.startTimer),
+    )}</div>
+    <p class="secondary">Orbit also learns: after you track start &amp; finish on a task, similar tasks suggest it, and from the second time on they start with it. Turn it off on one to teach it otherwise. With a timer chosen, starting a task starts a focus timer for that long, here and on your iPhone.</p>
   </section>`;
 }
 function bindCaptureRules() {
@@ -101,6 +111,12 @@ function bindCaptureRules() {
           dismissAfter: 3000,
         });
       });
+  if ($("#start-timer"))
+    // Only this picker: the @rule cards bind their own.
+    bindPickers(
+      { "start-timer": (value) => void action(() => saveCaptureRules({ startTimer: Number(value) })) },
+      $("#start-timer").closest(".settings-field"),
+    );
   const words = $("#progress-rules");
   if (words)
     words.onchange = () =>

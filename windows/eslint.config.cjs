@@ -236,6 +236,8 @@ const shared = Object.fromEntries(
     "captureBecomesNote",
     "captureNoteHead",
     "captureRules",
+    "timerLabel",
+    "startTimer",
     "captureRulesRow",
     "openSomedayRule",
     "renderRulesPage",

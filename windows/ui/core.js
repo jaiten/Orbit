@@ -830,6 +830,9 @@ async function toggle(id, completeNow = false) {
   if (!completeNow && !t.completedAt && t.progressTracking === true && !t.startedAt) {
     poppedID = t.id;
     await put("tasks", OrbitPlanner.setProgress(t, true, true));
+    // Settings → Quick add rules can start a focus timer as the task starts.
+    const minutes = captureRules().startTimer;
+    if (minutes) startTimer(t.id, minutes);
     return;
   }
   const done = !t.completedAt;

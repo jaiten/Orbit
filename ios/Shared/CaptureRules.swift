@@ -2,13 +2,16 @@ import Foundation
 
 /// Quick add rules (Settings → Quick add rules), synced as one preferences record like Day starts at.
 /// - progressWords: words that always turn on start & finish for a new task with one of them in its title.
+/// - startTimer: minutes of focus timer that start by themselves when you start a start & finish task (0: off).
 /// - shortcuts: abbreviations quick add expands ("mtg" → "meeting with the team"); cases in shared/test-cases/shortcuts.json.
 /// The same screen holds the Someday visibility rules (SomedayRules), synced as their own record.
 /// Mirrors windows/ui/capture-rules.js; cases in shared/test-cases/progress-learning.json.
 enum CaptureRules {
     static let recordID = UUID(uuidString: "00000000-0000-4000-8000-000000000003")!
     private static let wordsKey = "captureRuleProgressWords", updatedKey = "captureRulesUpdatedAt"
-    private static let shortcutsKey = "captureRuleShortcuts"
+    private static let shortcutsKey = "captureRuleShortcuts", timerKey = "captureRuleStartTimer"
+    /// Lengths offered for the automatic timer (Windows: START_TIMER_CHOICES).
+    static let startTimerChoices = [15, 25, 30, 45, 60, 90]
 
     struct Shortcut: Codable, Equatable, Hashable {
         var abbr: String
@@ -17,6 +20,8 @@ enum CaptureRules {
     private static var defaults: UserDefaults { DayTheme.sharedDefaults ?? .standard }
 
     static var progressWords: [String] { defaults.stringArray(forKey: wordsKey) ?? [] }
+    static var startTimer: Int { valid(defaults.integer(forKey: timerKey)) }
+    private static func valid(_ minutes: Int) -> Int { startTimerChoices.contains(minutes) ? minutes : 0 }
     /// Milliseconds since 1970 when the rules last changed; 0 if they never have (nothing to sync yet).
     static var updatedAt: Double { defaults.double(forKey: updatedKey) }
 
@@ -30,13 +35,17 @@ enum CaptureRules {
         defaults.set(progressWords, forKey: wordsKey)
         defaults.set((Date.now.timeIntervalSince1970 * 1000).rounded(), forKey: updatedKey)
     }
+    static func save(startTimer minutes: Int) {
+        defaults.set(valid(minutes), forKey: timerKey)
+        defaults.set((Date.now.timeIntervalSince1970 * 1000).rounded(), forKey: updatedKey)
+    }
     static func save(shortcuts: [Shortcut]) {
         defaults.set(try? JSONEncoder().encode(shortcuts), forKey: shortcutsKey)
         defaults.set((Date.now.timeIntervalSince1970 * 1000).rounded(), forKey: updatedKey)
     }
     /// The synced record's fields (besides id).
     static var payload: [String: Any] {
-        ["progressWords": progressWords, "shortcuts": shortcuts.map { ["abbr": $0.abbr, "text": $0.text] }, "updatedAt": updatedAt]
+        ["progressWords": progressWords, "shortcuts": shortcuts.map { ["abbr": $0.abbr, "text": $0.text] }, "startTimer": startTimer, "updatedAt": updatedAt]
     }
     /// Received from another device.
     static func receive(_ payload: [String: Any]) {
@@ -46,6 +55,7 @@ enum CaptureRules {
             return Shortcut(abbr: abbr, text: text)
         }
         defaults.set(try? JSONEncoder().encode(shortcuts), forKey: shortcutsKey)
+        defaults.set(valid(payload["startTimer"] as? Int ?? 0), forKey: timerKey)
         defaults.set(payload["updatedAt"] as? Double ?? 0, forKey: updatedKey)
     }
 
