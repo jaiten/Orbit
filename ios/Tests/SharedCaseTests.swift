@@ -141,11 +141,16 @@ final class SharedCaseTests: XCTestCase {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../shared/test-cases/quick-add.json").standardizedFileURL
         let table = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         // "now" is local wall-clock time, so the table holds in any time zone.
-        let parts = (table["now"] as! String).split(whereSeparator: { "-T:".contains($0) }).map { Int($0)! }
         let calendar = Calendar.current
-        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: parts[3], minute: parts[4])))
+        func wallClock(_ text: String) throws -> Date {
+            let parts = text.split(whereSeparator: { "-T:".contains($0) }).map { Int($0)! }
+            return try XCTUnwrap(calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: parts[3], minute: parts[4])))
+        }
+        let now = try wallClock(table["now"] as! String)
         for c in table["cases"] as! [[String: Any]] {
             let input = c["input"] as! String
+            // A case may set its own "now" (bare hours depend on the time of day).
+            let now = try c["now"].map { try wallClock($0 as! String) } ?? now
             var defaultDay = DefaultDay.today
             if let key = c["defaultDate"] as? String { defaultDay = key == "undated" ? .undated : .day(key) }
             let result = QuickAdd.parse(input, defaultDay: defaultDay, now: now, calendar: calendar, visibilityRules: [], shortcuts: [])

@@ -116,6 +116,24 @@ const OrbitPlanning = (() => {
     let date = null;
     if (!schedule) date = readDate("\\s(?:on\\s+)?", "\\s");
 
+    // A bare hour: "@6", "at 6", or a number ending the line ("gym 6"). Read after the date words,
+    // so "jan 6" stays a date. On today it means the next 6 o'clock; on other days 7–11 is morning, 12–6 afternoon.
+    const bare =
+      time === null &&
+      (take(/\s(?:@|at\s+)(1[0-2]|0?[1-9])(?::([0-5]\d))?(?=\s)/i) || take(/(?<=\S)\s+(1[0-2]|[1-9])\s*$/));
+    if (bare) {
+      const morning = (Number(bare[1]) % 12) * 60 + Number(bare[2] || 0),
+        afternoon = morning + 720;
+      const onToday = schedule
+        ? false
+        : date
+          ? key(date) === key(today)
+          : !defaultDate || defaultDate === "undated" || defaultDate === key(today);
+      const minutes = now.getHours() * 60 + now.getMinutes();
+      if (onToday) time = morning >= minutes ? morning : afternoon >= minutes ? afternoon : morning;
+      else time = Number(bare[1]) % 12 >= 7 ? morning : afternoon;
+    }
+
     const title = text
       .replace(/\s+/g, " ")
       .trim()

@@ -111,6 +111,24 @@ enum QuickAdd {
         var date: Date?
         if schedule == nil { date = readDate(#"\s(?:on\s+)?"#, bare: #"\s"#) }
 
+        // A bare hour: "@6", "at 6", or a number ending the line ("gym 6"). Read after the date words,
+        // so "jan 6" stays a date. On today it means the next 6 o'clock; on other days 7–11 is morning, 12–6 afternoon.
+        if time == nil, let m = text.take(#"\s(?:@|at\s+)(1[0-2]|0?[1-9])(?::([0-5]\d))?(?=\s)"#) ?? text.take(#"(?<=\S)\s+(1[0-2]|[1-9])\s*$"#) {
+            let hour = Int(m[1]!)! % 12, minute = m.count > 2 ? (m[2].flatMap { Int($0) } ?? 0) : 0
+            let morning = hour * 60 + minute, afternoon = morning + 720
+            let onToday: Bool
+            if schedule != nil { onToday = false }
+            else if let date { onToday = calendar.isDate(date, inSameDayAs: today) }
+            else if case .day(let key) = defaultDay { onToday = key == PlannerLogic.dayKey(today, calendar: calendar) }
+            else { onToday = true }
+            if onToday {
+                let minutes = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
+                time = morning >= minutes ? morning : afternoon >= minutes ? afternoon : morning
+            } else {
+                time = hour >= 7 ? morning : afternoon
+            }
+        }
+
         let title = text.value.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: #"\s(?:on|at|by)$"#, with: "", options: [.regularExpression, .caseInsensitive])
