@@ -59,6 +59,18 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "orbit", privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 if (process.env.ORBIT_TEST_DATA) app.setPath("userData", process.env.ORBIT_TEST_DATA);
+// Local test runs can stay out of the way (ORBIT_TEST_QUIET=1): no Dock icon, windows never take focus,
+// and they are see-through and ignore the real mouse. Playwright still drives them directly.
+if (process.env.ORBIT_TEST_DATA && process.env.ORBIT_TEST_QUIET) {
+  app.whenReady().then(() => app.dock?.hide());
+  app.on("browser-window-created", (_event, win) => {
+    win.setOpacity(0);
+    win.setIgnoreMouseEvents(true);
+    win.setFocusable(false);
+    win.show = () => win.showInactive();
+    win.focus = () => {};
+  });
+}
 let window,
   store,
   sync,
