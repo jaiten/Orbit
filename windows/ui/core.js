@@ -690,8 +690,47 @@ function taskRow(t) {
       <button class="row-tick" role="checkbox" aria-label="${controlLabel} ${title}" aria-checked="${!!t.completedAt}" data-toggle="${id}">${control}</button
       ><div class="row-main"><button class="row-body" aria-label="Edit ${title}${rulesLabel}" data-rule-label="${rulesLabel}" data-edit="${id}"><span class="row-title">${taskTitleHTML(t.title)}</span>${dueChip}${detail ? `<span class="row-detail">${detail}</span>` : ""}</button
       >${rowActions(id, title)}</div>${timer}${addToToday}${options}
-    </div>
+    </div>${stepRows(t)}
   </div>`;
+}
+/**
+ * An open task's steps, each with a tick of its own under the task ("Christmas shopping": Mum, Dad, …).
+ * Ticking the last open step finishes the task too.
+ */
+function stepRows(t) {
+  const steps = (t.subtasks || []).filter((step) => step?.id && String(step.title || "").trim());
+  if (t.completedAt || t.isNote || !steps.length) return "";
+  const id = esc(t.id);
+  return `<div class="task-steps">${steps
+    .map((step) => {
+      const title = esc(step.title);
+      return `<button class="step-row ${step.completed ? "done" : ""}" role="checkbox" aria-checked="${!!step.completed}" aria-label="${step.completed ? "Reopen" : "Complete"} step ${title}" data-step-task="${id}" data-step="${esc(step.id)}">${tick(!!step.completed)}<span class="step-title">${title}</span></button>`;
+    })
+    .join("")}</div>`;
+}
+/** Ticks one step of a task; the last open step finishes the task as well (with its usual tick). */
+async function toggleStep(id, stepID) {
+  const t = rows("tasks").find((task) => task.id === id);
+  const step = t?.subtasks?.find((s) => s.id === stepID);
+  if (!t || !step) return;
+  const completed = !step.completed;
+  const next = {
+    ...t,
+    subtasks: t.subtasks.map((s) => (s.id === stepID ? { ...s, completed } : s)),
+    updatedAt: Date.now(),
+  };
+  applyLocally(t._key || "tasks/" + t.id, clean(next));
+  document
+    .querySelectorAll(`[data-step-task="${CSS.escape(id)}"][data-step="${CSS.escape(stepID)}"]`)
+    .forEach((button) => {
+      button.querySelector(".tick").outerHTML = tick(completed, completed);
+      button.classList.toggle("done", completed);
+      button.setAttribute("aria-checked", String(completed));
+      button.setAttribute("aria-label", `${completed ? "Reopen" : "Complete"} step ${step.title}`);
+    });
+  if (completed && !t.completedAt && next.subtasks.every((s) => s.completed)) return toggle(id, true);
+  if (completed) OrbitSounds.play("tick");
+  await put("tasks", next);
 }
 /** A habit on the Habits page: tick, title, colour dot and count. A click logs a check-in (as on Today);
     the pencil that appears on hover, right-click or E edits it. */
@@ -1075,6 +1114,9 @@ function bindTiles() {
   document
     .querySelectorAll("[data-toggle]")
     .forEach((b) => (b.onclick = () => tickAction(() => toggle(b.dataset.toggle))));
+  document
+    .querySelectorAll("[data-step]")
+    .forEach((b) => (b.onclick = () => tickAction(() => toggleStep(b.dataset.stepTask, b.dataset.step))));
   document.querySelectorAll("[data-habit-toggle]").forEach(
     (b) =>
       (b.onclick = () =>

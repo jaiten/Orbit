@@ -50,6 +50,8 @@ struct TileMove { let title: String; let action: () -> Void; var options: [TileM
 struct TileBadge { let text: String; let tint: Color }
 /// A one-tap button at the end of a row: a habit's minus (take one check-in off) or an avoid habit's slip.
 struct TileAccessory { let systemImage: String; let label: String; let action: () -> Void }
+/// One step of a task, drawn under it with a tick of its own.
+struct TileStep: Identifiable { let id: UUID; let title: String; let done: Bool; let toggle: () -> Void }
 
 /// Tasks and habits share the same controls: the check logs progress; the title opens details.
 /// Swipe left for Delete (all the way deletes), right for Edit; touch and hold for everything else.
@@ -82,6 +84,8 @@ struct CheckTile: View {
     /// @tags in the title that have a Someday rule: drawn as accent links that open the rule.
     var ruleTags: [String] = []
     var openRule: (String) -> Void = { _ in }
+    /// An open task's steps ("Christmas shopping": Mum, Dad, …), each ticked off on its own.
+    var steps: [TileStep] = []
     @Environment(\.orbitAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.groupedRows) private var grouped
@@ -173,6 +177,26 @@ struct CheckTile: View {
                     VStack(alignment: .leading, spacing: 4) { moveButtons }
                 }.padding(.leading, 46).padding(.bottom, 6)
             }
+            if !steps.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(steps) { step in
+                        Button { if !swipe.takesTap() { step.toggle() } } label: {
+                            HStack(spacing: 10) {
+                                OrbitTick(done: step.done, color: color, size: 20)
+                                Text(step.title).font(.subheadline)
+                                    .foregroundStyle(step.done ? .secondary : .primary)
+                                    .strikethrough(step.done, color: .secondary)
+                                    .multilineTextAlignment(.leading)
+                                    .animation(reduceMotion ? nil : .orbit, value: step.done)
+                                Spacer(minLength: 0)
+                            }.frame(minHeight: 36).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                            .accessibilityLabel((step.done ? "Reopen step " : "Complete step ") + step.title)
+                            .accessibilityAddTraits(step.done ? .isSelected : [])
+                            .accessibilityIdentifier("task-step")
+                    }
+                }.padding(.leading, 46 + 3).padding(.trailing, 14).padding(.bottom, 6)
+            }
         }
     }
 
@@ -204,8 +228,8 @@ struct CheckTile: View {
         }
     }
 
-    /// Rows look the same everywhere: the title (up to two lines) and its detail. Notes, steps and other
-    /// details appear only when the task is opened.
+    /// Rows look the same everywhere: the title (up to two lines) and its detail, with an open task's steps
+    /// below. Notes and other details appear only when the task is opened.
     private var line: some View {
         Group {
             if typeSize.isAccessibilitySize {
@@ -367,10 +391,31 @@ struct TaskRow: View {
         CheckTile(title: task.title, subtitle: subtitle, done: done, color: accent.fill,
                   completionLabel: completionLabel,
                   toggle: toggle, edit: edit, remove: remove, moves: moves, icon: ItemIcons.suggested(for: task.title), progress: progress, progressOptions: progressOptions, badge: dueBadge, tapChecks: tapChecks,
-                  ruleTags: ruleTags, openRule: { RuleLink.shared.open($0) })
+                  ruleTags: ruleTags, openRule: { RuleLink.shared.open($0) }, steps: steps)
             .modifier(TaskActions(task: task, edit: edit, ruleTags: ruleTags)).modifier(MutationErrorModifier(error: $error))
             .sensoryFeedback(.impact(weight: .light), trigger: feedback)
             .sensoryFeedback(.impact(weight: .medium), trigger: startedFeedback)
+    }
+    /// An open task shows its steps; a finished one folds them away with it.
+    private var steps: [TileStep] {
+        guard !done, !task.subtasks.isEmpty else { return [] }
+        return task.subtasks.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }.map { step in
+            TileStep(id: step.id, title: step.title, done: step.completed) { toggleStep(step.id) }
+        }
+    }
+    /// Ticks one step. Ticking the last open step finishes the task too, with its usual tick and pause.
+    private func toggleStep(_ id: UUID) {
+        var steps = task.subtasks
+        guard let index = steps.firstIndex(where: { $0.id == id }) else { return }
+        steps[index].completed.toggle()
+        let finishing = steps[index].completed && !done && progress != 1 && steps.allSatisfy(\.completed)
+        feedback += 1
+        if steps[index].completed && !finishing { Sounds.play(.tick) }
+        change {
+            withAnimation(reduceMotion ? nil : .orbit) { task.subtasks = steps; task.updatedAt = .now }
+            try Mutations.save(context)
+        }
+        if finishing { toggle() }
     }
     /// The tick answers at once; the task itself is saved after a short pause (CompletionHold), when
     /// the row folds away. Tapping again inside the pause simply takes the tick back.

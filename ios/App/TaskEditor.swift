@@ -51,6 +51,30 @@ struct TaskEditor: View {
                         ForEach(lists.filter(\.isUserCategory)) { Text($0.name).tag(Optional($0.id)) }
                     }
                 }
+                Section("Steps") {
+                    ForEach($subtasks) { $item in
+                        HStack {
+                            // A round check like the rows on Today, not a switch.
+                            Button { item.completed.toggle() } label: {
+                                Image(systemName: item.completed ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3).foregroundStyle(item.completed ? AnyShapeStyle(accent.fill) : AnyShapeStyle(.tertiary))
+                                    .frame(width: 32, height: 32).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                                .accessibilityLabel(item.completed ? "Reopen \(item.title)" : "Complete \(item.title)")
+                                .sensoryFeedback(.selection, trigger: item.completed)
+                            TextField("Step", text: $item.title)
+                                .strikethrough(item.completed).foregroundStyle(item.completed ? .secondary : .primary)
+                        }
+                    }.onDelete { subtasks.remove(atOffsets: $0) }
+                    HStack {
+                        // Return adds the step and stays in the field for the next one.
+                        TextField("Add a step", text: $subtaskTitle)
+                            .focused($stepFocused).submitLabel(.next)
+                            .onSubmit { addStep(); stepFocused = true }
+                            .accessibilityIdentifier("add-step-input")
+                        Button { addStep() } label: { Image(systemName: "plus.circle.fill") }.accessibilityLabel("Add subtask")
+                    }
+                }
                 if listID != TodayRules.somedayID { Section { DisclosureGroup("Date & Time") {
                     Toggle("Schedule a day", isOn: $scheduled)
                     if scheduled {
@@ -93,31 +117,6 @@ struct TaskEditor: View {
                         Text("None").tag(0); Text("Low").tag(1); Text("Medium").tag(2); Text("High").tag(3)
                     }
                     TextField("Tags, separated by commas", text: $tags)
-                }
-                }
-                Section { DisclosureGroup("Steps") {
-                    ForEach($subtasks) { $item in
-                        HStack {
-                            // A round check like the rows on Today, not a switch.
-                            Button { item.completed.toggle() } label: {
-                                Image(systemName: item.completed ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3).foregroundStyle(item.completed ? AnyShapeStyle(accent.fill) : AnyShapeStyle(.tertiary))
-                                    .frame(width: 32, height: 32).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                                .accessibilityLabel(item.completed ? "Reopen \(item.title)" : "Complete \(item.title)")
-                                .sensoryFeedback(.selection, trigger: item.completed)
-                            TextField("Step", text: $item.title)
-                                .strikethrough(item.completed).foregroundStyle(item.completed ? .secondary : .primary)
-                        }
-                    }.onDelete { subtasks.remove(atOffsets: $0) }
-                    HStack {
-                        // Return adds the step and stays in the field for the next one.
-                        TextField("Add a step", text: $subtaskTitle)
-                            .focused($stepFocused).submitLabel(.next)
-                            .onSubmit { addStep(); stepFocused = true }
-                            .accessibilityIdentifier("add-step-input")
-                        Button { addStep() } label: { Image(systemName: "plus.circle.fill") }.accessibilityLabel("Add subtask")
-                    }
                 }
                 }
                 Section { DisclosureGroup("Reminders") {

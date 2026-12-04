@@ -351,9 +351,32 @@ const path = require("node:path");
     await p.locator('[data-page="settings"]').click();
     await p.locator("#open-capture-rules").click();
     assert.match(await p.locator("#start-timer").textContent(), /25 min/);
+
+    // 9. A task's steps show under it on Today with ticks of their own; the last one finishes the task.
+    await p.evaluate(async () => {
+      await window.orbit.put("tasks/gifts", {
+        id: "gifts",
+        title: "Christmas shopping",
+        localDate: today(),
+        sortOrder: -1,
+        subtasks: [
+          { id: "11111111-0000-4000-8000-000000000001", title: "Mum", completed: false },
+          { id: "11111111-0000-4000-8000-000000000002", title: "Dad", completed: false },
+        ],
+        updatedAt: Date.now(),
+      });
+      await load(true);
+    });
+    await p.locator('[data-page="today"]').click();
+    await p.getByRole("checkbox", { name: "Complete step Mum", exact: true }).click();
+    await p.getByRole("checkbox", { name: "Reopen step Mum", exact: true }).waitFor();
+    await p.waitForFunction(() => rows("tasks").find((t) => t.id === "gifts")?.subtasks?.[0]?.completed === true);
+    assert.equal(await p.evaluate(() => rows("tasks").find((t) => t.id === "gifts").completedAt ?? null), null);
+    await p.getByRole("checkbox", { name: "Complete step Dad", exact: true }).click();
+    await p.waitForFunction(() => !!rows("tasks").find((t) => t.id === "gifts")?.completedAt);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer",
+      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps",
     );
   } finally {
     await browser.close();

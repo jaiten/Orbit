@@ -566,6 +566,33 @@ final class ChecklistUITests: XCTestCase {
 
     /// A steady sideways drag on a row that pauses before letting go, so how far it went decides what
     /// happens (not how fast): about -110 reveals Delete, further left deletes, and right opens Edit.
+    /// A task's steps show under it on Today, each with its own tick; the last one finishes the task.
+    func testStepsTickOffUnderTheirTask() {
+        continueAfterFailure = false
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let addButton = app.buttons["Task options"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 15)); addButton.tap()
+        let field = app.descendants(matching: .any).matching(identifier: "task-title-input").firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5)); field.tap(); field.typeText("Christmas shopping")
+        app.navigationBars.buttons["Save"].tap()
+        let row = app.buttons["Christmas shopping"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5)); row.press(forDuration: 1.2)
+        let edit = app.buttons["Edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5)); edit.tap()
+        // Steps sit right under the title and notes.
+        let stepInput = app.descendants(matching: .any).matching(identifier: "add-step-input").firstMatch
+        XCTAssertTrue(stepInput.waitForExistence(timeout: 5)); stepInput.tap()
+        stepInput.typeText("Mum\n"); stepInput.typeText("Dad\n")
+        app.navigationBars.buttons["Save"].tap()
+        let mum = app.buttons["Complete step Mum"]
+        XCTAssertTrue(mum.waitForExistence(timeout: 5)); mum.tap()
+        XCTAssertTrue(app.buttons["Reopen step Mum"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Complete Christmas shopping"].exists, "One step leaves the task open")
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "Task steps"; shot.lifetime = .keepAlways; add(shot)
+        app.buttons["Complete step Dad"].tap()
+        XCTAssertTrue(app.buttons["Completed (1)"].waitForExistence(timeout: 5), "The last step finishes the task")
+    }
+
     private func dragSideways(_ element: XCUIElement, by distance: CGFloat) {
         let start = element.coordinate(withNormalizedOffset: CGVector(dx: distance < 0 ? 0.85 : 0.15, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: distance, dy: 0)),
