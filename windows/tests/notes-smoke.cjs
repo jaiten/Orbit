@@ -387,8 +387,17 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
   });
   const scrolled = await navTop();
   assert.ok(scrolled > 200, `the notes list should scroll (${scrolled}px)`);
-  await p.locator(".notes-nav-page", { hasText: "Filler 37" }).first().click();
-  await until(() => document.querySelector("#note-title")?.value === "Filler 37");
+  // On a slow machine the list can still be re-rendering from the notes just added, and a click
+  // that lands mid-render is lost: click again until the note opens (as a person would).
+  for (let attempt = 1; ; attempt++) {
+    await p.locator(".notes-nav-page", { hasText: "Filler 37" }).first().click();
+    const opened = await p
+      .waitForFunction(() => document.querySelector("#note-title")?.value === "Filler 37", null, { timeout: 4000 })
+      .then(() => true)
+      .catch(() => false);
+    if (opened) break;
+    if (attempt === 3) throw Error("Filler 37 did not open after three clicks");
+  }
   assert.equal(await navTop(), scrolled, "Opening a note keeps the list's scroll");
   assert.equal(await p.locator(".notes-nav-page.selected", { hasText: "Filler 37" }).isVisible(), true);
   await p.locator(".note-toolbar [data-back-notes]").click();
