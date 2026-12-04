@@ -166,7 +166,9 @@ function upcomingCard(tasks) {
     for (const event of OrbitCalendarEvents.allDayOn(shared, key))
       if (offset > 0 && event.startDay === key) eventItems.push({ key, at: null, event });
     for (const { event } of OrbitCalendarEvents.timedOn(shared, key))
-      if (event.start >= dayStartOf(key) && (offset > 0 || event.end > now))
+      // An event that has ended leaves, whichever day it is listed under: before "Day starts at", today's
+      // events are listed under tomorrow.
+      if (event.start >= dayStartOf(key) && event.end > now)
         eventItems.push({ key, at: event.start, event });
   }
   const items = [...eventItems, ...taskItems].sort(
