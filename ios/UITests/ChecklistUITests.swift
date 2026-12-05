@@ -96,15 +96,28 @@ final class ChecklistUITests: XCTestCase {
         naming.name = "Naming a new category"; naming.lifetime = .keepAlways; add(naming)
         app.alerts.buttons["Add"].tap()
 
+        // Then it offers the other open tasks: tick Write cards to move it in too.
+        XCTAssertTrue(app.navigationBars["Add to Christmas"].waitForExistence(timeout: 5))
+        let cards = app.cells.containing(NSPredicate(format: "label BEGINSWITH 'Write cards'")).firstMatch
+        XCTAssertTrue(cards.waitForExistence(timeout: 5))
+        let addChosen = app.buttons["category-fill-add"]
+        // The sheet may still be sliding up; a tap then is dropped, so tap until the choice shows.
+        for _ in 0..<3 where addChosen.label != "Add 1" {
+            cards.tap()
+            _ = app.buttons["Add 1"].waitForExistence(timeout: 2)
+        }
+        let afterTap = XCTAttachment(screenshot: app.screenshot()); afterTap.name = "Picking more tasks for the category"; afterTap.lifetime = .keepAlways; add(afterTap)
+        XCTAssertEqual(addChosen.label, "Add 1")
+        let fill = XCTAttachment(screenshot: app.screenshot())
+        fill.name = "Add more tasks to the category"; fill.lifetime = .keepAlways; add(fill)
+        addChosen.tap()
+        XCTAssertTrue(addChosen.waitForNonExistence(timeout: 5))
+
         let group = app.buttons["category-group"]
         XCTAssertTrue(group.waitForExistence(timeout: 5))
         XCTAssertEqual(group.label, "Christmas")
         XCTAssertTrue(app.buttons["Complete Wrap gifts"].waitForNonExistence(timeout: 5))
 
-        app.buttons["Write cards"].press(forDuration: 1.2)
-        XCTAssertTrue(addMenu.waitForExistence(timeout: 5)); addMenu.tap()
-        let existing = app.buttons.matching(NSPredicate(format: "label == 'Christmas' AND identifier != 'category-group'")).firstMatch
-        XCTAssertTrue(existing.waitForExistence(timeout: 5)); existing.tap()
         XCTAssertTrue(app.buttons["Complete Write cards"].waitForNonExistence(timeout: 5))
         XCTAssertEqual(group.value as? String, "0 of 2 done, collapsed")
         let collapsed = XCTAttachment(screenshot: app.screenshot())

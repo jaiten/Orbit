@@ -33,8 +33,12 @@ struct TaskActions: ViewModifier {
             }
             if !task.note {
                 Menu("Add to Category", systemImage: "folder") {
-                    CategoryMenuItems(task: task, pick: { id in move { try Mutations.file([task], in: id, context: context) } },
-                                      new: { newCategory = ""; naming = true })
+                    CategoryMenuItems(task: task, pick: { list in
+                        move {
+                            try Mutations.file([task], in: list?.id, context: context)
+                            if let list { CategoryFill.offer(id: list.id, name: list.name, context: context) }
+                        }
+                    }, new: { newCategory = ""; naming = true })
                 }
             }
             Menu("Start focus timer", systemImage: "timer") {
@@ -70,7 +74,12 @@ struct TaskActions: ViewModifier {
                 TextField("Name", text: $newCategory).accessibilityIdentifier("category-name")
                 Button("Add") {
                     let name = newCategory.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !name.isEmpty { move { try Mutations.fileInCategory([task], named: name, in: context) } }
+                    if !name.isEmpty {
+                        move {
+                            let id = try Mutations.fileInCategory([task], named: name, in: context)
+                            CategoryFill.offer(id: id, name: name, context: context)
+                        }
+                    }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("“\(task.title)” goes into it. A category you already have with this name is used instead.") }
@@ -168,12 +177,12 @@ struct HabitActions: ViewModifier {
 private struct CategoryMenuItems: View {
     @Query(sort: \TaskList.sortOrder) private var lists: [TaskList]
     let task: PlannerTask
-    let pick: (UUID?) -> Void
+    let pick: (TaskList?) -> Void
     let new: () -> Void
     var body: some View {
         let categories = lists.filter(\.isUserCategory)
         ForEach(categories) { list in
-            Button { if task.listID != list.id { pick(list.id) } } label: {
+            Button { if task.listID != list.id { pick(list) } } label: {
                 if task.listID == list.id { Label(list.name, systemImage: "checkmark") } else { Text(list.name) }
             }
         }
@@ -182,5 +191,69 @@ private struct CategoryMenuItems: View {
             Divider()
             Button("Remove from Category", systemImage: "folder.badge.minus") { pick(nil) }
         }
+    }
+}
+
+/// After a task goes into a category, offers to pick other open tasks to move there too. Shown from the
+/// app's root, since the task's own row can leave the screen once it is filed.
+@MainActor final class CategoryFill: ObservableObject {
+    static let shared = CategoryFill()
+    struct Target: Identifiable, Equatable { let id: UUID; let name: String }
+    @Published var target: Target?
+    /// Opens the picker when there is any other open task to add.
+    static func offer(id: UUID, name: String, context: ModelContext) {
+        let open = (try? context.fetch(FetchDescriptor<PlannerTask>(predicate: #Predicate { $0.completedAt == nil }))) ?? []
+        guard open.contains(where: { !$0.note && $0.listID != id }) else { return }
+        shared.target = Target(id: id, name: name)
+    }
+}
+
+/// "Add more to Christmas": the other open tasks, ticked to move them into the category in one go.
+struct CategoryFillSheet: View {
+    let target: CategoryFill.Target
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.orbitAccent) private var accent
+    @Query(filter: #Predicate<PlannerTask> { $0.completedAt == nil }, sort: \PlannerTask.sortOrder) private var open: [PlannerTask]
+    @State private var chosen: Set<UUID> = []
+    @State private var error: String?
+    private var candidates: [PlannerTask] {
+        open.filter { !$0.note && $0.listID != target.id }.sorted { ($0.day ?? "9999", $0.sortOrder) < ($1.day ?? "9999", $1.sortOrder) }
+    }
+    var body: some View {
+        NavigationStack {
+            // The system's own multi-select list: a circle on each row, ticked with a tap.
+            List(candidates, id: \.id, selection: $chosen) { task in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(task.title).lineLimit(2)
+                    Text(when(task)).font(.footnote).foregroundStyle(.secondary)
+                }.frame(minHeight: 36)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("category-fill-task")
+            }
+            .environment(\.editMode, .constant(.active))
+            .tint(accent.fill)
+            .navigationTitle("Add to \(target.name)").navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .top) {
+                Text("Tick other tasks to move them into \(target.name) too.").font(.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 8)
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Not Now") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(chosen.isEmpty ? "Add" : "Add \(chosen.count)") {
+                        do { try Mutations.file(candidates.filter { chosen.contains($0.id) }, in: target.id, context: context); dismiss() }
+                        catch { self.error = error.localizedDescription }
+                    }.disabled(chosen.isEmpty).accessibilityIdentifier("category-fill-add")
+                }
+            }
+            .modifier(MutationErrorModifier(error: $error))
+        }
+    }
+    private func when(_ task: PlannerTask) -> String {
+        if task.listID == TodayRules.somedayID { return "Someday" }
+        guard let day = task.day else { return "No date" }
+        if day <= PlannerLogic.today { return day == PlannerLogic.today ? "Today" : "Earlier" }
+        return TaskRow.dayLabel(day)
     }
 }

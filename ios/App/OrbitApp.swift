@@ -77,6 +77,7 @@ struct RootView: View {
     @AppStorage("progressIncludesTasks") private var progressIncludesTasks = true
     @ObservedObject private var undo = UndoJournal.shared
     @ObservedObject private var ruleLink = RuleLink.shared
+    @ObservedObject private var categoryFill = CategoryFill.shared
     /// Not observed here: sync status changes several times a pass, and observing it at the root redrew every page.
     private var sync: SyncService { SyncService.shared }
     @State private var selectedTab = OrbitTab.today
@@ -117,6 +118,9 @@ struct RootView: View {
                 CaptureRulesView(focusTag: focus.tag)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { ruleLink.focus = nil } } }
             }.environment(\.orbitAccent, OrbitAccent(name: accentTheme))
+        }
+        .sheet(item: $categoryFill.target) { target in
+            CategoryFillSheet(target: target).environment(\.orbitAccent, OrbitAccent(name: accentTheme)).presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showAccount) {
             NavigationStack { AccountView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showAccount = false } } } }
