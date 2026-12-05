@@ -668,17 +668,17 @@ const remove = (folder) => {
       const nextBox = await welcome.locator(".onboarding-primary").boundingBox();
       if (Math.abs(nextBox.x - primaryBox.x) > 1 || Math.abs(nextBox.y - primaryBox.y) > 1)
         throw Error("Onboarding buttons moved between steps: " + JSON.stringify([primaryBox, nextBox]));
-      await welcome.getByRole("button", { name: /^Stretch/ }).click();
+      await welcome.getByRole("button", { name: /^Walk outside/ }).click();
       await welcome.getByRole("button", { name: "Continue", exact: true }).click();
       await welcome.getByRole("heading", { name: "Stay in sync" }).waitFor();
       await welcome.getByRole("button", { name: "Not Now", exact: true }).click();
-      await w.getByRole("checkbox", { name: "Log Stretch", exact: true }).waitFor();
+      await w.getByRole("checkbox", { name: "Log Walk outside", exact: true }).waitFor();
       if (!(await w.evaluate(() => window.orbit.read())).records.some((r) => r.payload.title === "dentist"))
         throw Error("Onboarding quick add did not save");
       await app.close();
       app = await electron.launch(firstRun);
       w = await app.firstWindow();
-      await w.getByRole("checkbox", { name: "Log Stretch", exact: true }).waitFor();
+      await w.getByRole("checkbox", { name: "Log Walk outside", exact: true }).waitFor();
       if (await w.locator("#onboarding").isVisible()) throw Error("Onboarding showed twice");
       await app.close();
 

@@ -487,7 +487,9 @@ struct CaptureTextField: UIViewRepresentable {
                 guard NSMaxRange(line) > location else { break }
                 location = NSMaxRange(line)
             }
-            let key = found.map { "\($0.at)\($0.done)" }.joined(separator: ",") + "|\(source.length)"
+            // Notes without boxes are left alone: no restyling of the whole text on every keystroke.
+            if found.isEmpty && boxes.isEmpty && boxStyleKey.isEmpty { return }
+            let key = found.isEmpty ? "" : found.map { "\($0.at)\($0.done)" }.joined(separator: ",") + "|" + struck.map { "\($0.location):\($0.length)" }.joined(separator: ",")
             if key != boxStyleKey {
                 boxStyleKey = key
                 let storage = textStorage, full = NSRange(location: 0, length: storage.length)
