@@ -120,7 +120,7 @@ const shared = Object.fromEntries(
     "resizeNoteFields",
     "selectRow",
     "selectionItem",
-    "listNamed",
+    "taskGroupLists",
     "weekStart",
     "habitLogs",
     "dueOn",

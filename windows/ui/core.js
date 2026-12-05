@@ -603,6 +603,11 @@ function boxGrid(levels, color, label, weeks = 12, dayLabels = []) {
 }
 
 /** The task categories the user made, for filing and moving tasks (Someday is separate). */
+/** Tasks merged from a selection: shown as a dropdown on Today, never as a sidebar category. */
+const taskGroupLists = () =>
+  rows("lists")
+    .filter((l) => l.kind === "group")
+    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 const taskCategories = () => rows("lists").filter((l) => l.id !== SOMEDAY && l.kind !== "notes");
 const categoryOptions = () => taskCategories().map((l) => [l.id, l.name]);
 function rowActions(id, title, habit = false) {
@@ -1315,7 +1320,7 @@ function openRowMenu(e) {
     showMenu(
       [
         [`Copy ${selectedRows.size} items`, () => copySelected()],
-        ...(allTasks ? [[`Merge ${tasks.length} tasks into a category…`, () => openList(null, "tasks", tasks)]] : []),
+        ...(allTasks ? [[`Merge ${tasks.length} tasks into a group…`, () => openList(null, "tasks", tasks)]] : []),
         ["Clear selection", () => (selectedRows.clear(), refreshSelection())],
       ],
       e.clientX || box.left + 24,

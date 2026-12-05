@@ -287,6 +287,30 @@ function todayWidgetPlan(tasks, allHabits) {
   return { relevant, habits, open, complete };
 }
 
+/** Which task groups are open on Today, by id; kept between launches. */
+const openGroups = new Set(JSON.parse(localStorage.getItem("openTaskGroups") || "[]"));
+/** A ring that fills as a group's tasks are done, where a task has its tick; a tick once they all are. */
+function groupRing(done, total, color) {
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  return `<span class="group-ring ${color}" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="group-ring-track" cx="12" cy="12" r="10" /><circle class="group-ring-fill" cx="12" cy="12" r="10" pathLength="100" stroke-dasharray="${pct} 100" />${done && done === total ? '<path class="group-ring-tick" d="m7.5 12.5 3 3 6-6.5" />' : ""}</svg></span>`;
+}
+/** Each group that has tasks on Today: one row with its progress, opening to show its open tasks. */
+function groupCards(groups, relevant) {
+  return groups
+    .map((group) => {
+      const members = relevant.filter((t) => t.listID === group.id);
+      if (!members.length) return "";
+      const open = members.filter((t) => !t.completedAt),
+        done = members.length - open.length;
+      const status = done === members.length ? "All done" : `${done} of ${members.length} done`;
+      return `<details class="card today-group" data-task-group="${esc(group.id)}" ${openGroups.has(group.id) ? "open" : ""}>
+        <summary aria-label="${esc(group.name)}, ${status}">${groupRing(done, members.length, colorName(group.color))}<span class="today-group-name"><strong>${esc(group.name)}</strong><small>${status}</small></span><svg class="ui-icon today-group-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></summary>
+        ${open.length ? checklist(open) : `<p class="today-group-empty">All done for today.</p>`}
+      </details>`;
+    })
+    .join("");
+}
+
 /** How Today lists its open tasks (OrbitPlanner.TODAY_SORTS); kept between launches. */
 let todaySort = OrbitPlanner.TODAY_SORTS.some(([key]) => key === localStorage.getItem("todaySort"))
   ? localStorage.getItem("todaySort")
@@ -295,8 +319,12 @@ function renderToday(tasks, allHabits) {
   const day = today();
   const { relevant, habits, open, complete } = todayWidgetPlan(tasks, allHabits);
   // Tasks from earlier days simply stay on Today with the rest; the user moves them when they like.
-  const timed = open.filter((t) => t.hasTime),
-    untimed = open.filter((t) => !t.hasTime);
+  // Tasks merged into a group sit in its dropdown below; the sort orders the rest.
+  const groups = taskGroupLists();
+  const grouped = new Set(groups.map((g) => g.id));
+  const loose = open.filter((t) => !grouped.has(t.listID));
+  const timed = loose.filter((t) => t.hasTime),
+    untimed = loose.filter((t) => !t.hasTime);
   const habitsDone = habits.filter((h) => checked(h)).length;
   // Counters have no target, so they sit below the habits and stay out of the day's progress.
   const counters = allHabits.filter(OrbitHabits.isCounter);
@@ -311,7 +339,7 @@ function renderToday(tasks, allHabits) {
             { name: "On the agenda", note: "Time blocks", items: timed },
             { name: "To-dos", note: "", items: untimed },
           ]
-        : OrbitPlanner.todayGroups(open, todaySort, {
+        : OrbitPlanner.todayGroups(loose, todaySort, {
             categories: orderedLists("tasks"),
             rules: somedayRules(),
             tags: (title) => [...OrbitSomedayRules.tagRanges(title)].map((range) => range.tag),
@@ -327,6 +355,7 @@ function renderToday(tasks, allHabits) {
             }${checklist(items)}</section>`,
         )
         .join("")}
+      ${groupCards(groups, relevant)}
       ${
         open.length
           ? ""
@@ -590,6 +619,14 @@ function bindToday() {
   document.querySelectorAll("[data-open-calendar]").forEach((button) => (button.onclick = () => goTo("calendar")));
   // The whole Recent progress card opens habit history (the heading is its button for the keyboard).
   document.querySelectorAll("[data-open-history-card]").forEach((card) => (card.onclick = () => goTo("history")));
+  document.querySelectorAll("[data-task-group]").forEach(
+    (group) =>
+      (group.ontoggle = () => {
+        if (group.open) openGroups.add(group.dataset.taskGroup);
+        else openGroups.delete(group.dataset.taskGroup);
+        localStorage.setItem("openTaskGroups", JSON.stringify([...openGroups]));
+      }),
+  );
   if ($(".completed-items"))
     $(".completed-items").ontoggle = (e) => {
       completedOpen = e.target.open;

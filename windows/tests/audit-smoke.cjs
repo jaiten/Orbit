@@ -416,7 +416,8 @@ const path = require("node:path");
     await p.waitForFunction(() => rows("calendars").find((c) => c.id === "work")?.shown === false);
     await p.locator("#calendar-dropdown[open] summary", { hasText: /\d+ of \d+ shown/ }).waitFor();
 
-    // 12. Selecting tasks and right-clicking one merges them into a category, asking for its name.
+    // 12. Selecting tasks and right-clicking one merges them into a group, asking for its name. The group is
+    // a dropdown on Today whose ring shows progress, and it stays out of the sidebar's task categories.
     await p.locator('[data-page="today"]').click();
     for (const id of ["sort-a", "sort-b"]) {
       await p.locator(`[data-row-menu="task:${id}"]`).click({ button: "right" });
@@ -424,18 +425,42 @@ const path = require("node:path");
     }
     await p.locator("#selection-count", { hasText: "2 selected" }).waitFor();
     await p.locator('[data-row-menu="task:sort-b"]').click({ button: "right" });
-    await p.getByRole("menuitem", { name: "Merge 2 tasks into a category…" }).click();
-    await p.locator("#list-editor-title", { hasText: "Merge 2 Tasks into a Category" }).waitFor();
+    await p.getByRole("menuitem", { name: "Merge 2 tasks into a group…" }).click();
+    await p.locator("#list-editor-title", { hasText: "Merge 2 Tasks into a Group" }).waitFor();
     await p.locator("#list-form [name=name]").fill("Chores");
     await p.locator("#list-form button.primary", { hasText: "Merge" }).click();
     await p.waitForFunction(() => {
-      const chores = rows("lists").find((l) => l.name === "Chores" && l.kind === "tasks");
+      const chores = rows("lists").find((l) => l.name === "Chores" && l.kind === "group");
       return chores && ["sort-a", "sort-b"].every((id) => rows("tasks").find((t) => t.id === id)?.listID === chores.id);
     });
     assert.equal(await p.locator("#selection-bar").isHidden(), true);
+    assert.equal(await p.locator("#sidebar-lists", { hasText: "Chores" }).count(), 0);
+    const chores = p.locator(".today-group", { hasText: "Chores" });
+    await chores.locator("summary", { hasText: "0 of 2 done" }).waitFor();
+    assert.equal(await chores.evaluate((d) => d.open), false);
+    assert.equal(await p.locator('.today-task-card [data-row-menu="task:sort-a"]').count(), 0);
+    await chores.locator("summary").click();
+    await chores.getByRole("checkbox", { name: /Water plants/ }).click();
+    await chores.locator("summary", { hasText: "1 of 2 done" }).waitFor();
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("openTaskGroups")).length), 1);
+    // Long sidebar names stay on one line, cut off with "…".
+    await p.evaluate(async () => {
+      await window.orbit.put("lists/long", {
+        id: "long",
+        name: "Christmas shopping for the whole family",
+        kind: "tasks",
+        color: "sage",
+        sortOrder: 50,
+        updatedAt: Date.now(),
+      });
+      await load(true);
+    });
+    const longName = p.locator("#sidebar-lists .sidebar-list-name", { hasText: "Christmas shopping" });
+    assert.equal(await longName.evaluate((el) => getComputedStyle(el).whiteSpace), "nowrap");
+    assert.ok((await longName.boundingBox()).height < 24);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps, Today sort, calendar dropdown, merge into category",
+      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps, Today sort, calendar dropdown, merge into group, one-line sidebar names",
     );
   } finally {
     await browser.close();

@@ -4,7 +4,7 @@ import SwiftData
 @Model final class TaskList {
     /// Nil keeps legacy shared groups readable; new groups belong to one feature.
     var kind: String? = nil
-    var isNoteSection: Bool { kind != "tasks" && id != TodayRules.somedayID }
+    var isNoteSection: Bool { kind != "tasks" && kind != "group" && id != TodayRules.somedayID }
     var isTaskCategory: Bool { kind != "notes" }
     /// A category the user made (not the built-in Someday list).
     var isUserCategory: Bool { isTaskCategory && id != TodayRules.somedayID }

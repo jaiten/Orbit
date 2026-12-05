@@ -676,21 +676,21 @@ function bindNoteEditor() {
 
 function renderLists() {
   // Someday is built in: always last, never renamed or deleted.
-  const someday = `<div class="sidebar-list"><button data-list="${SOMEDAY}" class="${selectedList === SOMEDAY ? "selected" : ""}"><span class="list-dot lavender"></span>Someday</button></div>`;
+  const someday = `<div class="sidebar-list"><button data-list="${SOMEDAY}" class="${selectedList === SOMEDAY ? "selected" : ""}"><span class="list-dot lavender"></span><span class="sidebar-list-name">Someday</span></button></div>`;
   const own = orderedLists("notes");
   $("#sidebar-lists").innerHTML =
     (own.length ? `<div class="list-heading" data-sidebar-note-heading>Note sections</div>` : "") +
     own
       .map(
         (l) =>
-          `<div class="sidebar-list" draggable="true" data-reorder-list="${esc(l.id)}" data-reorder-kind="notes" data-section-menu="${esc(l.id)}" data-note-drop="${esc(l.id)}"><button data-notes-section-link="${esc(l.id)}"><span class="list-dot ${colorName(l.color)}"></span>${esc(l.name)}</button><button data-edit-list="${esc(l.id)}" data-list-kind="notes" aria-label="Edit ${esc(l.name)} note section">⋯</button></div>`,
+          `<div class="sidebar-list" draggable="true" data-reorder-list="${esc(l.id)}" data-reorder-kind="notes" data-section-menu="${esc(l.id)}" data-note-drop="${esc(l.id)}"><button data-notes-section-link="${esc(l.id)}"><span class="list-dot ${colorName(l.color)}"></span><span class="sidebar-list-name">${esc(l.name)}</span></button><button data-edit-list="${esc(l.id)}" data-list-kind="notes" aria-label="Edit ${esc(l.name)} note section">⋯</button></div>`,
       )
       .join("") +
     `<div class="list-heading">Task categories</div>` +
     orderedLists("tasks")
       .map(
         (l) =>
-          `<div class="sidebar-list" draggable="true" data-reorder-list="${esc(l.id)}" data-reorder-kind="tasks"><button data-list="${esc(l.id)}" class="${page === "tasks" && selectedList === l.id ? "selected" : ""}"><span class="list-dot ${colorName(l.color)}"></span>${esc(l.name)}</button><button data-edit-list="${esc(l.id)}" aria-label="Edit ${esc(l.name)} section">⋯</button></div>`,
+          `<div class="sidebar-list" draggable="true" data-reorder-list="${esc(l.id)}" data-reorder-kind="tasks"><button data-list="${esc(l.id)}" class="${page === "tasks" && selectedList === l.id ? "selected" : ""}"><span class="list-dot ${colorName(l.color)}"></span><span class="sidebar-list-name">${esc(l.name)}</span></button><button data-edit-list="${esc(l.id)}" aria-label="Edit ${esc(l.name)} section">⋯</button></div>`,
       )
       .join("") +
     someday;
@@ -813,7 +813,7 @@ function openList(id, kind = page === "tasks" ? "tasks" : "notes", tasks = null)
       : editingList
         ? "Edit Category"
         : "New Category";
-  if (mergingTasks) $("#list-editor-title").textContent = `Merge ${mergingTasks.length} Tasks into a Category`;
+  if (mergingTasks) $("#list-editor-title").textContent = `Merge ${mergingTasks.length} Tasks into a Group`;
   $("#list-form button.primary").textContent = mergingTasks ? "Merge" : "Save";
   openDialog($("#list-editor"));
   f.elements.name.focus();
@@ -848,12 +848,19 @@ async function saveListForm(f) {
     $("#list-editor").close();
   });
 }
-/** Moves the selected tasks into the category with that name, creating it if there is none. */
+/** Moves the selected tasks into the group with that name, creating it if there is none. A group shows
+ * as a dropdown on Today, not in the sidebar's task categories. */
 async function mergeIntoCategory(name, color) {
   const tasks = mergingTasks;
   await action(async () => {
-    const { id, change } = listNamed(name);
-    if (change) change.payload.color = color;
+    const existing = taskGroupLists().find((g) => g.name.toLowerCase() === name.toLowerCase());
+    const id = existing?.id || crypto.randomUUID();
+    const change = existing
+      ? null
+      : {
+          key: "lists/" + id,
+          payload: { id, name, color, kind: "group", sortOrder: rows("lists").length, updatedAt: Date.now() },
+        };
     const now = Date.now();
     await saveTasks(
       tasks.map((t) => ({ ...t, listID: id, updatedAt: now })),

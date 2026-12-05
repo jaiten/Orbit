@@ -36,7 +36,7 @@ function renderTasks(tasks) {
       ? OrbitPlanner.ruleGroups(sorted, somedayRules(), (title) =>
           [...OrbitSomedayRules.tagRanges(title)].map((range) => range.tag),
         )
-      : OrbitPlanner.taskGroups(entries, orderedLists("tasks"), current).map((group) => ({
+      : OrbitPlanner.taskGroups(entries, [...orderedLists("tasks"), ...taskGroupLists()], current).map((group) => ({
           ...group,
           items: group.items.map((entry) => entry.task),
         }));

@@ -31,7 +31,8 @@ import WidgetKit
     }
 
     /// Files tasks in the category with this name (ignoring case), making it when there is none, as
-    /// "Merge into a category" does on Mac and Windows. Returns the category's id.
+    /// "Merge into a group" does on Mac and Windows. A new one is a group (kind "group"): a dropdown on
+    /// Today that Mac and Windows keep out of the sidebar. Returns the category's id.
     @discardableResult
     static func fileInCategory(_ tasks: [PlannerTask], named name: String, in context: ModelContext) throws -> UUID {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -40,7 +41,7 @@ import WidgetKit
         if let existing = lists.first(where: { $0.isUserCategory && $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }) {
             list = existing
         } else {
-            list = TaskList(name: trimmed, sortOrder: lists.count, kind: "tasks"); context.insert(list)
+            list = TaskList(name: trimmed, sortOrder: lists.count, kind: "group"); context.insert(list)
         }
         try file(tasks, in: list.id, context: context)
         return list.id
