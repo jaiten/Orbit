@@ -232,11 +232,13 @@ struct CategoryFillSheet: View {
                     .accessibilityIdentifier("category-fill-task")
             }
             .environment(\.editMode, .constant(.active))
+            // The hint above sits right on the list, without the grouped list's tall top margin.
+            .contentMargins(.top, 4, for: .scrollContent)
             .tint(accent.fill)
             .navigationTitle("Add to \(target.name)").navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top) {
                 Text("Tick other tasks to move them into \(target.name) too.").font(.subheadline).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 2)
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Not Now") { dismiss() } }
@@ -249,6 +251,10 @@ struct CategoryFillSheet: View {
             }
             .modifier(MutationErrorModifier(error: $error))
         }
+        // A half-height sheet first, so the task just filed stays in view behind it.
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(20)
     }
     private func when(_ task: PlannerTask) -> String {
         if task.listID == TodayRules.somedayID { return "Someday" }

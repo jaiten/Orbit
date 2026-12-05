@@ -495,7 +495,13 @@ struct CaptureTextField: UIViewRepresentable {
                 storage.beginEditing()
                 storage.addAttribute(.foregroundColor, value: textColor ?? .label, range: full)
                 storage.removeAttribute(.strikethroughStyle, range: full)
-                for box in found { storage.addAttribute(.foregroundColor, value: UIColor.clear, range: NSRange(location: box.at, length: 1)) }
+                storage.removeAttribute(.kern, range: full)
+                // The box itself is hidden under a drawn tick; a little extra room after it keeps the tick off the words.
+                for box in found {
+                    let range = NSRange(location: box.at, length: 1)
+                    storage.addAttribute(.foregroundColor, value: UIColor.clear, range: range)
+                    storage.addAttribute(.kern, value: 5, range: range)
+                }
                 for range in struck {
                     storage.addAttribute(.foregroundColor, value: UIColor.secondaryLabel, range: range)
                     storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
@@ -516,9 +522,10 @@ struct CaptureTextField: UIViewRepresentable {
                       let end = position(from: start, offset: 1), let range = textRange(from: start, to: end) else { view.isHidden = true; continue }
                 let rect = firstRect(for: range)
                 guard rect.height > 0, rect.origin.x.isFinite else { view.isHidden = true; continue }
-                let size = min(19, max(14, (font?.lineHeight ?? 20) * 0.7))
+                let size = min(21, max(15, (font?.lineHeight ?? 20) * 0.78))
                 view.isHidden = false
-                view.frame = CGRect(x: rect.midX - size / 2, y: rect.midY - size / 2, width: size, height: size)
+                // The glyph's rect includes the extra room after it, so the tick lines up with its left edge.
+                view.frame = CGRect(x: rect.minX, y: rect.midY - size / 2, width: size, height: size)
                 view.set(done: boxes[index].done, color: tintColor)
             }
         }

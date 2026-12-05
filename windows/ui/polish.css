@@ -2157,7 +2157,7 @@ textarea.title-field {
 
 /* Notes in the bottom-right corner (the selection bar) sit level with the writing bar, where there is
    room beside it; on a narrow window they stay above it. */
-@media (min-width: 1100px) {
+@media (min-width: 1400px) {
   .selection-bar {
     bottom: 26px;
     min-height: 44px;
@@ -3530,4 +3530,144 @@ body[data-view="calendar"] .cal-more {
 }
 .note-box-layer .note-tick {
   position: absolute;
+}
+
+/* ---- Polish round (December 2026) ---- */
+
+/* Messages float over the page instead of pushing it down: a small card centred above the content,
+   sliding in from the top. */
+#notice {
+  position: fixed;
+  top: calc(var(--title-inset, 0px) + 14px);
+  left: calc(var(--sidebar-width) + (100vw - var(--sidebar-width)) / 2);
+  z-index: 40;
+  width: max-content;
+  max-width: min(520px, calc(100vw - var(--sidebar-width) - 48px));
+  margin: 0;
+  padding: 8px 8px 8px 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 0.5px var(--hair, var(--line)),
+    0 10px 30px -8px rgb(0 0 0 / 0.22);
+  font-size: 13.5px;
+  line-height: 1.4;
+  transform: translateX(-50%);
+  animation: notice-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+#notice > button:last-child {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 16px;
+}
+#notice > button:last-child:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+
+/* Selected rows: a calm tint with a thin accent edge, not a thick outline. */
+:is([data-row-menu], [data-note-menu]).is-selected,
+:is([data-row-menu], [data-note-menu]).is-selected:hover {
+  background: color-mix(in srgb, var(--accent) 13%, var(--list-bg)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent) !important;
+}
+
+/* Task groups: one quiet card. Its tasks sit inside it without a second frame, and it opens and
+   closes smoothly. */
+.today-group {
+  interpolate-size: allow-keywords;
+}
+.today-group > .check-list,
+.today-board [data-today-panel="tasks"] .today-group > .check-list {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0 6px 6px 32px;
+}
+.today-group > summary {
+  border-radius: inherit;
+  transition: background-color 120ms;
+}
+.today-group[open] > summary:hover {
+  background: transparent;
+}
+.today-group::details-content {
+  height: 0;
+  overflow: clip;
+  transition:
+    height 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    content-visibility 240ms allow-discrete;
+}
+.today-group[open]::details-content {
+  height: auto;
+}
+.today-group-arrow {
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.group-ring-fill {
+  transition: stroke-dasharray 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* On the Tasks page a group sits among plain task lists, so it uses their colour and hairline. */
+body[data-view="tasks"] .today-group {
+  margin-top: var(--space-l);
+  border: 0;
+  background: var(--list-bg);
+  box-shadow:
+    0 0 0 0.5px var(--hair),
+    0 1px 2px rgb(0 0 0 / 0.04);
+}
+@media (prefers-reduced-motion: reduce) {
+  #notice {
+    animation: none;
+  }
+  .today-group::details-content {
+    transition: none;
+  }
+}
+
+/* Tasks: the filters sit just under the title instead of a header's height away. */
+.page-head:has(+ .tasks-controls) {
+  align-items: center;
+  min-height: 0;
+  margin-bottom: var(--space-xl);
+}
+.page-head:has(+ .tasks-controls) input[type="search"] {
+  margin-top: 0;
+}
+
+/* The selection bar rises into place rather than blinking in. */
+.selection-bar:not([hidden]) {
+  animation: selection-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes selection-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .selection-bar:not([hidden]) {
+    animation: none;
+  }
+}
+
+/* Headers with only a title don't reserve room for a date line: content starts just below the title. */
+.page-head:not(:has(.eyebrow)) {
+  min-height: 0;
+}
+/* The one-time shortcut hint fades in. */
+#shortcut-hint:not([hidden]) {
+  animation: selection-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }

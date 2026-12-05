@@ -637,7 +637,7 @@ struct CategoryGroup<Content: View>: View {
                         }
                     }.frame(width: CGFloat(DesignTokens.rowTickLarge), height: CGFloat(DesignTokens.rowTickLarge))
                         .frame(width: 46, height: 56)
-                        .animation(reduceMotion ? nil : .orbit, value: fraction)
+                        .animation(reduceMotion ? nil : .orbitFold, value: fraction)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
                         Text(status)
@@ -648,6 +648,7 @@ struct CategoryGroup<Content: View>: View {
                         .rotationEffect(.degrees(expanded ? 0 : -90)).padding(.trailing, 16)
                 }.frame(minHeight: 56).contentShape(Rectangle())
             }.buttonStyle(.plain)
+                .sensoryFeedback(.selection, trigger: expanded)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(name)
                 .accessibilityValue("\(done) of \(total) done" + (started > 0 ? ", \(started) in progress" : "") + ", " + (expanded ? "expanded" : "collapsed"))
@@ -656,7 +657,9 @@ struct CategoryGroup<Content: View>: View {
                 .accessibilityIdentifier("category-group")
             if expanded {
                 Divider().padding(.leading, 56)
-                content.padding(.leading, 12).transition(.opacity)
+                // Its tasks drop in from under the header and simply fade when it closes.
+                content.padding(.leading, 12)
+                    .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: -8)), removal: .opacity))
             }
         }
         .environment(\.groupedRows, true)

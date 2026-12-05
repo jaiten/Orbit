@@ -150,6 +150,8 @@ let noticeTimer = null;
 /** A message at the top of the window; with dismissAfter (ms) it goes away by itself. */
 function showNotice(message, { dismissAfter = 0, action: choice = null } = {}) {
   clearTimeout(noticeTimer);
+  // Messages float over the page, so ones without a button leave by themselves after a while.
+  if (!dismissAfter && !choice) dismissAfter = 8000;
   if (dismissAfter) noticeTimer = setTimeout(() => ($("#notice").hidden = true), dismissAfter);
   const notice = $("#notice"),
     text = document.createElement("span"),
