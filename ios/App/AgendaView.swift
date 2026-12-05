@@ -231,6 +231,8 @@ struct TasksView: View {
     @State private var managing = false
     @State private var showCompleted = false
     @State private var collapsedCategories: Set<String> = []
+    @AppStorage(CategoryExpansion.key) private var expandedCategories = ""
+    @Environment(\.orbitAccent) private var accent
     private var visible: [PlannerTask] {
         let today = PlannerLogic.today
         let interval = Calendar.current.dateInterval(of: .weekOfYear, for: PlannerLogic.todayDate)!
@@ -273,8 +275,23 @@ struct TasksView: View {
                     ForEach([TaskDateGroup.today, .upcoming]) { group in
                         category(group.rawValue, id: group.rawValue, items: open.filter { !someday($0) && dateGroup($0) == group })
                     }
-                    ForEach(categories) { list in
-                        category(list.name, id: list.id.uuidString, items: open.filter { $0.listID == list.id })
+                    // Each category is a dropdown whose ring shows how much of it is done.
+                    ForEach(PlannerLogic.categoryGroups(visible, categories: categories.map { ($0.id, $0.name) }), id: \.id) { group in
+                        let list = categories.first { $0.id == group.id }
+                        CategoryGroup(name: group.name, done: group.done, total: group.total,
+                                      color: list.map { DayTheme.color($0.color) } ?? accent.fill,
+                                      expanded: search.isEmpty ? CategoryExpansion.binding($expandedCategories, id: group.id) : .constant(true)) {
+                            if group.open.isEmpty {
+                                Text("All done.").font(.subheadline).foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 12)
+                            }
+                            ForEach(Array(group.open.enumerated()), id: \.element.id) { index, task in
+                                VStack(spacing: 0) {
+                                    if index > 0 { Divider().padding(.leading, 44) }
+                                    TaskRow(task: task) { editing = task }.equatable()
+                                }.transition(.orbitRow)
+                            }
+                        }.animation(reduceMotion ? nil : .orbitFold, value: group.open.map(\.id))
                     }
                     let completed = visible.filter { $0.completedAt != nil }
                     if !completed.isEmpty {

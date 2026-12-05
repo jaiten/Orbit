@@ -11,6 +11,8 @@ struct TaskActions: ViewModifier {
     var ruleTags: [String] = []
     @State private var error: String?
     @State private var calendarDraft: CalendarDraft?
+    @State private var naming = false
+    @State private var newCategory = ""
     func body(content: Content) -> some View {
         // A short menu, so the lifted row hardly moves: the everyday actions first, the rest in two groups.
         content.contextMenu {
@@ -27,6 +29,12 @@ struct TaskActions: ViewModifier {
                     if task.listID != TodayRules.somedayID {
                         Button("Someday", systemImage: "moon.zzz", action: moveToSomeday)
                     }
+                }
+            }
+            if !task.note {
+                Menu("Add to Category", systemImage: "folder") {
+                    CategoryMenuItems(task: task, pick: { id in move { try Mutations.file([task], in: id, context: context) } },
+                                      new: { newCategory = ""; naming = true })
                 }
             }
             Menu("Start focus timer", systemImage: "timer") {
@@ -58,6 +66,14 @@ struct TaskActions: ViewModifier {
             Button("Delete", systemImage: "trash", role: .destructive) { move { context.delete(task); try Mutations.save(context) } }
         }
             .sheet(item: $calendarDraft) { CalendarEventEditor(draft: $0).presentationDragIndicator(.visible) }
+            .alert("New Category", isPresented: $naming) {
+                TextField("Name", text: $newCategory).accessibilityIdentifier("category-name")
+                Button("Add") {
+                    let name = newCategory.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !name.isEmpty { move { try Mutations.fileInCategory([task], named: name, in: context) } }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("“\(task.title)” goes into it. A category you already have with this name is used instead.") }
             .modifier(MutationErrorModifier(error: $error))
     }
     private func moveToSomeday() {
@@ -145,5 +161,26 @@ struct HabitActions: ViewModifier {
     private func apply(_ action: () throws -> Void) {
         do { try action(); Task { do { try await refreshReminders(context) } catch { self.error = error.localizedDescription } } }
         catch { context.rollback(); self.error = error.localizedDescription }
+    }
+}
+
+/// The categories in a task's Add to Category menu, read only when the menu opens (not for every row).
+private struct CategoryMenuItems: View {
+    @Query(sort: \TaskList.sortOrder) private var lists: [TaskList]
+    let task: PlannerTask
+    let pick: (UUID?) -> Void
+    let new: () -> Void
+    var body: some View {
+        let categories = lists.filter(\.isUserCategory)
+        ForEach(categories) { list in
+            Button { if task.listID != list.id { pick(list.id) } } label: {
+                if task.listID == list.id { Label(list.name, systemImage: "checkmark") } else { Text(list.name) }
+            }
+        }
+        Button("New Category…", systemImage: "plus", action: new)
+        if let id = task.listID, categories.contains(where: { $0.id == id }) {
+            Divider()
+            Button("Remove from Category", systemImage: "folder.badge.minus") { pick(nil) }
+        }
     }
 }

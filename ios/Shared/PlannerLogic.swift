@@ -135,6 +135,18 @@ enum PlannerLogic {
         return a.sortOrder < b.sortOrder
     }
 
+    /// Task categories as dropdowns: each category that holds any of `tasks`, in `categories` order, with its
+    /// open tasks (in time order) and how many of them are done. Tasks without a category are left out.
+    static func categoryGroups(_ tasks: [PlannerTask], categories: [(id: UUID, name: String)])
+        -> [(id: UUID, name: String, open: [PlannerTask], done: Int, total: Int)] {
+        categories.compactMap { category in
+            let members = tasks.filter { $0.listID == category.id }
+            guard !members.isEmpty else { return nil }
+            let open = members.filter { $0.completedAt == nil }.sorted(by: byTime)
+            return (category.id, category.name, open, members.count - open.count, members.count)
+        }
+    }
+
     /// Today's open tasks for a sort; a nil name is one plain list. category: each category in
     /// `categories` order, then "No category"; rule: under each task's first @tag (tags in `ruled`
     /// order first, then A–Z), then "No @tag"; both keep time order inside a group. added: newest

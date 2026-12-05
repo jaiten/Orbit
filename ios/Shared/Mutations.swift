@@ -30,6 +30,28 @@ import WidgetKit
         catch { context.rollback(); throw error }
     }
 
+    /// Files tasks in the category with this name (ignoring case), making it when there is none, as
+    /// "Merge into a category" does on Mac and Windows. Returns the category's id.
+    @discardableResult
+    static func fileInCategory(_ tasks: [PlannerTask], named name: String, in context: ModelContext) throws -> UUID {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lists = try context.fetch(FetchDescriptor<TaskList>(sortBy: [SortDescriptor(\.sortOrder)]))
+        let list: TaskList
+        if let existing = lists.first(where: { $0.isUserCategory && $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }) {
+            list = existing
+        } else {
+            list = TaskList(name: trimmed, sortOrder: lists.count, kind: "tasks"); context.insert(list)
+        }
+        try file(tasks, in: list.id, context: context)
+        return list.id
+    }
+
+    /// Moves tasks into a category, or out of every category with nil. A task leaving Someday keeps its day.
+    static func file(_ tasks: [PlannerTask], in listID: UUID?, context: ModelContext) throws {
+        for task in tasks { task.listID = listID; task.updatedAt = .now }
+        try save(context)
+    }
+
     /// Tasks are one-off; only habits repeat.
     static func toggle(_ task: PlannerTask, at date: Date = .now, in context: ModelContext) throws {
         let finishing = task.completedAt == nil, finishedAt = task.completedAt

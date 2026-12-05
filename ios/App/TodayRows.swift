@@ -591,3 +591,70 @@ extension HabitRow: Equatable {
             && Calendar.current.isDate(lhs.date, inSameDayAs: rhs.date)
     }
 }
+
+/// Which category dropdowns are open, by category id; kept between launches and shared by Today and Tasks.
+enum CategoryExpansion {
+    static let key = "expandedCategories"
+    static func binding(_ stored: Binding<String>, id: UUID) -> Binding<Bool> {
+        Binding(get: { stored.wrappedValue.split(separator: ",").contains(Substring(id.uuidString)) }, set: { open in
+            var ids = stored.wrappedValue.split(separator: ",").map(String.init).filter { $0 != id.uuidString }
+            if open { ids.append(id.uuidString) }
+            stored.wrappedValue = ids.joined(separator: ",")
+        })
+    }
+}
+
+/// A task category as one row in its own card: where a task has its tick, a ring fills as the category's
+/// tasks are done (a tick once they all are). Tapping it opens the card to show the open tasks beneath,
+/// each checked off on its own.
+struct CategoryGroup<Content: View>: View {
+    let name: String
+    let done: Int
+    let total: Int
+    let color: Color
+    @Binding var expanded: Bool
+    @ViewBuilder var content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var fraction: Double { total == 0 ? 0 : Double(done) / Double(total) }
+    var body: some View {
+        VStack(spacing: 0) {
+            Button { withAnimation(reduceMotion ? nil : .orbitFold) { expanded.toggle() } } label: {
+                HStack(spacing: 0) {
+                    ZStack {
+                        if total > 0 && done == total { OrbitTick(done: true, color: color) }
+                        else {
+                            Circle().fill(color.opacity(0.10))
+                            Circle().strokeBorder(color.opacity(0.28), lineWidth: 2)
+                            Circle().trim(from: 0, to: fraction)
+                                .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                .rotationEffect(.degrees(-90)).padding(1)
+                        }
+                    }.frame(width: CGFloat(DesignTokens.rowTickLarge), height: CGFloat(DesignTokens.rowTickLarge))
+                        .frame(width: 46, height: 56)
+                        .animation(reduceMotion ? nil : .orbit, value: fraction)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
+                        Text(done == total ? "All done" : "\(done) of \(total) done")
+                            .font(.footnote).monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText())
+                    }.padding(.leading, -2)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(expanded ? 0 : -90)).padding(.trailing, 16)
+                }.frame(minHeight: 56).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(name)
+                .accessibilityValue("\(done) of \(total) done, " + (expanded ? "expanded" : "collapsed"))
+                .accessibilityHint(expanded ? "Hides its tasks" : "Shows its tasks")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("category-group")
+            if expanded {
+                Divider().padding(.leading, 56)
+                content.padding(.leading, 12).transition(.opacity)
+            }
+        }
+        .environment(\.groupedRows, true)
+        .orbitSurface(radius: CGFloat(DesignTokens.radiusRow))
+        .clipShape(RoundedRectangle(cornerRadius: CGFloat(DesignTokens.radiusRow), style: .continuous))
+    }
+}

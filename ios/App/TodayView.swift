@@ -31,6 +31,10 @@ struct TodayView: View {
     @AppStorage("todayCompletedExpanded") private var showingCompleted = false
     /// How Today lists its open tasks (PlannerLogic.todaySorts); kept between launches.
     @AppStorage("todaySort") private var todaySort = "time"
+    /// Categories already show as dropdowns on Today, so "By category" is left out of the sort menu here.
+    private var sort: String { todaySort == "category" ? "time" : todaySort }
+    private var sorts: [(id: String, name: String)] { PlannerLogic.todaySorts.filter { $0.id != "category" } }
+    @AppStorage(CategoryExpansion.key) private var expandedCategories = ""
     @State private var error: String?
     @AppStorage("showOverallProgress") private var showOverall = false
     @State private var day = PlannerLogic.todayDate
@@ -177,9 +181,12 @@ struct TodayView: View {
         case "today":
             // Tasks from earlier days simply stay on Today with the rest; move them whenever you like.
             let open = today.relevant.filter { $0.completedAt == nil }
-            let groups = PlannerLogic.todayGroups(open, sort: todaySort,
-                                                  categories: lists.filter(\.isUserCategory).map { ($0.id, $0.name) },
-                                                  ruled: SomedayRules.decode(visibilityData).map(\.tag))
+            // Tasks in a category sit in its dropdown below; the sort orders the rest.
+            let categories = lists.filter(\.isUserCategory)
+            let categoryIDs = Set(categories.map(\.id))
+            let filed = PlannerLogic.categoryGroups(today.relevant, categories: categories.map { ($0.id, $0.name) })
+            let groups = PlannerLogic.todayGroups(open.filter { !categoryIDs.contains($0.listID ?? UUID()) }, sort: sort,
+                                                  categories: [], ruled: SomedayRules.decode(visibilityData).map(\.tag))
             VStack(alignment: .leading, spacing: CGFloat(DesignTokens.spaceS)) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Your day").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
@@ -192,6 +199,25 @@ struct TodayView: View {
                 ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                     if let name = group.name { SectionLabel(title: name, note: "\(group.items.count)").padding(.top, 4) }
                     checklist(group.items.map { TodayItem(task: $0) }, counts: today.counts)
+                }
+                ForEach(filed, id: \.id) { category in
+                    let list = categories.first { $0.id == category.id }
+                    CategoryGroup(name: category.name, done: category.done, total: category.total,
+                                  color: list.map { DayTheme.color($0.color) } ?? accent.fill,
+                                  expanded: CategoryExpansion.binding($expandedCategories, id: category.id)) {
+                        if category.open.isEmpty {
+                            Text("All done for today.").font(.subheadline).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 12)
+                        }
+                        ForEach(Array(category.open.enumerated()), id: \.element.id) { index, task in
+                            VStack(spacing: 0) {
+                                if index > 0 { Divider().padding(.leading, 44) }
+                                TaskRow(task: task, tapChecks: true) { editing = task }.equatable()
+                            }.transition(.orbitRow)
+                        }
+                    }
+                    .animation(reduceMotion ? nil : .orbitFold, value: category.open.map(\.id))
+                    .transition(.opacity)
                 }
             }
         case "routine":
@@ -279,17 +305,17 @@ struct TodayView: View {
     /// One small menu that picks how Today lists its tasks.
     private var todaySortMenu: some View {
         Menu {
-            Picker("Sort", selection: $todaySort) {
-                ForEach(PlannerLogic.todaySorts, id: \.id) { Text($0.name).tag($0.id) }
+            Picker("Sort", selection: Binding(get: { sort }, set: { todaySort = $0 })) {
+                ForEach(sorts, id: \.id) { Text($0.name).tag($0.id) }
             }
         } label: {
             HStack(spacing: 3) {
-                Text(PlannerLogic.todaySorts.first { $0.id == todaySort }?.name ?? "By time")
+                Text(sorts.first { $0.id == sort }?.name ?? "By time")
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
             }.font(.footnote).foregroundStyle(.secondary).frame(minHeight: 30).contentShape(Rectangle())
         }
         .accessibilityLabel("Sort Today")
-        .accessibilityValue(PlannerLogic.todaySorts.first { $0.id == todaySort }?.name ?? "By time")
+        .accessibilityValue(sorts.first { $0.id == sort }?.name ?? "By time")
         .accessibilityIdentifier("today-sort")
     }
 

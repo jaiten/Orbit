@@ -465,6 +465,23 @@ import UIKit
         XCTAssertEqual(loaded.title, "Persistent intention"); XCTAssertEqual(loaded.subtasks.first?.title, "First step")
         XCTAssertEqual(loaded.tags, ["personal"]); XCTAssertEqual(loaded.reminders.count, 1)
     }
+    func testFilingTasksInACategoryMakesItOnceAndCountsProgress() throws {
+        let context = ModelContext(try Persistence.makeContainer(inMemory: true))
+        let wrap = PlannerTask(title: "Wrap gifts"), cards = PlannerTask(title: "Write cards"), milk = PlannerTask(title: "Buy milk")
+        [wrap, cards, milk].forEach(context.insert)
+        let id = try Mutations.fileInCategory([wrap, cards], named: " Christmas ", in: context)
+        // The same name in another case files into the same category instead of making a second one.
+        XCTAssertEqual(try Mutations.fileInCategory([milk], named: "christmas", in: context), id)
+        let lists = try context.fetch(FetchDescriptor<TaskList>())
+        XCTAssertEqual(lists.map(\.name), ["Christmas"]); XCTAssertEqual(lists.first?.kind, "tasks")
+        try Mutations.file([milk], in: nil, context: context)
+        XCTAssertNil(milk.listID)
+        wrap.completedAt = .now
+        let groups = PlannerLogic.categoryGroups([wrap, cards, milk], categories: [(id, "Christmas"), (UUID(), "Empty")])
+        XCTAssertEqual(groups.map(\.name), ["Christmas"])
+        XCTAssertEqual(groups.first?.open.map(\.title), ["Write cards"])
+        XCTAssertEqual(groups.first.map { [$0.done, $0.total] }, [1, 2])
+    }
     /// Same cases as windows/tests/task-sort.test.cjs.
     func testTodaySortGroupsByCategoryOrRuleOrListsNewestOrAToZ() {
         let family = UUID(), health = UUID()

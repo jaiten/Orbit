@@ -71,6 +71,61 @@ final class ChecklistUITests: XCTestCase {
         grouped.name = "Today sorted by @rule"; grouped.lifetime = .keepAlways; add(grouped)
     }
 
+    /// Touch and hold a task, Add to Category → New Category…, name it; the category is a dropdown whose ring shows progress.
+    func testHoldToAddTasksToACategoryDropdown() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        let input = app.textViews["inline-task-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 15))
+        input.tap()
+        for title in ["Wrap gifts", "Write cards", "Water plants"] { input.typeText(title + "\n") }
+        XCTAssertTrue(app.buttons["Complete Water plants"].waitForExistence(timeout: 10))
+        app.buttons["Dismiss keyboard"].tap()
+
+        app.buttons["Wrap gifts"].press(forDuration: 1.2)
+        let addMenu = app.buttons["Add to Category"]
+        XCTAssertTrue(addMenu.waitForExistence(timeout: 5)); addMenu.tap()
+        let new = app.buttons["New Category…"]
+        XCTAssertTrue(new.waitForExistence(timeout: 5)); new.tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.typeText("Christmas")
+        let naming = XCTAttachment(screenshot: app.screenshot())
+        naming.name = "Naming a new category"; naming.lifetime = .keepAlways; add(naming)
+        app.alerts.buttons["Add"].tap()
+
+        let group = app.buttons["category-group"]
+        XCTAssertTrue(group.waitForExistence(timeout: 5))
+        XCTAssertEqual(group.label, "Christmas")
+        XCTAssertTrue(app.buttons["Complete Wrap gifts"].waitForNonExistence(timeout: 5))
+
+        app.buttons["Write cards"].press(forDuration: 1.2)
+        XCTAssertTrue(addMenu.waitForExistence(timeout: 5)); addMenu.tap()
+        let existing = app.buttons.matching(NSPredicate(format: "label == 'Christmas' AND identifier != 'category-group'")).firstMatch
+        XCTAssertTrue(existing.waitForExistence(timeout: 5)); existing.tap()
+        XCTAssertTrue(app.buttons["Complete Write cards"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(group.value as? String, "0 of 2 done, collapsed")
+        let collapsed = XCTAttachment(screenshot: app.screenshot())
+        collapsed.name = "Category dropdown, closed"; collapsed.lifetime = .keepAlways; add(collapsed)
+
+        group.tap()
+        let wrap = app.buttons["Complete Wrap gifts"]
+        XCTAssertTrue(wrap.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Complete Write cards"].exists)
+        wrap.tap()
+        let progressed = NSPredicate(format: "value == %@", "1 of 2 done, expanded")
+        expectation(for: progressed, evaluatedWith: group); waitForExpectations(timeout: 10)
+        let open = XCTAttachment(screenshot: app.screenshot())
+        open.name = "Category dropdown, open, 1 of 2 done"; open.lifetime = .keepAlways; add(open)
+
+        selectTab("Tasks", in: app)
+        XCTAssertTrue(app.buttons["category-group"].waitForExistence(timeout: 5))
+        let tasks = XCTAttachment(screenshot: app.screenshot())
+        tasks.name = "Category dropdown on Tasks"; tasks.lifetime = .keepAlways; add(tasks)
+    }
+
     func testDoOnCanMoveTaskToSomeday() {
         continueAfterFailure = false
         let app = XCUIApplication()
