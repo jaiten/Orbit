@@ -27,6 +27,11 @@ const ICONS = {
   chevron: "m9 6 6 6-6 6",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   photo: "M3 3h18v18H3zM3 17l6-6 4 4 3-3 5 5M8 7h.01",
+  checklist: "M3 5h4v4H3zM3 15h4v4H3zM4 17l1 1 2-2M11 7h10M11 17h10",
+  bullets: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
+  numbers: "M10 6h10M10 12h10M10 18h10M4 4.5l1.5-1v5M3.5 14.5c0-1 2.5-1.5 2.5 0s-2.5 2-2.5 3.5h2.5",
+  indent: "M3 4h18M11 9h10M11 14h10M3 19h18M3 9l4 2.5L3 14",
+  outdent: "M3 4h18M11 9h10M11 14h10M3 19h18M7 9l-4 2.5L7 14",
 };
 const HIDDEN_PATH =
   "M3 3l18 18M10.6 6.1A9.9 9.9 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-2.5 3.1M6.6 6.6C4.3 8.1 3 12 3 12s4 6 9 6c1.5 0 2.9-.4 4.1-1M9.9 9.9a3 3 0 0 0 4.2 4.2";
@@ -434,6 +439,14 @@ function renderNoteEditor() {
           <div><dt>${icon("M3 7h18M3 12h18M3 17h12")}Section</dt><dd><select id="note-section" aria-label="Section">${options}</select></dd></div>
           <div><dt>${icon("M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0")}Edited</dt><dd id="note-edited">${esc(when)}</dd></div>
         </dl>
+        <div class="note-format-bar" role="toolbar" aria-label="Formatting">
+          <button type="button" class="icon-button" data-note-list="bullet" aria-label="Bulleted list" title="Bulleted list (type - and a space)">${icon(ICONS.bullets)}</button>
+          <button type="button" class="icon-button" data-note-list="number" aria-label="Numbered list" title="Numbered list (type 1. and a space)">${icon(ICONS.numbers)}</button>
+          <button type="button" class="icon-button" data-note-list="check" aria-label="Checklist" title="Checklist (${shortcutLabel("Ctrl+Shift+C")}, or type [] and a space)">${icon(ICONS.checklist)}</button>
+          <span class="note-format-divider" aria-hidden="true"></span>
+          <button type="button" class="icon-button" data-note-indent="out" aria-label="Outdent" title="Outdent (Shift+Tab)">${icon(ICONS.outdent)}</button>
+          <button type="button" class="icon-button" data-note-indent="in" aria-label="Indent" title="Indent (Tab)">${icon(ICONS.indent)}</button>
+        </div>
         <div id="note-body" class="note-body note-document" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Start writing…" aria-label="Note text" spellcheck="true">${OrbitNoteDocument.markup(note?.notes || "", notePhotoDraft)}</div>
       </article>
     </section>
@@ -637,6 +650,28 @@ function bindNoteEditor() {
         leaveNote(b.dataset.backNotes !== undefined ? null : b.dataset.notesHome);
       }),
   );
+  // Checklist: a box at the start of each selected line (or none, when they all have one).
+  // The formatting bar keeps the caret in the text: its buttons never take focus.
+  document.querySelectorAll(".note-format-bar button").forEach((button) => {
+    button.onmousedown = (event) => event.preventDefault();
+  });
+  document.querySelectorAll("[data-note-list]").forEach((button) => {
+    button.onclick = () => OrbitNoteDocument.toggleList($("#note-body"), button.dataset.noteList);
+  });
+  document.querySelectorAll("[data-note-indent]").forEach((button) => {
+    button.onclick = () => {
+      $("#note-body").focus();
+      $("#note-body").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Tab", shiftKey: button.dataset.noteIndent === "out", bubbles: true }),
+      );
+    };
+  });
+  $("#note-body").addEventListener("keydown", (event) => {
+    if ((isMac ? event.metaKey : event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "c") {
+      event.preventDefault();
+      OrbitNoteDocument.toggleChecklist($("#note-body"));
+    }
+  });
   // Photo, copy, make-it-a-task and lock live behind ⋯ so the page stays quiet.
   $("#note-more").onclick = (event) => {
     // The document's click handler closes menus; this click opens one.

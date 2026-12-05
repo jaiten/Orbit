@@ -273,6 +273,12 @@ struct CaptureTextField: UIViewRepresentable {
             textChanged()
         }
         var noteLists = false
+        private var boxTap: UITapGestureRecognizer?
+        /// Lets the box tap work alongside the text view's own taps (placing the caret, selecting).
+        private final class Alongside: NSObject, UIGestureRecognizerDelegate {
+            func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+        }
+        private static let alongside = Alongside()
         /// The field that most recently asked for focus. A field giving up focus hands it straight over, so
         /// Return in a note's title moves to its text without the keyboard closing and reopening.
         weak static var focusRequest: Input?
@@ -282,9 +288,16 @@ struct CaptureTextField: UIViewRepresentable {
         func configureNoteToolbar(forwardsLists: Bool = false) {
             self.forwardsLists = forwardsLists
             noteLists = !forwardsLists
+            if noteLists && boxTap == nil {
+                let tap = UITapGestureRecognizer(target: self, action: #selector(tapBox(_:)))
+                tap.cancelsTouchesInView = false
+                tap.delegate = Input.alongside
+                addGestureRecognizer(tap); boxTap = tap
+            }
             inputAccessoryView = NoteKeyboardBar(target: self, actions: [
                 ("Bullet list", "list.bullet", #selector(bulletNote)),
                 ("Numbered list", "list.number", #selector(numberNote)),
+                ("Checklist", "checklist", #selector(checkNote)),
                 ("Outdent", "decrease.indent", #selector(outdentNote)),
                 ("Indent", "increase.indent", #selector(indentNote)),
                 ("Undo", "arrow.uturn.backward", #selector(undoNote)),
@@ -306,16 +319,31 @@ struct CaptureTextField: UIViewRepresentable {
         }
         @objc private func bulletNote() { listEditor.changeList(false) }
         @objc private func numberNote() { listEditor.changeList(true) }
+        @objc private func checkNote() { listEditor.changeList(false, checklist: true) }
+        /// A tap on a line's ☐ ticks it (☑), and another tap takes the tick off; Undo takes it back too.
+        @objc func tapBox(_ gesture: UITapGestureRecognizer) {
+            guard noteLists, gesture.state == .ended else { return }
+            let point = gesture.location(in: self)
+            guard let range = characterRange(at: point) else { return }
+            let tapped = offset(from: beginningOfDocument, to: range.start)
+            let text = self.text ?? ""
+            // The box itself, or the space just after it.
+            guard let at = [tapped, tapped - 1].first(where: { NoteRules.isBox(text, at: $0) }), let toggled = NoteRules.toggledBox(text, at: at) else { return }
+            let flipped = (toggled as NSString).substring(with: NSRange(location: at, length: 1))
+            replaceNote(NSRange(location: at, length: 1), with: flipped)
+            selectedRange = NSRange(location: at + 2, length: 0)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
         /// Starts (or ends) a list on the selected lines. The marker goes at the start of each line and the
         /// caret keeps its place in the text: after the marker when it was at the start of the line.
-        fileprivate func changeList(_ numbered: Bool) {
+        fileprivate func changeList(_ numbered: Bool, checklist: Bool = false) {
             let source = (text ?? "") as NSString
             let selection = selectedRange
             var range = source.lineRange(for: selection)
             // Leave the line break alone, so the caret stays on this line.
             if range.length > 0, source.character(at: NSMaxRange(range) - 1) == 10 { range.length -= 1 }
             let lines = source.substring(with: range).components(separatedBy: "\n")
-            let pattern = numbered ? #"^[ \t]*\d+\. "# : #"^[ \t]*• "#
+            let pattern = checklist ? #"^[ \t]*[☐☑] "# : numbered ? #"^[ \t]*\d+\. "# : #"^[ \t]*• "#
             let remove = lines.filter { !$0.isEmpty }.allSatisfy { $0.range(of: pattern, options: .regularExpression) != nil }
                 && lines.contains { !$0.isEmpty }
             // Numbering carries on from a numbered line just above.
@@ -325,7 +353,7 @@ struct CaptureTextField: UIViewRepresentable {
                 if let match = previous.range(of: #"^[ \t]*\d+(?=\. )"#, options: .regularExpression),
                    let value = Int(previous[match].trimmingCharacters(in: .whitespaces)) { number = value + 1 }
             }
-            let marker = #"^(?:•|-|\d+\.) "#
+            let marker = #"^(?:•|-|☐|☑|\d+\.) "#
             var firstLine: (indent: Int, old: Int, new: Int) = (0, 0, 0)
             let value = lines.enumerated().map { index, line -> String in
                 if line.isEmpty && lines.count > 1 { return line }
@@ -333,7 +361,7 @@ struct CaptureTextField: UIViewRepresentable {
                 let rest = String(line.dropFirst(indent.count))
                 let oldMarker = rest.range(of: marker, options: .regularExpression).map { (String(rest[$0]) as NSString).length } ?? 0
                 let content = String((rest as NSString).substring(from: oldMarker))
-                let newMarker = remove ? "" : numbered ? "\(number). " : "• "
+                let newMarker = remove ? "" : checklist ? NoteRules.unchecked + " " : numbered ? "\(number). " : "• "
                 if numbered && !remove { number += 1 }
                 if index == 0 { firstLine = ((indent as NSString).length, oldMarker, (newMarker as NSString).length) }
                 return indent + newMarker + content
@@ -416,6 +444,7 @@ struct CaptureTextField: UIViewRepresentable {
 
         override func layoutSubviews() {
             super.layoutSubviews()
+            if !boxes.isEmpty { placeBoxes() }
             placeholderLabel.frame = CGRect(x: textContainerInset.left, y: textContainerInset.top,
                                             width: max(0, bounds.width - textContainerInset.left - textContainerInset.right),
                                             height: font?.lineHeight ?? 24)
@@ -425,7 +454,73 @@ struct CaptureTextField: UIViewRepresentable {
             placeholderLabel.font = font
             placeholderLabel.isHidden = !text.isEmpty
             styleLinks()
+            styleBoxes()
             invalidateIntrinsicContentSize()
+        }
+
+        // MARK: Checklist boxes
+        /// The text keeps plain "☐"/"☑" characters (they sync to Mac and Windows as they are). Here the
+        /// character is hidden and the app's round tick drawn over it; a ticked line is muted and struck
+        /// through. Taps reach the text underneath, where tapBox ticks the box.
+        private var boxViews: [BoxTick] = []
+        private var boxes: [(at: Int, done: Bool)] = []
+        private var boxStyleKey = ""
+        func styleBoxes() {
+            guard noteLists, markedTextRange == nil else { return }
+            let source = (text ?? "") as NSString
+            var found: [(at: Int, done: Bool)] = []
+            var struck: [NSRange] = []
+            var location = 0
+            while location < source.length {
+                let line = source.lineRange(for: NSRange(location: location, length: 0))
+                var at = line.location
+                while at < NSMaxRange(line), [32, 9].contains(source.character(at: at)) { at += 1 }
+                if NoteRules.isBox(source as String, at: at) {
+                    let done = source.substring(with: NSRange(location: at, length: 1)) == NoteRules.checked
+                    found.append((at, done))
+                    if done {
+                        var end = NSMaxRange(line)
+                        if end > at + 2, source.character(at: end - 1) == 10 { end -= 1 }
+                        if end > at + 2 { struck.append(NSRange(location: at + 2, length: end - at - 2)) }
+                    }
+                }
+                guard NSMaxRange(line) > location else { break }
+                location = NSMaxRange(line)
+            }
+            let key = found.map { "\($0.at)\($0.done)" }.joined(separator: ",") + "|\(source.length)"
+            if key != boxStyleKey {
+                boxStyleKey = key
+                let storage = textStorage, full = NSRange(location: 0, length: storage.length)
+                let offset = enclosingScrollView?.contentOffset
+                storage.beginEditing()
+                storage.addAttribute(.foregroundColor, value: textColor ?? .label, range: full)
+                storage.removeAttribute(.strikethroughStyle, range: full)
+                for box in found { storage.addAttribute(.foregroundColor, value: UIColor.clear, range: NSRange(location: box.at, length: 1)) }
+                for range in struck {
+                    storage.addAttribute(.foregroundColor, value: UIColor.secondaryLabel, range: range)
+                    storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+                }
+                storage.endEditing()
+                if let offset, let scroller = enclosingScrollView, scroller.contentOffset != offset { scroller.contentOffset = offset }
+                // New words never pick up a box's or a ticked line's look.
+                typingAttributes[.foregroundColor] = textColor ?? .label
+                typingAttributes[.strikethroughStyle] = nil
+            }
+            boxes = found
+            placeBoxes()
+        }
+        private func placeBoxes() {
+            while boxViews.count < boxes.count { let tick = BoxTick(); addSubview(tick); boxViews.append(tick) }
+            for (index, view) in boxViews.enumerated() {
+                guard index < boxes.count, let start = position(from: beginningOfDocument, offset: boxes[index].at),
+                      let end = position(from: start, offset: 1), let range = textRange(from: start, to: end) else { view.isHidden = true; continue }
+                let rect = firstRect(for: range)
+                guard rect.height > 0, rect.origin.x.isFinite else { view.isHidden = true; continue }
+                let size = min(19, max(14, (font?.lineHeight ?? 20) * 0.7))
+                view.isHidden = false
+                view.frame = CGRect(x: rect.midX - size / 2, y: rect.midY - size / 2, width: size, height: size)
+                view.set(done: boxes[index].done, color: tintColor)
+            }
         }
 
         // MARK: Links
@@ -575,10 +670,19 @@ struct CaptureTextField: UIViewRepresentable {
                     input.replaceNote(NSRange(location: range.location - 1, length: 1), with: "• ")
                     return false
                 }
+                // "[] " or "[ ] " at the start of a line starts a checklist.
+                if text == " ", range.length == 0, ["[]", "[ ]"].contains(prefix.trimmingCharacters(in: .whitespaces)),
+                   let box = prefix.range(of: #"\[ ?\]$"#, options: .regularExpression) {
+                    let length = (String(prefix[box]) as NSString).length
+                    input.replaceNote(NSRange(location: range.location - length, length: length), with: NoteRules.unchecked + " ")
+                    return false
+                }
                 if text == "\n", range.length == 0,
-                   let marker = prefix.range(of: #"^([ \t]*)(?:•|-|\d+\.) "#, options: .regularExpression) {
-                    let lead = String(prefix[marker])
-                    if prefix == lead {
+                   let marker = prefix.range(of: #"^([ \t]*)(?:•|-|☐|☑|\d+\.) "#, options: .regularExpression) {
+                    // A checklist carries on with an empty box.
+                    let raw = String(prefix[marker])
+                    let lead = raw.replacingOccurrences(of: NoteRules.checked, with: NoteRules.unchecked)
+                    if prefix == raw {
                         input.replaceNote(NSRange(location: start, length: range.location - start), with: "")
                     } else {
                         let continuation = lead.replacingOccurrences(of: #"\d+(?=\. )"#, with: "", options: .regularExpression)
@@ -603,5 +707,46 @@ struct CaptureTextField: UIViewRepresentable {
             }
             return false
         }
+    }
+}
+
+/// The app's round tick drawn over a note's checklist box: a ring, or filled with a white check once ticked.
+final class BoxTick: UIView {
+    private let ring = CAShapeLayer(), check = CAShapeLayer()
+    private var shown: (Bool, UIColor)?
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        layer.addSublayer(ring); layer.addSublayer(check)
+        check.fillColor = UIColor.clear.cgColor; check.strokeColor = UIColor.white.cgColor
+        check.lineCap = .round; check.lineJoin = .round
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+    func set(done: Bool, color: UIColor) {
+        if let shown, shown.0 == done, shown.1 == color { return }
+        let animate = shown != nil && shown?.0 != done && !UIAccessibility.isReduceMotionEnabled
+        shown = (done, color)
+        ring.fillColor = done ? color.cgColor : UIColor.clear.cgColor
+        ring.strokeColor = done ? color.cgColor : UIColor.tertiaryLabel.cgColor
+        check.isHidden = !done
+        if animate {
+            let pop = CASpringAnimation(keyPath: "transform.scale")
+            pop.fromValue = 0.8; pop.toValue = 1; pop.damping = 12; pop.duration = pop.settlingDuration
+            layer.add(pop, forKey: "pop")
+        }
+        setNeedsLayout()
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let inset: CGFloat = 0.75
+        ring.frame = bounds; check.frame = bounds
+        ring.lineWidth = 1.5
+        ring.path = UIBezierPath(ovalIn: bounds.insetBy(dx: inset, dy: inset)).cgPath
+        let w = bounds.width, path = UIBezierPath()
+        path.move(to: CGPoint(x: w * 0.28, y: w * 0.52))
+        path.addLine(to: CGPoint(x: w * 0.44, y: w * 0.68))
+        path.addLine(to: CGPoint(x: w * 0.73, y: w * 0.36))
+        check.path = path.cgPath; check.lineWidth = max(1.6, w * 0.1)
     }
 }

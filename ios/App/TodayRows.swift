@@ -610,12 +610,18 @@ enum CategoryExpansion {
 struct CategoryGroup<Content: View>: View {
     let name: String
     let done: Int
+    /// Tasks under way: each fills half its share of the ring.
+    var started = 0
     let total: Int
     let color: Color
     @Binding var expanded: Bool
     @ViewBuilder var content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var fraction: Double { total == 0 ? 0 : Double(done) / Double(total) }
+    private var fraction: Double { PlannerLogic.categoryFraction(done: done, started: started, total: total) }
+    private var status: String {
+        let base = done == total ? "All done" : "\(done) of \(total) done"
+        return started > 0 && done < total ? base + " · \(started) in progress" : base
+    }
     var body: some View {
         VStack(spacing: 0) {
             Button { withAnimation(reduceMotion ? nil : .orbitFold) { expanded.toggle() } } label: {
@@ -634,7 +640,7 @@ struct CategoryGroup<Content: View>: View {
                         .animation(reduceMotion ? nil : .orbit, value: fraction)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
-                        Text(done == total ? "All done" : "\(done) of \(total) done")
+                        Text(status)
                             .font(.footnote).monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText())
                     }.padding(.leading, -2)
                     Spacer(minLength: 8)
@@ -644,7 +650,7 @@ struct CategoryGroup<Content: View>: View {
             }.buttonStyle(.plain)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(name)
-                .accessibilityValue("\(done) of \(total) done, " + (expanded ? "expanded" : "collapsed"))
+                .accessibilityValue("\(done) of \(total) done" + (started > 0 ? ", \(started) in progress" : "") + ", " + (expanded ? "expanded" : "collapsed"))
                 .accessibilityHint(expanded ? "Hides its tasks" : "Shows its tasks")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("category-group")

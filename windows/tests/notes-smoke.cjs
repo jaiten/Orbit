@@ -439,6 +439,78 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
   assert.deepEqual(await p.evaluate(() => window.calendarAdds), [["google", "Dentist"]]);
   assert.equal(!!(await record("n1")).locked, true);
 
+  // Checklists: "[] " starts one, Return carries it on, a click on a box ticks it, and the toolbar
+  // button turns a plain line into one.
+  await p.evaluate(async () => {
+    await window.orbit.put("tasks/shopping", {
+      id: "shopping",
+      title: "Shopping list",
+      notes: "For the weekend",
+      isNote: true,
+      updatedAt: Date.now(),
+    });
+    await window.load(true);
+  });
+  await p.locator('nav button[data-page="lists"]').click();
+  await p.locator(".notes-nav-page", { hasText: "Shopping list" }).first().click();
+  await p.locator("#note-body", { hasText: "For the weekend" }).waitFor();
+  await p.locator("#note-body").evaluate((body) => {
+    body.focus();
+    const range = document.createRange();
+    range.selectNodeContents(body);
+    range.collapse(false);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  });
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("[] Milk");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("Eggs");
+  assert.match(await p.locator("#note-body").innerText(), /☐ Milk\n☐ Eggs$/);
+  const milkBox = await p.locator("#note-body").evaluate((body) => {
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const at = walker.currentNode.textContent.indexOf("☐ Milk");
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(walker.currentNode, at);
+      range.setEnd(walker.currentNode, at + 1);
+      const box = range.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    }
+  });
+  await p.mouse.click(milkBox.x, milkBox.y);
+  assert.match(await p.locator("#note-body").innerText(), /☑ Milk\n☐ Eggs$/);
+  const endOfEggs = await p.locator("#note-body").evaluate((body) => {
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const at = walker.currentNode.textContent.indexOf("Eggs");
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(walker.currentNode, at + 3);
+      range.setEnd(walker.currentNode, at + 4);
+      const box = range.getBoundingClientRect();
+      return { x: box.right - 1, y: box.top + box.height / 2 };
+    }
+  });
+  await p.mouse.click(endOfEggs.x, endOfEggs.y);
+  await p.keyboard.press("Enter");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("Bread");
+  await p.getByRole("button", { name: "Checklist", exact: true }).click();
+  assert.match(await p.locator("#note-body").innerText(), /☑ Milk\n☐ Eggs\n☐ Bread$/);
+  // The boxes are drawn as the app's round ticks, one filled for the ticked line.
+  await p.waitForFunction(() => document.querySelectorAll(".note-box-layer .note-tick").length === 3);
+  assert.equal(await p.locator(".note-box-layer .note-tick.done").count(), 1);
+  // The formatting bar's other lists switch the line's marker.
+  await p.getByRole("button", { name: "Bulleted list", exact: true }).click();
+  assert.match(await p.locator("#note-body").innerText(), /☐ Eggs\n• Bread$/);
+  await p.getByRole("button", { name: "Checklist", exact: true }).click();
+  await p.waitForFunction(async () =>
+    (await window.orbit.read()).records.some((r) => /☑ Milk\n☐ Eggs\n☐ Bread$/.test(r.payload.notes || "")),
+  );
+  if (shots) await p.screenshot({ path: path.join(shots, "note-checklist.png") });
+
   // Sidebar order, as iOS's Tab order: move Notes up in Settings; Ctrl+1 follows the new order.
   const navOrder = () =>
     p.locator("nav[aria-label='Planner'] button[data-page]").evaluateAll((b) => b.map((x) => x.dataset.page));
@@ -459,7 +531,7 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
   assert.deepEqual(errors, []);
   await browser.close();
   console.log(
-    "PASS: note menu, move to section, right-click to task, locks, locked new section, hidden titles, chin, autocorrect, capture to note, calendar export, sidebar order",
+    "PASS: note menu, move to section, right-click to task, locks, locked new section, hidden titles, chin, autocorrect, capture to note, calendar export, checklists, sidebar order",
   );
 })().catch((error) => {
   console.error(error);

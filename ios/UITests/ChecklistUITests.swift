@@ -524,6 +524,13 @@ final class ChecklistUITests: XCTestCase {
         XCTAssertTrue((body.value as? String ?? "").contains("    • two"))
         app.buttons["Outdent"].tap()
         XCTAssertTrue((body.value as? String ?? "").contains("\n• two"))
+        // Return twice ends the bullets; the Checklist button starts a checklist that Return carries on.
+        app.typeText("\n\n")
+        app.buttons["Checklist"].tap()
+        app.typeText("Water\nSnacks")
+        XCTAssertTrue((body.value as? String ?? "").contains("☐ Water\n☐ Snacks"), body.value as? String ?? "")
+        let checklist = XCTAttachment(screenshot: app.screenshot())
+        checklist.name = "Note checklist"; checklist.lifetime = .keepAlways; add(checklist)
         app.buttons["Done"].firstMatch.tap()
         app.buttons["Change note icon"].tap()
         XCTAssertTrue(app.navigationBars["Note icon"].waitForExistence(timeout: 5))

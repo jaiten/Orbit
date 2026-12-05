@@ -121,6 +121,8 @@ const shared = Object.fromEntries(
     "selectRow",
     "selectionItem",
     "taskGroupLists",
+    "groupCards",
+    "bindGroupCards",
     "weekStart",
     "habitLogs",
     "dueOn",

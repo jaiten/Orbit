@@ -36,6 +36,25 @@ enum NoteRules {
     private static let titleLimit = 60
     private static let whenWord = #"^(today|tonight|tomorrow|tmrw|tmr|yesterday|mon|monday|tue|tues|tuesday|wed|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday|next|this|at|on|by|before|every|daily|weekly|morning|afternoon|evening|noon|midnight|am|pm|\d{1,2}(:\d{2})?(am|pm)?)[.,!?]?$"#
 
+    /// Checklist boxes: "☐ " or "☑ " at the start of a line (after any indent), as on Mac and Windows.
+    static let unchecked = "☐", checked = "☑"
+    /// The box at UTF-16 offset `at`, when it is a line's checklist marker.
+    static func isBox(_ text: String, at: Int) -> Bool {
+        let source = text as NSString
+        guard at >= 0, at + 1 < source.length else { return false }
+        let char = source.substring(with: NSRange(location: at, length: 1))
+        guard char == unchecked || char == checked, source.character(at: at + 1) == 32 else { return false }
+        let start = source.lineRange(for: NSRange(location: at, length: 0)).location
+        return source.substring(with: NSRange(location: start, length: at - start)).allSatisfy { $0 == " " || $0 == "\t" }
+    }
+    /// The text with the box at `at` ticked (or unticked); nil when there is no box there.
+    static func toggledBox(_ text: String, at: Int) -> String? {
+        guard isBox(text, at: at) else { return nil }
+        let source = text as NSString
+        let flipped = source.substring(with: NSRange(location: at, length: 1)) == unchecked ? checked : unchecked
+        return source.replacingCharacters(in: NSRange(location: at, length: 1), with: flipped)
+    }
+
     static func countedWords(_ value: String) -> Int {
         value.split(whereSeparator: \.isWhitespace).filter { word in
             String(word).range(of: whenWord, options: [.regularExpression, .caseInsensitive]) == nil

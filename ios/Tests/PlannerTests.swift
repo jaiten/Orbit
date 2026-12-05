@@ -465,6 +465,17 @@ import UIKit
         XCTAssertEqual(loaded.title, "Persistent intention"); XCTAssertEqual(loaded.subtasks.first?.title, "First step")
         XCTAssertEqual(loaded.tags, ["personal"]); XCTAssertEqual(loaded.reminders.count, 1)
     }
+    func testNoteChecklistBoxesTickOnlyAtTheStartOfALine() {
+        let text = "Shopping\n☐ Milk\n    ☑ Eggs\nA ☐ in the middle"
+        let ns = text as NSString
+        let milk = ns.range(of: "☐ Milk").location, eggs = ns.range(of: "☑ Eggs").location, middle = ns.range(of: "☐ in").location
+        XCTAssertTrue(NoteRules.isBox(text, at: milk))
+        XCTAssertTrue(NoteRules.isBox(text, at: eggs), "an indented box counts")
+        XCTAssertFalse(NoteRules.isBox(text, at: middle), "a box mid-line is just a character")
+        XCTAssertEqual(NoteRules.toggledBox(text, at: milk), "Shopping\n☑ Milk\n    ☑ Eggs\nA ☐ in the middle")
+        XCTAssertEqual(NoteRules.toggledBox(text, at: eggs), "Shopping\n☐ Milk\n    ☐ Eggs\nA ☐ in the middle")
+        XCTAssertNil(NoteRules.toggledBox(text, at: middle))
+    }
     func testFilingTasksInACategoryMakesItOnceAndCountsProgress() throws {
         let context = ModelContext(try Persistence.makeContainer(inMemory: true))
         let wrap = PlannerTask(title: "Wrap gifts"), cards = PlannerTask(title: "Write cards"), milk = PlannerTask(title: "Buy milk")
@@ -481,6 +492,11 @@ import UIKit
         XCTAssertEqual(groups.map(\.name), ["Christmas"])
         XCTAssertEqual(groups.first?.open.map(\.title), ["Write cards"])
         XCTAssertEqual(groups.first.map { [$0.done, $0.total] }, [1, 2])
+        // A task under way fills half its share of the ring.
+        cards.startedAt = .now
+        let started = PlannerLogic.categoryGroups([wrap, cards], categories: [(id, "Christmas")])[0]
+        XCTAssertEqual(started.started, 1)
+        XCTAssertEqual(PlannerLogic.categoryFraction(done: started.done, started: started.started, total: started.total), 0.75)
     }
     /// Same cases as windows/tests/task-sort.test.cjs.
     func testTodaySortGroupsByCategoryOrRuleOrListsNewestOrAToZ() {

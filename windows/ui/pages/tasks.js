@@ -40,11 +40,15 @@ function renderTasks(tasks) {
           ...group,
           items: group.items.map((entry) => entry.task),
         }));
+  // Merged groups show as on Today: one row with a progress ring that opens to show their tasks.
+  const taskGroupsByID = new Map(taskGroupLists().map((group) => [group.id, group]));
   const groups = grouped
     .map(({ id, name, items: tasks }) =>
       id === "completed"
         ? `<details class="completed-tasks"><summary>Completed (${tasks.length})</summary>${checklist(tasks)}</details>`
-        : sectionLabel(esc(name), String(tasks.length)) + checklist(tasks),
+        : taskGroupsByID.has(id)
+          ? groupCards([taskGroupsByID.get(id)], sorted)
+          : sectionLabel(esc(name), String(tasks.length)) + checklist(tasks),
     )
     .join("");
   return `<div class="narrow wide"><header class="page-head"><h1>Tasks</h1><input id="task-search" type="search" aria-label="Search tasks" placeholder="Search tasks" value="${esc(taskSearch)}" /></header>
@@ -60,7 +64,7 @@ function renderTasks(tasks) {
       ],
       taskScope,
     )}
-    ${macPicker("task-category", "Task category", [["", "All categories"], ...orderedLists().map((list) => [list.id, list.name]), [SOMEDAY, "Someday"]], selectedList || "")}
+    ${macPicker("task-category", "Task category", [["", "All categories"], ...orderedLists().map((list) => [list.id, list.name]), ...taskGroupLists().map((group) => [group.id, group.name]), [SOMEDAY, "Someday"]], selectedList || "")}
     ${macPicker(
       "task-sort",
       "Sort tasks",
@@ -71,6 +75,7 @@ function renderTasks(tasks) {
 }
 function bindTasks() {
   if (!$("#task-scope")) return;
+  bindGroupCards();
   bindPickers({
     "task-scope": (value) => {
       taskScope = value;

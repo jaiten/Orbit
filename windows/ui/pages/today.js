@@ -290,8 +290,9 @@ function todayWidgetPlan(tasks, allHabits) {
 /** Which task groups are open on Today, by id; kept between launches. */
 const openGroups = new Set(JSON.parse(localStorage.getItem("openTaskGroups") || "[]"));
 /** A ring that fills as a group's tasks are done, where a task has its tick; a tick once they all are. */
-function groupRing(done, total, color) {
-  const pct = total ? Math.round((done / total) * 100) : 0;
+function groupRing(done, total, color, started = 0) {
+  // Each task under way fills half its share, so a group shows it has begun.
+  const pct = total ? Math.round(((done + started / 2) / total) * 100) : 0;
   return `<span class="group-ring ${color}" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="group-ring-track" cx="12" cy="12" r="10" /><circle class="group-ring-fill" cx="12" cy="12" r="10" pathLength="100" stroke-dasharray="${pct} 100" />${done && done === total ? '<path class="group-ring-tick" d="m7.5 12.5 3 3 6-6.5" />' : ""}</svg></span>`;
 }
 /** Each group that has tasks on Today: one row with its progress, opening to show its open tasks. */
@@ -302,13 +303,28 @@ function groupCards(groups, relevant) {
       if (!members.length) return "";
       const open = members.filter((t) => !t.completedAt),
         done = members.length - open.length;
-      const status = done === members.length ? "All done" : `${done} of ${members.length} done`;
-      return `<details class="card today-group" data-task-group="${esc(group.id)}" ${openGroups.has(group.id) ? "open" : ""}>
-        <summary aria-label="${esc(group.name)}, ${status}">${groupRing(done, members.length, colorName(group.color))}<span class="today-group-name"><strong>${esc(group.name)}</strong><small>${status}</small></span><svg class="ui-icon today-group-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></summary>
+      const started = open.filter((t) => t.startedAt).length;
+      const status =
+        (done === members.length ? "All done" : `${done} of ${members.length} done`) +
+        (started && done < members.length ? ` · ${started} in progress` : "");
+      return `<details class="card today-group" data-merged-group="${esc(group.id)}" ${openGroups.has(group.id) ? "open" : ""}>
+        <summary aria-label="${esc(group.name)}, ${status}">${groupRing(done, members.length, colorName(group.color), started)}<span class="today-group-name"><strong>${esc(group.name)}</strong><small>${status}</small></span><svg class="ui-icon today-group-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></summary>
         ${open.length ? checklist(open) : `<p class="today-group-empty">All done for today.</p>`}
       </details>`;
     })
     .join("");
+}
+
+/** Remembers which group cards are open, on Today and Tasks alike. */
+function bindGroupCards() {
+  document.querySelectorAll("[data-merged-group]").forEach(
+    (group) =>
+      (group.ontoggle = () => {
+        if (group.open) openGroups.add(group.dataset.mergedGroup);
+        else openGroups.delete(group.dataset.mergedGroup);
+        localStorage.setItem("openTaskGroups", JSON.stringify([...openGroups]));
+      }),
+  );
 }
 
 /** How Today lists its open tasks (OrbitPlanner.TODAY_SORTS); kept between launches. */
@@ -619,14 +635,7 @@ function bindToday() {
   document.querySelectorAll("[data-open-calendar]").forEach((button) => (button.onclick = () => goTo("calendar")));
   // The whole Recent progress card opens habit history (the heading is its button for the keyboard).
   document.querySelectorAll("[data-open-history-card]").forEach((card) => (card.onclick = () => goTo("history")));
-  document.querySelectorAll("[data-task-group]").forEach(
-    (group) =>
-      (group.ontoggle = () => {
-        if (group.open) openGroups.add(group.dataset.taskGroup);
-        else openGroups.delete(group.dataset.taskGroup);
-        localStorage.setItem("openTaskGroups", JSON.stringify([...openGroups]));
-      }),
-  );
+  bindGroupCards();
   if ($(".completed-items"))
     $(".completed-items").ontoggle = (e) => {
       completedOpen = e.target.open;

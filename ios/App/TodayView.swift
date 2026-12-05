@@ -202,7 +202,7 @@ struct TodayView: View {
                 }
                 ForEach(filed, id: \.id) { category in
                     let list = categories.first { $0.id == category.id }
-                    CategoryGroup(name: category.name, done: category.done, total: category.total,
+                    CategoryGroup(name: category.name, done: category.done, started: category.started, total: category.total,
                                   color: list.map { DayTheme.color($0.color) } ?? accent.fill,
                                   expanded: CategoryExpansion.binding($expandedCategories, id: category.id)) {
                         if category.open.isEmpty {

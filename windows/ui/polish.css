@@ -3477,3 +3477,57 @@ body[data-view="calendar"] .cal-more {
     transition: none;
   }
 }
+
+/* Notes' formatting bar: lists, checklists and indents, like other note apps. It stays in reach while
+   you scroll a long note. */
+.note-format-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: fit-content;
+  margin: 0 0 10px -6px;
+  padding: 3px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--canvas, var(--surface)) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+.note-format-bar .icon-button {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.note-format-bar .icon-button:hover {
+  color: var(--ink);
+}
+.note-format-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+/* Checklist boxes in notes: the "☐"/"☑" characters are hidden and the app's round tick drawn over
+   them; a ticked line is muted and struck through. */
+.note-page {
+  position: relative;
+}
+::highlight(note-box) {
+  color: transparent;
+}
+::highlight(note-done) {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.note-box-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.note-box-layer .note-tick {
+  position: absolute;
+}

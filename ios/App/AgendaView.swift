@@ -278,7 +278,7 @@ struct TasksView: View {
                     // Each category is a dropdown whose ring shows how much of it is done.
                     ForEach(PlannerLogic.categoryGroups(visible, categories: categories.map { ($0.id, $0.name) }), id: \.id) { group in
                         let list = categories.first { $0.id == group.id }
-                        CategoryGroup(name: group.name, done: group.done, total: group.total,
+                        CategoryGroup(name: group.name, done: group.done, started: group.started, total: group.total,
                                       color: list.map { DayTheme.color($0.color) } ?? accent.fill,
                                       expanded: search.isEmpty ? CategoryExpansion.binding($expandedCategories, id: group.id) : .constant(true)) {
                             if group.open.isEmpty {
