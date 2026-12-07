@@ -204,7 +204,8 @@ struct TodayView: View {
                     let list = categories.first { $0.id == category.id }
                     CategoryGroup(name: category.name, done: category.done, started: category.started, total: category.total,
                                   color: list.map { DayTheme.color($0.color) } ?? accent.fill,
-                                  expanded: CategoryExpansion.binding($expandedCategories, id: category.id)) {
+                                  expanded: CategoryExpansion.binding($expandedCategories, id: category.id),
+                                  listID: category.id, defaultDay: .today) {
                         if category.open.isEmpty {
                             Text("All done for today.").font(.subheadline).foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 12)

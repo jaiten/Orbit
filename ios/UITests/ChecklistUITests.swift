@@ -19,7 +19,7 @@ final class ChecklistUITests: XCTestCase {
     func testPopulatedTodayRemainsResponsive() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--today-load-fixture"]
+        app.launchArguments = ["--ui-testing", "--keep-capture-open", "--today-load-fixture"]
         app.launch()
         let task = app.buttons["Complete Today regression task"]
         XCTAssertTrue(task.waitForExistence(timeout: 30))
@@ -38,7 +38,7 @@ final class ChecklistUITests: XCTestCase {
     func testTodaySortMenuGroupsTasks() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"]
+        app.launchArguments = ["--ui-testing", "--keep-capture-open"]
         app.launch()
         let input = app.textViews["inline-task-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 15))
@@ -75,7 +75,7 @@ final class ChecklistUITests: XCTestCase {
     func testHoldToAddTasksToACategoryDropdown() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"]
+        app.launchArguments = ["--ui-testing", "--keep-capture-open"]
         app.launch()
         let input = app.textViews["inline-task-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 15))
@@ -139,10 +139,74 @@ final class ChecklistUITests: XCTestCase {
         tasks.name = "Category dropdown on Tasks"; tasks.lifetime = .keepAlways; add(tasks)
     }
 
+    func testCategoryPlusAddsTasksAndReturnClosesQuickAdd() {
+        continueAfterFailure = false
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let input = app.textViews["inline-task-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 15))
+        input.tap(); input.typeText("Pack bags\n")
+        // By default Return adds the task and puts the keyboard away.
+        XCTAssertTrue(app.buttons["Complete Pack bags"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+
+        app.buttons["Pack bags"].press(forDuration: 1.2)
+        let addMenu = app.buttons["Add to Category"]
+        XCTAssertTrue(addMenu.waitForExistence(timeout: 5)); addMenu.tap()
+        let new = app.buttons["New Category…"]
+        XCTAssertTrue(new.waitForExistence(timeout: 5)); new.tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5)); name.typeText("Trip")
+        app.alerts.buttons["Add"].tap()
+        let group = app.buttons["category-group"]
+        XCTAssertTrue(group.waitForExistence(timeout: 5))
+        XCTAssertEqual(group.value as? String, "0 of 1 done, collapsed")
+
+        // + opens the category with a field ready to type; Return files the task in it.
+        let plus = app.buttons["Add to Trip"]
+        XCTAssertTrue(plus.exists); plus.tap()
+        let field = app.textFields["category-add-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("Book hotel\n")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Complete Book hotel"].waitForExistence(timeout: 5))
+        expectation(for: NSPredicate(format: "value == %@", "0 of 2 done, expanded"), evaluatedWith: group); waitForExpectations(timeout: 10)
+
+        // A day in the text still counts: tomorrow's task goes in the category, not on Today, and says so.
+        plus.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("Print tickets tomorrow\n")
+        XCTAssertTrue(app.descendants(matching: .any)["category-add-receipt"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Complete Print tickets"].exists)
+        XCTAssertEqual(group.value as? String, "0 of 2 done, expanded")
+        let added = XCTAttachment(screenshot: app.screenshot())
+        added.name = "Added to a category with +"; added.lifetime = .keepAlways; add(added)
+
+        selectTab("Tasks", in: app)
+        let onTasks = app.buttons["category-group"]
+        XCTAssertTrue(onTasks.waitForExistence(timeout: 5))
+        XCTAssertTrue((onTasks.value as? String ?? "").hasPrefix("0 of 3 done"), onTasks.value as? String ?? "")
+        XCTAssertTrue(app.buttons["Complete Print tickets"].waitForExistence(timeout: 5))
+
+        // Turned off in Settings, Return keeps the box open for the next item.
+        openSettings(app)
+        let setting = app.switches["return-closes-capture"]
+        for _ in 0..<6 where !(setting.exists && setting.isHittable) { app.swipeUp() }
+        XCTAssertTrue(setting.waitForExistence(timeout: 5))
+        XCTAssertEqual(setting.value as? String, "1")
+        setting.switches.firstMatch.tap()
+        if setting.value as? String != "0" { setting.tap() }
+        XCTAssertEqual(setting.value as? String, "0")
+        selectTab("Today", in: app)
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap(); input.typeText("Water plants\n")
+        XCTAssertTrue(app.buttons["Complete Water plants"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+    }
+
     func testDoOnCanMoveTaskToSomeday() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"]
+        app.launchArguments = ["--ui-testing", "--keep-capture-open"]
         app.launch()
         let input = app.textViews["inline-task-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 15))
@@ -162,7 +226,7 @@ final class ChecklistUITests: XCTestCase {
 
     func testSuggestedStartAndFinishForLaundry() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open"]; app.launch()
         let input = app.textViews["inline-task-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 15))
         input.tap(); input.typeText("Laundry\n")
@@ -195,7 +259,7 @@ final class ChecklistUITests: XCTestCase {
 
     func testBottomCaptureStaysReachableAndKeepsDraftWhenKeyboardCloses() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open"]; app.launch()
         let input = app.textViews["inline-task-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 15))
         XCTAssertGreaterThanOrEqual(input.frame.height, 44)
@@ -268,7 +332,7 @@ final class ChecklistUITests: XCTestCase {
 
     func testInlineCaptureAddsMultipleItemsWithoutASheet() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open"]; app.launch()
         let input = app.textViews["inline-task-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 15))
         input.tap(); input.typeText("Buy coffee\n")
@@ -285,7 +349,7 @@ final class ChecklistUITests: XCTestCase {
 
     func testLongCaptureBecomesANote() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open"]; app.launch()
         let input = app.textViews["inline-task-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 15))
         let short = input.frame.height
@@ -318,7 +382,7 @@ final class ChecklistUITests: XCTestCase {
     func testMenuConversionAndSwipeDelete() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"]
+        app.launchArguments = ["--ui-testing", "--keep-capture-open"]
         app.launch()
         let addButton = app.buttons["Task options"]
         XCTAssertTrue(addButton.waitForExistence(timeout: 15))
@@ -367,7 +431,7 @@ final class ChecklistUITests: XCTestCase {
     }
     func testTickCompletesAndRowOpens() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open"]; app.launch()
         let addButton = app.buttons["Task options"]
         XCTAssertTrue(addButton.waitForExistence(timeout: 15)); addButton.tap()
         let field = app.descendants(matching: .any).matching(identifier: "task-title-input").firstMatch
@@ -407,7 +471,7 @@ final class ChecklistUITests: XCTestCase {
 
     func testHabitTitleEditsAndCheckLogsOnTodayAndHabits() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open"]; app.launch()
         XCTAssertTrue(app.buttons["Add a habit"].waitForExistence(timeout: 15))
         app.buttons["Add a habit"].tap()
         let field = app.textFields["habit-title-input"]
@@ -442,7 +506,7 @@ final class ChecklistUITests: XCTestCase {
 
     func testReturnSavesAndKeepsCaptureOpen() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open"]; app.launch()
         XCTAssertTrue(app.buttons["Task options"].waitForExistence(timeout: 15))
         app.buttons["Task options"].tap()
         let field = app.textViews["task-title-input"]
@@ -466,7 +530,7 @@ final class ChecklistUITests: XCTestCase {
 
     func testNotesHaveSectionsAndPages() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "-appearance", "dark"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open", "-appearance", "dark"]; app.launch()
         XCTAssertTrue(app.tabBars.buttons["Notes"].waitForExistence(timeout: 15)); selectTab("Notes", in: app)
         let sections = app.buttons["edit-sections"]
         XCTAssertTrue(sections.waitForExistence(timeout: 5))
@@ -584,7 +648,7 @@ final class ChecklistUITests: XCTestCase {
 
     func testCalendarMakesAddingToAnotherDayExplicit() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open"]; app.launch()
         XCTAssertTrue(app.tabBars.buttons["Calendar"].waitForExistence(timeout: 15)); selectTab("Calendar", in: app)
         app.buttons["Next week"].tap()
         let add = app.buttons["calendar-add-task"]
@@ -605,7 +669,7 @@ final class ChecklistUITests: XCTestCase {
     func testLargeTextAndCompactRowsKeepReadableControls() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launchArguments = ["--ui-testing", "--keep-capture-open", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 15)); openSettings(app)
         XCTAssertGreaterThan(app.staticTexts["Preferences"].frame.minX, 0)
@@ -652,7 +716,7 @@ final class ChecklistUITests: XCTestCase {
 
     func testTodayRemembersCompletedAcrossRelaunches() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open"]
         func addCompletedTask() {
             let input = app.textViews["inline-task-input"]
             XCTAssertTrue(input.waitForExistence(timeout: 15))
@@ -680,7 +744,7 @@ final class ChecklistUITests: XCTestCase {
     /// A task's steps show under it on Today, each with its own tick; the last one finishes the task.
     func testStepsTickOffUnderTheirTask() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open"]; app.launch()
         let addButton = app.buttons["Task options"]
         XCTAssertTrue(addButton.waitForExistence(timeout: 15)); addButton.tap()
         let field = app.descendants(matching: .any).matching(identifier: "task-title-input").firstMatch
@@ -716,7 +780,7 @@ final class ChecklistUITests: XCTestCase {
 
     func testNativeThemeMenusAndHabitHistory() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open"]; app.launch()
         XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 15)); openSettings(app)
         // Coral, Sage and Blue are open from the start; the other six wait for badges.
         for name in ["Blue", "Coral"] {
@@ -770,7 +834,7 @@ final class ChecklistUITests: XCTestCase {
     func testCaptureMinutesAndHabitColorKeepDrafts() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments = ["--ui-testing", "--keep-capture-open", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         XCTAssertTrue(app.buttons["Task options"].waitForExistence(timeout: 15)); app.buttons["Task options"].tap()
         let input = app.textViews["task-title-input"]
@@ -802,7 +866,7 @@ final class ChecklistUITests: XCTestCase {
 
     func testQuickAddPreviewCreatesHabit() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open"]; app.launch()
         let addButton = app.buttons["Task options"]
         XCTAssertTrue(addButton.waitForExistence(timeout: 15)); addButton.tap()
         let field = app.descendants(matching: .any).matching(identifier: "task-title-input").firstMatch
@@ -817,7 +881,7 @@ final class ChecklistUITests: XCTestCase {
     /// Found in the browser simulator: finishing the first example task closed the app.
     func testCompletingAnExampleTaskKeepsTheAppRunning() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--onboarding"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open", "--onboarding"]; app.launch()
         XCTAssertTrue(app.staticTexts["Welcome to Orbit"].waitForExistence(timeout: 15))
         app.buttons["Try example tasks"].tap()
         XCTAssertTrue(app.staticTexts["Choose your first habits"].waitForExistence(timeout: 5))
@@ -865,7 +929,7 @@ final class ChecklistUITests: XCTestCase {
     func testTodayScrollingRedraws() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--today-load-fixture", "--today-scroll-fixture", "--render-counts"]
+        app.launchArguments = ["--ui-testing", "--keep-capture-open", "--today-load-fixture", "--today-scroll-fixture", "--render-counts"]
         app.launch()
         XCTAssertTrue(app.buttons["Complete Today regression task"].waitForExistence(timeout: 30))
         let counts = app.buttons["render-counts"]
@@ -890,7 +954,7 @@ final class ChecklistUITests: XCTestCase {
 
     func testTodayWithSampleDataScreenshot() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--onboarding"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open", "--onboarding"]; app.launch()
         XCTAssertTrue(app.staticTexts["Welcome to Orbit"].waitForExistence(timeout: 15))
         let input = app.textFields["onboarding-input"]; input.tap(); input.typeText("dentist tomorrow 9am")
         XCTAssertTrue(app.staticTexts["onboarding-preview"].waitForExistence(timeout: 5))
@@ -916,7 +980,7 @@ final class ChecklistUITests: XCTestCase {
     /// A task's @tag with a rule says so: quick add names the rule, and the tag in the row opens it in Settings.
     func testRuledTagShowsInCaptureAndOpensItsRule() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--keep-capture-open"]; app.launch()
         openSettings(app)
         let rulesLink = app.buttons["Quick add rules"]
         for _ in 0..<8 where !rulesLink.isHittable { app.swipeUp() }

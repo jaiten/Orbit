@@ -490,6 +490,8 @@ import UIKit
         wrap.completedAt = .now
         let groups = PlannerLogic.categoryGroups([wrap, cards, milk], categories: [(id, "Christmas"), (UUID(), "Empty")])
         XCTAssertEqual(groups.map(\.name), ["Christmas"])
+        // The Tasks page lists empty categories too, so + can fill them.
+        XCTAssertEqual(PlannerLogic.categoryGroups([wrap, cards, milk], categories: [(id, "Christmas"), (UUID(), "Empty")], includeEmpty: true).map { "\($0.name) \($0.total)" }, ["Christmas 2", "Empty 0"])
         XCTAssertEqual(groups.first?.open.map(\.title), ["Write cards"])
         XCTAssertEqual(groups.first.map { [$0.done, $0.total] }, [1, 2])
         // A task under way fills half its share of the ring.

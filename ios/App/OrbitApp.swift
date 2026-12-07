@@ -15,6 +15,10 @@ import Combine
                 // UI tests start with no @rules: they live in the shared defaults, not the in-memory store.
                 SomedayRules.defaults.removeObject(forKey: SomedayRules.storageKey)
                 SomedayRules.defaults.removeObject(forKey: SomedayRules.storageKey + "UpdatedAt")
+                // Return closes quick add unless a test asks to keep adding.
+                if ProcessInfo.processInfo.arguments.contains("--keep-capture-open") {
+                    UserDefaults.standard.set(false, forKey: CaptureSettings.returnClosesKey)
+                } else { UserDefaults.standard.removeObject(forKey: CaptureSettings.returnClosesKey) }
             }
             if ProcessInfo.processInfo.arguments.contains("--ui-testing") && ProcessInfo.processInfo.arguments.contains("--today-load-fixture") {
                 let context = loaded.mainContext

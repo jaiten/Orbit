@@ -70,7 +70,7 @@ struct QuickCapture: View {
                     Eyebrow(text: "Quick add")
                     HStack(spacing: 10) {
                         Image(systemName: "plus").font(.system(size: 18, weight: .medium)).foregroundStyle(.secondary)
-                        CaptureTextField(text: $text, focused: $focused) { save(keepAdding: true) }
+                        CaptureTextField(text: $text, focused: $focused) { save(keepAdding: !CaptureSettings.returnCloses) }
                             .onChange(of: text) { old, new in
                                 if !NoteRules.isNote(new), let expanded = CaptureRules.expandingLastWord(new, previous: old) { text = expanded }
                             }
@@ -134,7 +134,7 @@ struct QuickCapture: View {
     private func save(allowConflict: Bool = false, keepAdding: Bool = false) {
         let result = self.result
         // Return on an empty field means the person is done adding.
-        if keepAdding && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { focused = false; return }
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { focused = false; return }
         if isNote {
             do {
                 try QuickAddSaver.saveNote(text, listID: selectedListID, in: context)

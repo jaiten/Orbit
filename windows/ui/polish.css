@@ -3671,3 +3671,76 @@ body[data-view="tasks"] .today-group {
 #shortcut-hint:not([hidden]) {
   animation: selection-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+
+/* A group's + : adds a task straight into it, from a field at the bottom of the open group. */
+.group-add-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--hue, var(--accent)) 12%, transparent);
+  color: var(--hue, var(--accent-text));
+  opacity: 0.75;
+  transition:
+    opacity 120ms,
+    background-color 120ms,
+    scale 120ms;
+}
+.group-add-button .ui-icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.2;
+}
+.today-group > summary:hover .group-add-button,
+.group-add-button:focus-visible {
+  opacity: 1;
+}
+.group-add-button:hover {
+  background: color-mix(in srgb, var(--hue, var(--accent)) 20%, transparent);
+}
+.group-add-button:active {
+  scale: var(--press-scale);
+}
+.group-add-form {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  margin: 0 6px 6px 32px;
+  padding: 0 10px;
+  animation: selection-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.today-group > .check-list + .group-add-form {
+  border-top: 0.5px solid var(--hair);
+}
+.group-add-dot {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1.5px dashed color-mix(in srgb, var(--hue, var(--accent)) 55%, transparent);
+  border-radius: 50%;
+}
+.group-add-form input {
+  flex: 1;
+  min-height: 0;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 14px;
+}
+.group-add-form input:focus {
+  outline: none;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .group-add-form {
+    animation: none;
+  }
+}

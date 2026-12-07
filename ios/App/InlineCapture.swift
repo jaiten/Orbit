@@ -92,6 +92,13 @@ final class PassiveTapRecognizer: UIGestureRecognizer {
 /// (not counting date and time words) or a line break the text becomes a note: the bar unfolds into a note
 /// card in place, with a title above and the text as its body, without the keyboard or caret moving.
 /// With `notesOnly` (on Notes) everything typed becomes a note.
+/// Settings → "Return closes quick add": on (the default), Return adds the item and puts the keyboard
+/// away; off, the box stays open for the next item.
+enum CaptureSettings {
+    static let returnClosesKey = "captureReturnCloses"
+    static var returnCloses: Bool { UserDefaults.standard.object(forKey: returnClosesKey) as? Bool ?? true }
+}
+
 struct InlineCapture: View {
     var notesOnly = false
     var habitsOnly = false
@@ -267,7 +274,7 @@ struct InlineCapture: View {
             }
             saving = true
             try QuickAddSaver.save(draft, listID: listID, in: context)
-            text = ""; focused = true
+            text = ""; focused = !CaptureSettings.returnCloses
             saving = false
             showReceipt(for: draft)
             Task {
@@ -304,7 +311,7 @@ struct InlineCapture: View {
     private func saveNote() {
         guard !saving else { return }
         NotificationCenter.default.post(name: Notification.Name("orbitCaptureSubmitted"), object: nil)
-        do { try QuickAddSaver.saveNote(text, title: noteTitle, in: context); text = ""; noteTitle = ""; focused = true }
+        do { try QuickAddSaver.saveNote(text, title: noteTitle, in: context); text = ""; noteTitle = ""; focused = !CaptureSettings.returnCloses }
         catch { context.rollback(); self.error = error.localizedDescription }
     }
 }

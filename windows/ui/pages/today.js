@@ -289,6 +289,9 @@ function todayWidgetPlan(tasks, allHabits) {
 
 /** Which task groups are open on Today, by id; kept between launches. */
 const openGroups = new Set(JSON.parse(localStorage.getItem("openTaskGroups") || "[]"));
+/** The group whose + was clicked: it shows a field at the bottom for adding tasks straight into it. */
+let addingGroup = null,
+  groupDraft = "";
 /** A ring that fills as a group's tasks are done, where a task has its tick; a tick once they all are. */
 function groupRing(done, total, color, started = 0) {
   // Each task under way fills half its share, so a group shows it has begun.
@@ -308,15 +311,98 @@ function groupCards(groups, relevant) {
         (done === members.length ? "All done" : `${done} of ${members.length} done`) +
         (started && done < members.length ? ` · ${started} in progress` : "");
       return `<details class="card today-group" data-merged-group="${esc(group.id)}" ${openGroups.has(group.id) ? "open" : ""}>
-        <summary aria-label="${esc(group.name)}, ${status}">${groupRing(done, members.length, colorName(group.color), started)}<span class="today-group-name"><strong>${esc(group.name)}</strong><small>${status}</small></span><svg class="ui-icon today-group-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></summary>
+        <summary aria-label="${esc(group.name)}, ${status}">${groupRing(done, members.length, colorName(group.color), started)}<span class="today-group-name"><strong>${esc(group.name)}</strong><small>${status}</small></span><button type="button" class="group-add-button ${colorName(group.color)}" data-group-add="${esc(group.id)}" aria-label="Add to ${esc(group.name)}" title="Add to ${esc(group.name)}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><svg class="ui-icon today-group-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></summary>
         ${open.length ? checklist(open) : `<p class="today-group-empty">All done for today.</p>`}
+        ${addingGroup === group.id ? `<form class="group-add-form ${colorName(group.color)}" data-group-add-form="${esc(group.id)}"><span class="group-add-dot" aria-hidden="true"></span><input name="text" autocomplete="off" aria-label="Add to ${esc(group.name)}" placeholder="Add to ${esc(group.name)}" value="${esc(groupDraft)}" /></form>` : ""}
       </details>`;
     })
     .join("");
 }
 
+/**
+ * Adds a task straight into a group from its field. Date words still count ("tomorrow 6pm"); with none it is
+ * for today on Today and undated on Tasks. It is always a task in this group: never a habit, Someday or
+ * another #list. The field stays open for the next one; Escape, or leaving it empty, puts it away.
+ */
+async function addToGroup(id, text) {
+  const group = rows("lists").find((l) => l.id === id);
+  if (!group || !text.trim()) return;
+  const defaultDate = page === "today" ? today() : null;
+  const parsed = { ...parseCapture(text, defaultDate), kind: "task", someday: false, list: null };
+  if (!parsed.title) return;
+  const saved = quickContext;
+  quickContext = { defaultDate, listID: id };
+  const { task, extra } = quickRecords(parsed);
+  quickContext = saved;
+  task.listID = id;
+  await saveTasks([task], extra);
+  const day = taskDate(task);
+  if (page === "today" && day !== today()) {
+    const when = day
+      ? "for " +
+        new Date(day + "T00:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })
+      : "with no date (it's on the Tasks page)";
+    showNotice(`Added to ${group.name} ${when}`, { dismissAfter: 3000 });
+  }
+}
 /** Remembers which group cards are open, on Today and Tasks alike. */
 function bindGroupCards() {
+  // The field keeps the caret through the re-render that follows each add.
+  const field = addingGroup && document.querySelector(`[data-group-add-form="${CSS.escape(addingGroup)}"] input`);
+  if (field && document.activeElement !== field) field.focus();
+  document.querySelectorAll("[data-group-add]").forEach(
+    (button) =>
+      (button.onclick = (event) => {
+        // A button inside the summary: add, without folding the group.
+        event.preventDefault();
+        event.stopPropagation();
+        if (addingGroup !== button.dataset.groupAdd) groupDraft = "";
+        addingGroup = button.dataset.groupAdd;
+        openGroups.add(addingGroup);
+        localStorage.setItem("openTaskGroups", JSON.stringify([...openGroups]));
+        render();
+        document.querySelector(`[data-group-add-form="${CSS.escape(addingGroup)}"] input`)?.focus();
+      }),
+  );
+  document.querySelectorAll("[data-group-add-form]").forEach((form) => {
+    const input = form.elements.text,
+      id = form.dataset.groupAddForm;
+    const close = () => {
+      if (addingGroup !== id) return;
+      addingGroup = null;
+      groupDraft = "";
+      render();
+    };
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const text = input.value;
+      if (!text.trim()) return close();
+      input.value = groupDraft = "";
+      // action() saves, reloads and reports a failure; the draft comes back if nothing was added.
+      const before = rows("tasks").length;
+      void action(() => addToGroup(id, text)).then(() => {
+        if (rows("tasks").length === before) groupDraft = text;
+        const field = document.querySelector(`[data-group-add-form="${CSS.escape(id)}"] input`);
+        if (field) {
+          if (groupDraft) field.value = groupDraft;
+          field.focus();
+        }
+      });
+    };
+    input.oninput = () => (groupDraft = input.value);
+    input.onkeydown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
+    };
+    input.onblur = () =>
+      setTimeout(() => {
+        const field = document.querySelector(`[data-group-add-form="${CSS.escape(id)}"] input`);
+        if (field && document.activeElement !== field && !field.value.trim()) close();
+      }, 150);
+  });
   document.querySelectorAll("[data-merged-group]").forEach(
     (group) =>
       (group.ontoggle = () => {

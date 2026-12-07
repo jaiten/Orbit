@@ -138,11 +138,11 @@ enum PlannerLogic {
     /// Task categories as dropdowns: each category that holds any of `tasks`, in `categories` order, with its
     /// open tasks (in time order), how many are done and how many are under way. Tasks without a category
     /// are left out.
-    static func categoryGroups(_ tasks: [PlannerTask], categories: [(id: UUID, name: String)])
+    static func categoryGroups(_ tasks: [PlannerTask], categories: [(id: UUID, name: String)], includeEmpty: Bool = false)
         -> [(id: UUID, name: String, open: [PlannerTask], done: Int, started: Int, total: Int)] {
         categories.compactMap { category in
             let members = tasks.filter { $0.listID == category.id }
-            guard !members.isEmpty else { return nil }
+            guard !members.isEmpty || includeEmpty else { return nil }
             let open = members.filter { $0.completedAt == nil }.sorted(by: byTime)
             return (category.id, category.name, open, members.count - open.count, open.filter { $0.startedAt != nil }.count, members.count)
         }

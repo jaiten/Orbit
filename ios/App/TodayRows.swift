@@ -615,55 +615,167 @@ struct CategoryGroup<Content: View>: View {
     let total: Int
     let color: Color
     @Binding var expanded: Bool
+    /// The category's list. With it, the header has a + that adds a task straight into the category.
+    var listID: UUID? = nil
+    /// The day a task added with + gets, unless its text names one: today on Today, none on Tasks.
+    var defaultDay: DefaultDay = .today
     @ViewBuilder var content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var adding = false
+    /// "Added for Monday": shown for a moment when a task added with + lands where this list won't show it.
+    @State private var receipt: String?
     private var fraction: Double { PlannerLogic.categoryFraction(done: done, started: started, total: total) }
     private var status: String {
+        if total == 0 { return "No tasks yet" }
         let base = done == total ? "All done" : "\(done) of \(total) done"
         return started > 0 && done < total ? base + " · \(started) in progress" : base
     }
+    private var accessibilityValue: String {
+        let state = expanded ? "expanded" : "collapsed"
+        if total == 0 { return "No tasks yet, " + state }
+        let progress = started > 0 ? ", \(started) in progress" : ""
+        return "\(done) of \(total) done\(progress), \(state)"
+    }
+    private func toggle() { withAnimation(reduceMotion ? nil : .orbitFold) { expanded.toggle(); if !expanded { adding = false } } }
     var body: some View {
         VStack(spacing: 0) {
-            Button { withAnimation(reduceMotion ? nil : .orbitFold) { expanded.toggle() } } label: {
-                HStack(spacing: 0) {
-                    ZStack {
-                        if total > 0 && done == total { OrbitTick(done: true, color: color) }
-                        else {
-                            Circle().fill(color.opacity(0.10))
-                            Circle().strokeBorder(color.opacity(0.28), lineWidth: 2)
-                            Circle().trim(from: 0, to: fraction)
-                                .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                                .rotationEffect(.degrees(-90)).padding(1)
-                        }
-                    }.frame(width: CGFloat(DesignTokens.rowTickLarge), height: CGFloat(DesignTokens.rowTickLarge))
-                        .frame(width: 46, height: 56)
-                        .animation(reduceMotion ? nil : .orbitFold, value: fraction)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
-                        Text(status)
-                            .font(.footnote).monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText())
-                    }.padding(.leading, -2)
-                    Spacer(minLength: 8)
+            HStack(spacing: 0) {
+                Button(action: toggle) {
+                    HStack(spacing: 0) {
+                        ZStack {
+                            if total > 0 && done == total { OrbitTick(done: true, color: color) }
+                            else {
+                                Circle().fill(color.opacity(0.10))
+                                Circle().strokeBorder(color.opacity(0.28), lineWidth: 2)
+                                Circle().trim(from: 0, to: fraction)
+                                    .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                    .rotationEffect(.degrees(-90)).padding(1)
+                            }
+                        }.frame(width: CGFloat(DesignTokens.rowTickLarge), height: CGFloat(DesignTokens.rowTickLarge))
+                            .frame(width: 46, height: 56)
+                            .animation(reduceMotion ? nil : .orbitFold, value: fraction)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
+                            Text(status)
+                                .font(.footnote).monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText())
+                        }.padding(.leading, -2)
+                        Spacer(minLength: 8)
+                    }.frame(minHeight: 56).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .sensoryFeedback(.selection, trigger: expanded)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(name)
+                    .accessibilityValue(accessibilityValue)
+                    .accessibilityHint(expanded ? "Hides its tasks" : "Shows its tasks")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("category-group")
+                if listID != nil {
+                    // Opens the category with a field at the bottom, ready to type.
+                    Button {
+                        withAnimation(reduceMotion ? nil : .orbitFold) { expanded = true; adding = true }
+                    } label: {
+                        Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(color)
+                            .frame(width: 32, height: 32).background(color.opacity(0.12), in: Circle())
+                            .frame(width: 44, height: 56)
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel("Add to \(name)").accessibilityIdentifier("category-add")
+                }
+                Button(action: toggle) {
                     Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(expanded ? 0 : -90)).padding(.trailing, 16)
-                }.frame(minHeight: 56).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-                .sensoryFeedback(.selection, trigger: expanded)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(name)
-                .accessibilityValue("\(done) of \(total) done" + (started > 0 ? ", \(started) in progress" : "") + ", " + (expanded ? "expanded" : "collapsed"))
-                .accessibilityHint(expanded ? "Hides its tasks" : "Shows its tasks")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("category-group")
+                        .rotationEffect(.degrees(expanded ? 0 : -90))
+                        .frame(width: 40, height: 56).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityHidden(true).padding(.trailing, 4)
+            }
             if expanded {
                 Divider().padding(.leading, 56)
                 // Its tasks drop in from under the header and simply fade when it closes.
-                content.padding(.leading, 12)
+                VStack(spacing: 0) {
+                    content
+                    if adding, let listID {
+                        if total > 0 { Divider().padding(.leading, 44) }
+                        CategoryAddRow(name: name, listID: listID, defaultDay: defaultDay, color: color, close: {
+                            withAnimation(reduceMotion ? nil : .orbitFold) { adding = false }
+                        }, report: show).transition(.opacity)
+                    }
+                    if let receipt {
+                        Label(receipt, systemImage: "checkmark.circle.fill").font(.footnote.weight(.medium)).foregroundStyle(color)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 10)
+                            .accessibilityIdentifier("category-add-receipt").transition(.opacity)
+                    }
+                }.padding(.leading, 12)
                     .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: -8)), removal: .opacity))
             }
         }
         .environment(\.groupedRows, true)
         .orbitSurface(radius: CGFloat(DesignTokens.radiusRow))
         .clipShape(RoundedRectangle(cornerRadius: CGFloat(DesignTokens.radiusRow), style: .continuous))
+    }
+    private func show(_ message: String) {
+        UIAccessibility.post(notification: .announcement, argument: message)
+        withAnimation(reduceMotion ? nil : .orbit) { receipt = message }
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            if receipt == message { withAnimation(reduceMotion ? nil : .orbit) { receipt = nil } }
+        }
+    }
+}
+
+/// The field at the bottom of an open category: Return adds a task to it. What the text says still counts
+/// ("tomorrow 6pm"), but it is always a task in this category, never a habit or a note.
+struct CategoryAddRow: View {
+    let name: String
+    let listID: UUID
+    let defaultDay: DefaultDay
+    let color: Color
+    let close: () -> Void
+    /// Says where a task went when this list won't show it.
+    let report: (String) -> Void
+    @Environment(\.modelContext) private var context
+    @State private var text = ""
+    @State private var error: String?
+    @FocusState private var focused: Bool
+    var body: some View {
+        HStack(spacing: 0) {
+            Circle().strokeBorder(color.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                .frame(width: CGFloat(DesignTokens.rowTick), height: CGFloat(DesignTokens.rowTick)).frame(width: 44)
+                .accessibilityHidden(true)
+            TextField("Add to \(name)", text: $text)
+                .focused($focused).submitLabel(.done)
+                .onSubmit(add)
+                .accessibilityIdentifier("category-add-field")
+            if !text.isEmpty {
+                Button(action: add) {
+                    Image(systemName: "arrow.up.circle.fill").font(.title2).foregroundStyle(color)
+                        .frame(width: 44, height: 44)
+                }.buttonStyle(.plain).accessibilityLabel("Add").transition(.opacity)
+            }
+        }.frame(minHeight: 50).padding(.trailing, 8)
+            .onAppear { focused = true }
+            .onChange(of: focused) { _, now in
+                // Leaving an empty field puts it away.
+                if !now && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { close() }
+            }
+            .modifier(MutationErrorModifier(error: $error))
+    }
+    private func add() {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { focused = false; close(); return }
+        var draft = QuickAdd.parse(text, defaultDay: defaultDay)
+        draft.kind = .task
+        draft.someday = false
+        draft.list = nil
+        guard !draft.title.isEmpty else { return }
+        do {
+            try QuickAddSaver.save(draft, listID: listID, in: context)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            text = ""
+            // Somewhere this list won't show it (another day): say where it went.
+            let shownDay: String? = switch defaultDay { case .today: PlannerLogic.today; case .day(let key): key; case .undated: nil }
+            if let day = draft.date, let shownDay, day != shownDay, let date = CalendarShare.day(day) {
+                report("Added for " + date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+            } else if draft.date == nil, shownDay != nil {
+                report("Added with no date: it's on the Tasks page")
+            }
+            if CaptureSettings.returnCloses { focused = false; close() } else { focused = true }
+        } catch { context.rollback(); self.error = error.localizedDescription }
     }
 }

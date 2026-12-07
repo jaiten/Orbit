@@ -276,12 +276,15 @@ struct TasksView: View {
                         category(group.rawValue, id: group.rawValue, items: open.filter { !someday($0) && dateGroup($0) == group })
                     }
                     // Each category is a dropdown whose ring shows how much of it is done.
-                    ForEach(PlannerLogic.categoryGroups(visible, categories: categories.map { ($0.id, $0.name) }), id: \.id) { group in
+                    // With everything showing, empty categories are listed too, so + can fill them.
+                    ForEach(PlannerLogic.categoryGroups(visible, categories: categories.map { ($0.id, $0.name) },
+                                                        includeEmpty: scope == "All tasks" && search.isEmpty), id: \.id) { group in
                         let list = categories.first { $0.id == group.id }
                         CategoryGroup(name: group.name, done: group.done, started: group.started, total: group.total,
                                       color: list.map { DayTheme.color($0.color) } ?? accent.fill,
-                                      expanded: search.isEmpty ? CategoryExpansion.binding($expandedCategories, id: group.id) : .constant(true)) {
-                            if group.open.isEmpty {
+                                      expanded: search.isEmpty ? CategoryExpansion.binding($expandedCategories, id: group.id) : .constant(true),
+                                      listID: group.id, defaultDay: captureDay) {
+                            if group.open.isEmpty && group.total > 0 {
                                 Text("All done.").font(.subheadline).foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 12)
                             }
@@ -304,7 +307,7 @@ struct TasksView: View {
                 .padding(.horizontal, CGFloat(DesignTokens.screenPadding)).padding(.bottom, CGFloat(DesignTokens.spaceSection))
                 .frame(maxWidth: 760).frame(maxWidth: .infinity)
             }
-            .captureDock(scheme) { InlineCapture(defaultDay: scope == "Someday" || scope == "All tasks" ? .undated : scope == "Future" ? .day(HabitRules.addDays(PlannerLogic.today, 1)) : .today) }
+            .captureDock(scheme) { InlineCapture(defaultDay: captureDay) }
             .background(DayTheme.canvas(scheme))
             .navigationTitle("Tasks").toolbar(.hidden, for: .navigationBar)
             .sheet(item: $editing) { TaskEditor(task: $0).presentationDragIndicator(.visible) }
@@ -312,6 +315,10 @@ struct TasksView: View {
         }
     }
     private var categories: [TaskList] { lists.filter(\.isUserCategory) }
+    /// The day new tasks get on this page: none for All tasks and Someday, tomorrow for Future, else today.
+    private var captureDay: DefaultDay {
+        scope == "Someday" || scope == "All tasks" ? .undated : scope == "Future" ? .day(HabitRules.addDays(PlannerLogic.today, 1)) : .today
+    }
     /// Tasks filed in a category that no longer exists (or in a note section) count as uncategorized,
     /// so nothing disappears from this page.
     private func uncategorized(_ task: PlannerTask) -> Bool {

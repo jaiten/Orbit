@@ -1,4 +1,4 @@
-/* global load, rows, today, page, OrbitHabits, calendarEvents, refreshCalendarDay, toggle, focusTimer */
+/* global load, rows, today, page, OrbitHabits, calendarEvents, refreshCalendarDay, toggle, focusTimer, taskDate */
 // Audit fixes (November 2026): Ctrl+Shift+Enter tasks from long captures, Someday @tag rules in Calendar and
 // Coming up, quick add abbreviations and event addresses.
 const { chromium } = require("playwright");
@@ -458,6 +458,27 @@ const path = require("node:path");
     assert.equal(await tasksGroup.evaluate((d) => d.open), true, "open on Today, so open here too");
     await tasksGroup.locator('[data-row-menu="task:sort-b"]').waitFor();
     await p.locator('[data-page="today"]').click();
+    // + on a group adds tasks straight into it; the field stays for the next one and Escape puts it away.
+    await chores.getByRole("button", { name: "Add to Chores", exact: true }).click();
+    assert.equal(await chores.evaluate((d) => d.open), true);
+    const groupField = chores.getByRole("textbox", { name: "Add to Chores" });
+    await groupField.fill("Take out bins");
+    await groupField.press("Enter");
+    await chores.locator("summary", { hasText: "1 of 3 done" }).waitFor();
+    await chores.getByRole("checkbox", { name: /Take out bins/ }).waitFor();
+    await chores.getByRole("textbox", { name: "Add to Chores" }).waitFor();
+    assert.equal(await p.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Add to Chores");
+    const added = await p.evaluate(() => {
+      const task = rows("tasks").find((t) => t.title === "Take out bins");
+      return [task.listID === rows("lists").find((l) => l.name === "Chores").id, taskDate(task) === today()];
+    });
+    assert.deepEqual(added, [true, true], "filed in the group, for today");
+    await p.keyboard.type("Buy stamps tomorrow");
+    await p.keyboard.press("Enter");
+    await p.locator("#notice", { hasText: "Added to Chores for" }).waitFor();
+    await chores.locator("summary", { hasText: "1 of 3 done" }).waitFor();
+    await p.keyboard.press("Escape");
+    assert.equal(await chores.locator(".group-add-form").count(), 0);
     // Long sidebar names stay on one line, cut off with "…".
     await p.evaluate(async () => {
       await window.orbit.put("lists/long", {
@@ -475,7 +496,7 @@ const path = require("node:path");
     assert.ok((await longName.boundingBox()).height < 24);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps, Today sort, calendar dropdown, merge into group, one-line sidebar names",
+      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps, Today sort, calendar dropdown, merge into group, adding to a group with +, one-line sidebar names",
     );
   } finally {
     await browser.close();

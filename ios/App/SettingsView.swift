@@ -209,6 +209,7 @@ private struct ProgressSection: View {
     @AppStorage("showOverallProgress") private var showOverall = false
     @AppStorage("overallProgressRange") private var range = 30
     @AppStorage("consistencyRange") private var widgetRange = 7
+    @AppStorage(CaptureSettings.returnClosesKey) private var returnCloses = true
     var body: some View {
         Section("Today & Progress") {
             Picker("Day starts at", selection: $dayStart) {
@@ -227,6 +228,9 @@ private struct ProgressSection: View {
             Picker("Overall progress", selection: $range) { Text("Past week").tag(7); Text("Past month").tag(30) }
             Picker("Widget history", selection: $widgetRange) { Text("Past week").tag(7); Text("Past month").tag(30) }
             Text("Recent progress shows the last seven days. To correct a habit check-in, open Habits → History.").font(.footnote).foregroundStyle(.secondary)
+            Toggle("Return closes quick add", isOn: $returnCloses).accessibilityIdentifier("return-closes-capture")
+            Text(returnCloses ? "Return adds what you typed and puts the keyboard away." : "Return adds what you typed and keeps the box open for the next one.")
+                .font(.footnote).foregroundStyle(.secondary)
             NavigationLink { CaptureRulesView() } label: { Label("Quick add rules", systemImage: "at") }
         }
         .modifier(MutationErrorModifier(error: $error))
