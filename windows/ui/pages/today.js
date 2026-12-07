@@ -296,7 +296,7 @@ let addingGroup = null,
 function groupRing(done, total, color, started = 0) {
   // Each task under way fills half its share, so a group shows it has begun.
   const pct = total ? Math.round(((done + started / 2) / total) * 100) : 0;
-  return `<span class="group-ring ${color}" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="group-ring-track" cx="12" cy="12" r="10" /><circle class="group-ring-fill" cx="12" cy="12" r="10" pathLength="100" stroke-dasharray="${pct} 100"${pct ? "" : ' stroke-opacity="0"'} />${done && done === total ? '<path class="group-ring-tick" d="m7.5 12.5 3 3 6-6.5" />' : ""}</svg></span>`;
+  return `<span class="group-ring ${color}" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="group-ring-track" cx="12" cy="12" r="10" /><circle class="group-ring-fill" cx="12" cy="12" r="10" pathLength="100" stroke-dasharray="${pct} 100"${pct ? "" : ' stroke-opacity="0"'} />${done && done === total ? '<path class="group-ring-tick" d="m7.5 12.5 3 3 6-6.5" />' : ""}</svg>${total && done < total ? `<span class="group-ring-count">${total - done}</span>` : ""}</span>`;
 }
 /** Each group that has tasks on Today: one row with its progress, opening to show its open tasks. */
 function groupCards(groups, relevant) {

@@ -256,15 +256,25 @@ struct TasksView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     PageHeader(eyebrow: "", title: "Tasks") {
-                        Button { managing = true } label: { Label("Categories", systemImage: "plus").font(.subheadline).padding(.horizontal, 14).frame(minHeight: 44).fixedSize(horizontal: true, vertical: false) }
+                        Button { managing = true } label: { Label("Categories", systemImage: "folder").font(.body).frame(minHeight: 44).fixedSize(horizontal: true, vertical: false) }
                     }
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                         TextField("Search tasks", text: $search).textInputAutocapitalization(.never)
                     }.padding(.horizontal, 14).frame(minHeight: 44).orbitSurface(radius: CGFloat(DesignTokens.radiusInput))
-                    Picker("Show tasks", selection: $scope) {
-                        ForEach(["All tasks", "Today", "This week", "Future", "Someday"], id: \.self) { Text($0) }
-                    }.pickerStyle(.menu)
+                    // A plain menu in the text colour, like Today's "By time": the accent stays for today.
+                    Menu {
+                        Picker("Show tasks", selection: $scope) {
+                            ForEach(["All tasks", "Today", "This week", "Future", "Someday"], id: \.self) { Text($0) }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(scope)
+                            Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Color.secondary)
+                        }.font(.subheadline.weight(.medium)).foregroundStyle(Color.primary)
+                            .padding(.horizontal, 12).frame(minHeight: 36)
+                            .orbitSurface(radius: 10)
+                    }.tint(.primary).accessibilityLabel("Show tasks").accessibilityValue(scope)
                     if visible.isEmpty { ContentUnavailableView("No tasks in this view", systemImage: "checklist") }
                     let open = visible.filter { $0.completedAt == nil }
                     // Someday tasks whose @rule is on today are listed apart, above Someday.
@@ -345,7 +355,12 @@ struct TasksView: View {
                 if expanded { collapsedCategories.remove(id) } else { collapsedCategories.insert(id) }
             })) {
                 rows(items)
-            } label: { Text("\(name) (\(items.count))").font(.subheadline.weight(.medium)) }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                    Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                }.accessibilityElement(children: .combine)
+            }.tint(.secondary)
         }
     }
 }

@@ -100,13 +100,18 @@ struct ConsistencyStrip: View {
                     let ahead = keys[index] > today
                     let ratio = ahead ? 0 : fractions[index]
                     VStack(spacing: 4) {
-                        Circle().fill(accent.fill.opacity(ahead ? 0 : 0.08))
+                        // A neutral track under each day; the accent shows only how far each day got.
+                        Circle().strokeBorder(ahead ? Color.clear : Color.orbitTrack(0.08), lineWidth: 3)
                             .overlay {
                                 if ahead { Circle().strokeBorder(Color.secondary.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])) }
-                                else if ratio >= 1 { Circle().stroke(accent.fill, lineWidth: 3) }
-                                else { Circle().trim(from: 0, to: ratio).stroke(accent.fill, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)) }
+                                else if ratio >= 1 { Circle().stroke(accent.fill, lineWidth: 3).padding(1.5) }
+                                else { Circle().trim(from: 0, to: ratio).stroke(accent.fill, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)).padding(1.5) }
                             }.frame(width: range == 7 ? 30 : 20, height: range == 7 ? 30 : 20)
-                        if range == 7 { Text(day.formatted(.dateTime.weekday(.narrow))).font(.caption2).foregroundStyle(ahead ? .tertiary : .secondary) }
+                        if range == 7 {
+                            let isToday = keys[index] == today
+                            Text(day.formatted(.dateTime.weekday(.narrow))).font(.caption2.weight(isToday ? .semibold : .regular))
+                                .foregroundStyle(isToday ? AnyShapeStyle(accent.text) : ahead ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
+                        }
                     }.frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(day.formatted(date: .abbreviated, time: .omitted)), " + (ahead ? "still to come" : "\(Int(ratio * 100)) percent complete"))

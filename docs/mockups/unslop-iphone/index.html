@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Orbit iPhone: unslop mockups</title>
+<!-- Direction: calm, steady, a little warm, like a paper planner. Terracotta means today/now and
+     the main action only; colour lives in category dots, habit colours and progress rings.
+     Method after "unslop" by Damir Sokolovsky (@heydamir), CC BY 4.0. -->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "SF Pro Text", system-ui, sans-serif;
+    background: #e9e6e0;
+    padding: 40px 48px 56px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .board { display: flex; gap: 40px; align-items: flex-start; }
+  .label { font-size: 15px; font-weight: 500; color: #4a453e; margin: 0 0 14px 6px; }
+  .label small { display: block; font-weight: 400; color: #7a7368; font-size: 13px; margin-top: 2px; }
+
+  .phone {
+    --pane: #f9f7f3; --card: #fffefc; --well: #f3f0ea;
+    --ink: #211e1a; --text2: #5e574d; --muted: #6b645a; --faint: #a39c91;
+    --hair: rgb(40 34 26 / 0.10); --ring: #c4bdb2; --select: rgb(40 34 26 / 0.06);
+    --accent: #e87359; --accent-text: #b74f38;
+    --sage: #6e8c78; --lavender: #8c85bf; --honey: #d19e4d; --clay: #d97a66;
+    width: 402px; height: 874px; border-radius: 56px; overflow: hidden; position: relative;
+    background: var(--pane); color: var(--ink);
+    box-shadow: 0 0 0 10px #1c1b1a, 0 0 0 11px #3a3836, 0 24px 60px rgb(0 0 0 / 0.18);
+    margin: 11px;
+  }
+  .phone.dark {
+    --pane: #1a1918; --card: #262523; --well: #222120;
+    --ink: #f1ede6; --text2: #c3bdb3; --muted: #aca69d; --faint: #6f6a63;
+    --hair: rgb(255 250 240 / 0.08); --ring: #5c5853; --select: rgb(255 250 240 / 0.08);
+    --accent: #e87359; --accent-text: #f08a72;
+  }
+  .status { height: 54px; display: flex; justify-content: space-between; align-items: center; padding: 14px 34px 0 52px; font-size: 17px; font-weight: 600; }
+  .status .r { display: flex; gap: 6px; align-items: center; }
+  .scroll { padding: 0 20px; }
+
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg.s { width: 16px; height: 16px; }
+
+  .head { display: flex; justify-content: space-between; align-items: flex-end; padding: 18px 4px 16px; }
+  .eyebrow { font-size: 15px; font-weight: 500; color: var(--accent-text); margin-bottom: 2px; }
+  h1 { font-size: 34px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+  .icon-btn { width: 36px; height: 36px; border-radius: 18px; display: grid; place-items: center; color: var(--muted); }
+  .text-btn { font-size: 15px; color: var(--text2); display: flex; align-items: center; gap: 4px; padding: 8px 4px; }
+
+  .card { background: var(--card); border-radius: 16px; box-shadow: 0 0 0 0.5px var(--hair), 0 1px 2px rgb(0 0 0 / 0.03); }
+  .well { background: var(--well); border-radius: 16px; }
+  .section { display: flex; justify-content: space-between; align-items: center; padding: 24px 4px 8px; }
+  .section h2 { font-size: 17px; font-weight: 600; }
+  .section .meta { font-size: 15px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+  .section h2 .count { color: var(--muted); font-weight: 400; margin-left: 6px; }
+
+  /* Recent progress */
+  .progress { padding: 14px 16px 12px; }
+  .progress .top { display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+  .progress .top span:last-child { font-weight: 400; color: var(--muted); font-size: 13px; }
+  .days { display: flex; justify-content: space-between; }
+  .day { display: grid; justify-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .day i { width: 30px; height: 30px; border-radius: 50%; border: 1.5px dashed var(--ring); display: block; }
+  .day.today i { border: 2px solid var(--accent); }
+  .day.today { color: var(--accent-text); font-weight: 600; }
+  .day.part i { border: 2.5px solid var(--well); background: conic-gradient(var(--sage) 0 40%, transparent 0); border-style: solid; border-color: color-mix(in srgb, var(--sage) 25%, transparent); }
+
+  /* Rows */
+  .row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; }
+  .row + .row { box-shadow: inset 52px 0.5px 0 -52px var(--hair); border-top: 0.5px solid transparent; }
+  .rows > .row:not(:first-child) { position: relative; }
+  .rows > .row:not(:first-child)::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; height: 0.5px; background: var(--hair); }
+  .tick { width: 24px; height: 24px; border-radius: 50%; border: 1.75px solid var(--ring); flex: none; }
+  .tick.done { background: var(--ink); border-color: var(--ink); display: grid; place-items: center; }
+  .row .title { flex: 1; font-size: 17px; }
+  .row .title.done { color: var(--faint); text-decoration: line-through; }
+  .row .detail { font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .row .ricon { color: var(--faint); }
+
+  /* Category group */
+  .group-head { display: flex; align-items: center; gap: 12px; padding: 12px 8px 12px 14px; }
+  .gring { position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; }
+  .gring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+  .gring b { position: relative; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .gname { flex: 1; }
+  .gname strong { display: block; font-size: 17px; font-weight: 600; }
+  .gname small { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .gbtn { width: 36px; height: 36px; border-radius: 18px; display: grid; place-items: center; color: var(--muted); }
+  .gbtn.plus { background: var(--select); color: var(--ink); }
+  .group .rows .row { padding-left: 24px; }
+  .group .rows > .row::before { left: 60px !important; }
+  .receipt { display: flex; align-items: center; gap: 8px; padding: 4px 24px 14px 60px; font-size: 14px; color: var(--muted); }
+  .adding { display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; min-height: 48px; position: relative; }
+  .adding::before { content: ""; position: absolute; top: 0; left: 60px; right: 0; height: 0.5px; background: var(--hair); }
+  .adding .dash { width: 24px; height: 24px; border-radius: 50%; border: 1.5px dashed var(--ring); }
+  .adding .ph { font-size: 17px; color: var(--ink); }
+  .adding .ph::after { content: ""; display: inline-block; width: 2px; height: 20px; background: var(--accent); vertical-align: -4px; margin-left: 1px; }
+
+  .habit { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .habit .title { flex: 1; font-size: 17px; }
+  .habit .meta { font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mini-bar { width: 44px; height: 4px; border-radius: 2px; background: var(--select); overflow: hidden; }
+  .mini-bar i { display: block; height: 100%; }
+  .caption { font-size: 13px; color: var(--muted); padding: 10px 16px 2px; }
+
+  .empty { font-size: 15px; color: var(--muted); padding: 2px 4px; }
+
+  /* Search + filters */
+  .search { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 12px; background: var(--select); color: var(--muted); font-size: 17px; }
+  .filters { display: flex; gap: 8px; padding: 12px 0 0; }
+  .chip { height: 32px; padding: 0 12px; border-radius: 10px; background: var(--card); box-shadow: 0 0 0 0.5px var(--hair); font-size: 15px; display: flex; align-items: center; gap: 4px; color: var(--ink); }
+  .chip svg { color: var(--muted); }
+
+  /* Notes */
+  .note { display: flex; gap: 12px; padding: 12px 16px; align-items: flex-start; position: relative; }
+  .note + .note::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 0.5px; background: var(--hair); }
+  .note .body { flex: 1; min-width: 0; }
+  .note strong { display: block; font-size: 17px; font-weight: 600; }
+  .note p { font-size: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .note time { font-size: 13px; color: var(--muted); }
+  .sec { display: flex; align-items: center; gap: 8px; padding: 24px 4px 8px; }
+  .sec h2 { font-size: 17px; font-weight: 600; flex: 1; }
+  .sec .n { color: var(--muted); font-weight: 400; margin-left: 4px; }
+
+  /* Bottom: capture + tab bar */
+  .dock { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 16px 22px; background: linear-gradient(to bottom, transparent, var(--pane) 18px); }
+  .capture { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 8px 0 16px; border-radius: 26px; background: var(--card); box-shadow: 0 0 0 0.5px var(--hair), 0 6px 20px rgb(0 0 0 / 0.06); margin-bottom: 10px; color: var(--muted); }
+  .capture span { flex: 1; font-size: 17px; color: var(--faint); }
+  .capture .send { width: 36px; height: 36px; border-radius: 18px; display: grid; place-items: center; background: var(--select); color: var(--faint); }
+  .tabs { display: flex; justify-content: space-around; height: 62px; align-items: center; border-radius: 31px; background: color-mix(in srgb, var(--card) 88%, transparent); box-shadow: 0 0 0 0.5px var(--hair), 0 6px 24px rgb(0 0 0 / 0.08); padding: 0 6px; }
+  .tab { display: grid; justify-items: center; gap: 3px; font-size: 11px; font-weight: 500; color: var(--muted); width: 72px; padding: 6px 0; border-radius: 22px; }
+  .tab svg.i { width: 24px; height: 24px; stroke-width: 1.6; }
+  .tab.on { color: var(--accent-text); background: var(--select); }
+  .home { width: 140px; height: 5px; border-radius: 3px; background: var(--ink); margin: 10px auto 0; opacity: 0.85; }
+
+  .notes-legend { max-width: 1840px; margin-top: 40px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 40px; font-size: 14px; line-height: 1.5; color: #3d3933; }
+  .notes-legend b { font-weight: 600; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="chevr" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="updown" viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="m3 6 1.5 1.5L7 5M3 13.5 4.5 15 7 12.5M11 6h10M11 14h10M3 20h4M11 20h10"/></symbol>
+  <symbol id="note" viewBox="0 0 24 24"><path d="M15 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="drop" viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5S12.5 5.5 12 2.5c-.5 3-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7z"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol>
+</svg>
+
+<template id="dock-today">
+  <div class="dock">
+    <div class="capture"><svg class="i"><use href="#plus"/></svg><span>Add a task · gym tomorrow 6pm</span><svg class="i"><use href="#mic"/></svg><svg class="i"><use href="#cal"/></svg></div>
+    <div class="tabs">
+      <div class="tab" data-t="today"><svg class="i"><use href="#sun"/></svg>Today</div>
+      <div class="tab" data-t="tasks"><svg class="i"><use href="#list"/></svg>Tasks</div>
+      <div class="tab" data-t="notes"><svg class="i"><use href="#note"/></svg>Notes</div>
+      <div class="tab" data-t="habits"><svg class="i"><use href="#repeat"/></svg>Habits</div>
+      <div class="tab" data-t="calendar"><svg class="i"><use href="#cal"/></svg>Calendar</div>
+    </div>
+    <div class="home"></div>
+  </div>
+</template>
+
+<div class="board">
+
+<!-- 1. Today, light -->
+<div>
+  <div class="label">Today<small>Accent only on today: date, today ring, tab</small></div>
+  <div class="phone" data-tab="today">
+    <div class="status"><span>9:41</span><span class="r">●●● ▮</span></div>
+    <div class="scroll">
+      <div class="head">
+        <div><div class="eyebrow">Monday, December 7</div><h1>Today</h1></div>
+        <div class="icon-btn"><svg class="i"><use href="#gear"/></svg></div>
+      </div>
+      <div class="well progress">
+        <div class="top"><span>Recent progress</span><span>This week</span></div>
+        <div class="days">
+          <div class="day today"><i></i>M</div><div class="day"><i></i>T</div><div class="day"><i></i>W</div><div class="day"><i></i>T</div><div class="day"><i></i>F</div><div class="day"><i></i>S</div><div class="day"><i></i>S</div>
+        </div>
+      </div>
+      <div class="section"><h2>Your day</h2><span class="meta">By time <svg class="i s"><use href="#chev"/></svg></span></div>
+      <div class="card rows">
+        <div class="row"><span class="tick"></span><span class="title">Call someone you miss</span></div>
+        <div class="row"><span class="tick"></span><span class="title">Morning walk</span><span class="detail">8:00 AM</span></div>
+      </div>
+      <div class="card group" style="margin-top:12px">
+        <div class="group-head">
+          <span class="gring" style="color:var(--sage)"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="2.5"/><circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" stroke-width="2.5" pathLength="100" stroke-dasharray="33 100" stroke-linecap="round"/></svg><b>2</b></span>
+          <span class="gname"><strong>Trip</strong><small>1 of 3 done</small></span>
+          <span class="gbtn plus"><svg class="i"><use href="#plus"/></svg></span>
+          <span class="gbtn"><svg class="i s"><use href="#chev"/></svg></span>
+        </div>
+        <div class="rows">
+          <div class="row"><span class="tick"></span><span class="title">Pack bags</span></div>
+          <div class="row"><span class="tick"></span><span class="title">Book hotel</span></div>
+        </div>
+        <div class="adding"><span class="dash"></span><span class="ph">Charge camera</span></div>
+        <div class="receipt"><svg class="i s" style="color:var(--sage)"><use href="#check"/></svg>Added for Tuesday, Dec 8</div>
+      </div>
+      <div class="section"><h2>Habits</h2><span class="meta">0 of 3</span></div>
+      <div class="card">
+        <div class="habit"><span class="dot" style="background:var(--sage)"></span><span class="title">Drink water</span><span class="meta">2 of 6</span></div>
+        <div class="habit" style="box-shadow: inset 0 0.5px 0 var(--hair)"><span class="dot" style="background:var(--lavender)"></span><span class="title">Read a few pages</span><span class="meta">0 of 1</span></div>
+      </div>
+    </div>
+    <slot-dock></slot-dock>
+  </div>
+</div>
+
+<!-- 2. Tasks, light -->
+<div>
+  <div class="label">Tasks<small>No pink rows; "New category" is plain text</small></div>
+  <div class="phone" data-tab="tasks">
+    <div class="status"><span>9:41</span><span class="r">●●● ▮</span></div>
+    <div class="scroll">
+      <div class="head">
+        <h1>Tasks</h1>
+        <div class="text-btn"><svg class="i s"><use href="#plus"/></svg>New category</div>
+      </div>
+      <div class="search"><svg class="i"><use href="#search"/></svg>Search</div>
+      <div class="filters">
+        <span class="chip">All tasks <svg class="i s"><use href="#chev"/></svg></span>
+        <span class="chip">By date <svg class="i s"><use href="#chev"/></svg></span>
+      </div>
+      <div class="section"><h2>Today<span class="count">1</span></h2><svg class="i s" style="color:var(--muted)"><use href="#chev"/></svg></div>
+      <div class="card rows">
+        <div class="row"><span class="tick"></span><span class="title">Water plants</span><svg class="i s ricon"><use href="#drop"/></svg></div>
+      </div>
+      <div class="section"><h2>Categories</h2></div>
+      <div class="card group">
+        <div class="group-head">
+          <span class="gring" style="color:var(--clay)"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="2.5"/><circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" stroke-width="2.5" pathLength="100" stroke-dasharray="50 100" stroke-linecap="round"/></svg><b>1</b></span>
+          <span class="gname"><strong>Christmas</strong><small>1 of 2 done</small></span>
+          <span class="gbtn plus"><svg class="i"><use href="#plus"/></svg></span>
+          <span class="gbtn"><svg class="i s"><use href="#chev"/></svg></span>
+        </div>
+        <div class="rows">
+          <div class="row"><span class="tick"></span><span class="title">Write cards</span><svg class="i s ricon"><use href="#pen"/></svg></div>
+          <div class="row"><span class="tick done"><svg class="i s" style="color:var(--pane);stroke-width:2.5;width:14px;height:14px"><use href="#check"/></svg></span><span class="title done">Buy wrapping paper</span></div>
+        </div>
+      </div>
+      <div class="card group" style="margin-top:12px">
+        <div class="group-head">
+          <span class="gring" style="color:var(--lavender)"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="2.5"/></svg><b>3</b></span>
+          <span class="gname"><strong>Weekend</strong><small>0 of 3 done</small></span>
+          <span class="gbtn plus"><svg class="i"><use href="#plus"/></svg></span>
+          <span class="gbtn"><svg class="i s" style="transform:rotate(-90deg)"><use href="#chev"/></svg></span>
+        </div>
+      </div>
+      <div class="section"><h2 style="color:var(--text2);font-weight:500">Completed<span class="count">1</span></h2><svg class="i s" style="color:var(--muted)"><use href="#chevr"/></svg></div>
+    </div>
+    <slot-dock></slot-dock>
+  </div>
+</div>
+
+<!-- 3. Notes, light -->
+<div>
+  <div class="label">Notes<small>Quiet chrome; section colours as dots</small></div>
+  <div class="phone" data-tab="notes">
+    <div class="status"><span>9:41</span><span class="r">●●● ▮</span></div>
+    <div class="scroll">
+      <div class="head">
+        <h1>Notes</h1>
+        <div class="text-btn"><svg class="i s"><use href="#plus"/></svg>New section</div>
+      </div>
+      <div class="search"><svg class="i"><use href="#search"/></svg>Search</div>
+      <div class="sec"><svg class="i s" style="color:var(--muted)"><use href="#chev"/></svg><span class="dot" style="background:var(--sage)"></span><h2>Weekend<span class="n">2</span></h2><svg class="i" style="color:var(--muted)"><use href="#plus"/></svg></div>
+      <div class="card">
+        <div class="note"><div class="body"><strong>Trail options</strong><p>Ridge loop or the lake path, both under 3 hours</p></div><time>Now</time></div>
+        <div class="note"><div class="body"><strong>Packing</strong><p>Passport, charger, rain jacket</p></div><time>Fri</time></div>
+      </div>
+      <div class="sec"><svg class="i s" style="color:var(--muted)"><use href="#chev"/></svg><span class="dot" style="background:var(--honey)"></span><h2>Errands<span class="n">0</span></h2><svg class="i" style="color:var(--muted)"><use href="#plus"/></svg></div>
+      <div class="empty">No notes yet</div>
+      <div class="sec"><svg class="i s" style="color:var(--muted)"><use href="#chev"/></svg><span class="dot" style="background:var(--muted)"></span><h2>General<span class="n">1</span></h2><svg class="i" style="color:var(--muted)"><use href="#plus"/></svg></div>
+      <div class="card">
+        <div class="note"><div class="body"><strong>Gift ideas</strong><p>Mum: the blue scarf from the market</p></div><time>Dec 2</time></div>
+      </div>
+    </div>
+    <slot-dock data-ph="Write a note" data-icon="pen"></slot-dock>
+  </div>
+</div>
+
+<!-- 4. Today, dark -->
+<div>
+  <div class="label">Today, dark<small>Same steps in warm charcoal</small></div>
+  <div class="phone dark" data-tab="today">
+    <div class="status"><span>9:41</span><span class="r">●●● ▮</span></div>
+    <div class="scroll">
+      <div class="head">
+        <div><div class="eyebrow">Monday, December 7</div><h1>Today</h1></div>
+        <div class="icon-btn"><svg class="i"><use href="#gear"/></svg></div>
+      </div>
+      <div class="well progress">
+        <div class="top"><span>Recent progress</span><span>This week</span></div>
+        <div class="days">
+          <div class="day today"><i></i>M</div><div class="day"><i></i>T</div><div class="day"><i></i>W</div><div class="day"><i></i>T</div><div class="day"><i></i>F</div><div class="day"><i></i>S</div><div class="day"><i></i>S</div>
+        </div>
+      </div>
+      <div class="section"><h2>Your day</h2><span class="meta">By time <svg class="i s"><use href="#chev"/></svg></span></div>
+      <div class="card rows">
+        <div class="row"><span class="tick"></span><span class="title">Call someone you miss</span></div>
+        <div class="row"><span class="tick"></span><span class="title">Morning walk</span><span class="detail">8:00 AM</span></div>
+      </div>
+      <div class="card group" style="margin-top:12px">
+        <div class="group-head">
+          <span class="gring" style="color:var(--sage)"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2.5"/><circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" stroke-width="2.5" pathLength="100" stroke-dasharray="33 100" stroke-linecap="round"/></svg><b>2</b></span>
+          <span class="gname"><strong>Trip</strong><small>1 of 3 done</small></span>
+          <span class="gbtn plus"><svg class="i"><use href="#plus"/></svg></span>
+          <span class="gbtn"><svg class="i s"><use href="#chev"/></svg></span>
+        </div>
+        <div class="rows">
+          <div class="row"><span class="tick"></span><span class="title">Pack bags</span></div>
+          <div class="row"><span class="tick"></span><span class="title">Book hotel</span></div>
+        </div>
+      </div>
+      <div class="section"><h2>Habits</h2><span class="meta">0 of 3</span></div>
+      <div class="card">
+        <div class="habit"><span class="dot" style="background:var(--sage)"></span><span class="title">Drink water</span><span class="meta">2 of 6</span></div>
+        <div class="habit" style="box-shadow: inset 0 0.5px 0 var(--hair)"><span class="dot" style="background:var(--lavender)"></span><span class="title">Read a few pages</span><span class="meta">0 of 1</span></div>
+      </div>
+    </div>
+    <slot-dock></slot-dock>
+  </div>
+</div>
+
+</div>
+
+<div class="notes-legend">
+  <div><b>Colour.</b> Terracotta only means today or the main action: the date line, today's ring, the selected tab and the cursor. Task checkboxes, task icons, "By time", "All tasks" and the quick-add icons go neutral. Category colour shows on the ring and dots only.</div>
+  <div><b>Clearer.</b> A category's ring shows how many tasks are left, so it can't be mistaken for a checkbox. Its "+" is the one filled button on the row. Section names are plain text; counts sit beside them, not in brackets. "+ Categories" becomes "New category".</div>
+  <div><b>Calmer.</b> Lighter paper background, white cards with a hairline, titles semibold instead of heavy, one 16pt card radius, one 20pt page edge. The settings button loses its bubble; the tab bar uses one text colour with the accent on the current tab.</div>
+</div>
+
+<script>
+  const tpl = document.getElementById("dock-today");
+  document.querySelectorAll("slot-dock").forEach((slot) => {
+    const node = tpl.content.cloneNode(true);
+    const phone = slot.closest(".phone");
+    node.querySelector(`[data-t="${phone.dataset.tab}"]`).classList.add("on");
+    if (slot.dataset.ph) {
+      node.querySelector(".capture span").textContent = slot.dataset.ph;
+      node.querySelector(".capture use").setAttribute("href", "#" + slot.dataset.icon);
+      node.querySelectorAll(".capture svg")[1].remove(); node.querySelectorAll(".capture svg")[1].remove();
+    }
+    slot.replaceWith(node);
+  });
+</script>
+</body>
+</html>

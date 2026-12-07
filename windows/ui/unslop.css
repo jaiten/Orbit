@@ -1,0 +1,142 @@
+/* Unslop pass (direction: calm, steady, a little warm, like a paper planner on a desk).
+   Loaded after polish.css, so these rules win at equal specificity.
+
+   - Chrome is neutral paper and ink. The terracotta accent means "today/now" and the main action
+     only: the date line, the selected page, today's marker and primary buttons.
+   - Colour lives in the content: category dots, habit colours and progress rings.
+   - One page edge: Today, Tasks and Habits share a column, so titles don't jump between pages.
+
+   Method after "unslop" by Damir Sokolovsky (@heydamir), CC BY 4.0. */
+
+:root {
+  /* Lighter warm paper: a hint of cream, no tan. */
+  --pane: light-dark(#f9f7f3, #1a1918);
+  --well: light-dark(#f3f0ea, #222120);
+  --side-bg: light-dark(#f1eee8, #201f1d);
+  --nav-bg: light-dark(#f5f2ed, #1e1d1c);
+  --list-bg: light-dark(#fffefc, #262523);
+  --hair: light-dark(rgb(40 34 26 / 0.1), rgb(255 250 240 / 0.08));
+  --select: light-dark(rgb(40 34 26 / 0.07), rgb(255 250 240 / 0.09));
+  --field: light-dark(rgb(40 34 26 / 0.05), rgb(255 250 240 / 0.06));
+  --ring: light-dark(#c4bdb2, #5c5853);
+  --ink: light-dark(#211e1a, #f1ede6);
+  --muted: light-dark(#6b645a, #aca69d);
+  --line: light-dark(#e7e3dc, #363431);
+  --canvas: var(--pane);
+  --surface: var(--list-bg);
+}
+:root[data-mica] {
+  --side-bg: light-dark(rgb(241 238 232 / 0.62), rgb(32 31 29 / 0.6));
+}
+
+/* Sidebar: icons in the text colour; only the page you're on carries the accent. */
+nav button svg {
+  color: var(--muted);
+  transition: color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+nav button.selected svg {
+  color: var(--accent-text);
+}
+.list-heading {
+  margin: 24px 10px 8px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.sidebar-lists + .quiet-add,
+#new-list {
+  padding: 6px 10px;
+  color: var(--muted);
+}
+/* Not signed in is a state, not an alarm: the dot says it, the words stay quiet. */
+.sync-status[data-state="attention"] {
+  color: var(--muted);
+}
+
+/* Type: titles by size, not weight. */
+h1 {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.section-label h2,
+.today-group-name strong {
+  font-weight: 600;
+}
+.compact-habits .habit-period-caption {
+  margin: 8px 0 0 4px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: 1;
+}
+
+/* One column edge for Today, Tasks and Habits. */
+.narrow,
+.narrow.wide {
+  max-width: min(var(--today-board), 100%);
+  margin-inline: auto;
+}
+
+/* Category progress: a ring with the number left inside, so it reads as progress, never as a
+   checkbox to tick. */
+.group-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+.group-ring svg {
+  position: absolute;
+  inset: 0;
+}
+.group-ring-track {
+  stroke: color-mix(in srgb, var(--hue, var(--muted)) 22%, transparent);
+  stroke-width: 2.5;
+}
+.group-ring-count {
+  position: relative;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--hue, var(--muted)) 80%, var(--ink));
+}
+
+/* The + beside a category: quiet until you're on the row. */
+.group-add-button {
+  background: transparent;
+  color: var(--muted);
+  opacity: 1;
+}
+.today-group > summary:hover .group-add-button,
+.group-add-button:hover,
+.group-add-button:focus-visible {
+  background: var(--select);
+  color: var(--ink);
+}
+
+/* Motion: one curve. */
+.today-group-arrow,
+.group-ring-fill {
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Tasks are the main content, so they sit on the same white card on Today as on Tasks; the side
+   cards around them stay quiet wells. */
+.today-board [data-today-panel="tasks"] {
+  --surface: var(--list-bg);
+}
+.today-board .today-task-card,
+.today-board .today-group {
+  background: var(--list-bg);
+  border: 1px solid var(--hair);
+}
+.today-board .today-task-card .check-list,
+.today-board [data-today-panel="tasks"] .today-group > .check-list {
+  background: transparent;
+  border: 0;
+}
+.today-board [data-today-panel="tasks"] {
+  --list-bg: light-dark(#fffefc, #262523);
+}

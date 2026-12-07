@@ -95,8 +95,8 @@ struct CheckTile: View {
     /// A finger is down on the title; the whole row shows it, as rows do in iOS lists.
     @State private var pressed = false
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: grouped ? 0 : DayTheme.rowRadius, style: .continuous) }
-    /// Standalone rows carry a faint tint of their colour; grouped rows only tint while in progress.
-    private var tint: Double { progress == 2 ? 0.16 : grouped ? 0 : done ? 0.04 : 0.07 }
+    /// Rows stay neutral; only a task in progress carries a tint of its colour.
+    private var tint: Double { progress == 2 ? 0.16 : 0 }
 
     var body: some View {
         let _ = RenderCounter.hit("CheckTile")
@@ -141,7 +141,7 @@ struct CheckTile: View {
                     .accessibilityValue(progress == 2 ? "In progress" : "")
                 Button { titleTap(swipe) } label: {
                     HStack(spacing: 8) {
-                        if let icon { Image(systemName: icon).font(.system(size: 18)).foregroundStyle(color).frame(width: 20).accessibilityHidden(true) }
+                        if let icon { Image(systemName: icon).font(.system(size: 17)).foregroundStyle(.secondary).frame(width: 20).accessibilityHidden(true) }
                         line
                     }.padding(.leading, -2)
                 }
@@ -645,13 +645,17 @@ struct CategoryGroup<Content: View>: View {
                         ZStack {
                             if total > 0 && done == total { OrbitTick(done: true, color: color) }
                             else {
-                                Circle().fill(color.opacity(0.10))
-                                Circle().strokeBorder(color.opacity(0.28), lineWidth: 2)
+                                // A ring with the number of tasks left inside: progress, never a box to tick.
+                                Circle().strokeBorder(color.opacity(0.22), lineWidth: 2.5)
                                 Circle().trim(from: 0, to: fraction)
-                                    .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                                    .rotationEffect(.degrees(-90)).padding(1)
+                                    .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                                    .rotationEffect(.degrees(-90)).padding(1.25)
+                                if total > 0 {
+                                    Text("\(total - done)").font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                                        .foregroundStyle(color).contentTransition(.numericText())
+                                }
                             }
-                        }.frame(width: CGFloat(DesignTokens.rowTickLarge), height: CGFloat(DesignTokens.rowTickLarge))
+                        }.frame(width: 28, height: 28)
                             .frame(width: 46, height: 56)
                             .animation(reduceMotion ? nil : .orbitFold, value: fraction)
                         VStack(alignment: .leading, spacing: 1) {
@@ -674,8 +678,8 @@ struct CategoryGroup<Content: View>: View {
                     Button {
                         withAnimation(reduceMotion ? nil : .orbitFold) { expanded = true; adding = true }
                     } label: {
-                        Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(color)
-                            .frame(width: 32, height: 32).background(color.opacity(0.12), in: Circle())
+                        Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(.primary)
+                            .frame(width: 34, height: 34).background(Color.orbitTrack(0.06), in: Circle())
                             .frame(width: 44, height: 56)
                     }.buttonStyle(.plain)
                         .accessibilityLabel("Add to \(name)").accessibilityIdentifier("category-add")
@@ -698,7 +702,8 @@ struct CategoryGroup<Content: View>: View {
                         }, report: show).transition(.opacity)
                     }
                     if let receipt {
-                        Label(receipt, systemImage: "checkmark.circle.fill").font(.footnote.weight(.medium)).foregroundStyle(color)
+                        Label { Text(receipt).foregroundStyle(.secondary) } icon: { Image(systemName: "checkmark").foregroundStyle(color) }
+                            .font(.footnote.weight(.medium))
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 10)
                             .accessibilityIdentifier("category-add-receipt").transition(.opacity)
                     }

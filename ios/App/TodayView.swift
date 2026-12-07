@@ -315,6 +315,7 @@ struct TodayView: View {
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
             }.font(.footnote).foregroundStyle(.secondary).frame(minHeight: 30).contentShape(Rectangle())
         }
+        .tint(.primary)
         .accessibilityLabel("Sort Today")
         .accessibilityValue(sorts.first { $0.id == sort }?.name ?? "By time")
         .accessibilityIdentifier("today-sort")

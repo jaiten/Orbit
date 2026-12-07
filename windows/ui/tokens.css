@@ -1,12 +1,12 @@
 /* Generated from shared/design-tokens.json by windows/scripts/generate.cjs. Do not edit. */
 :root {
   color-scheme: light dark;
-  --canvas: light-dark(#F8F4ED, #1B1A19);
-  --sidebar: light-dark(#EFE9DF, #242220);
-  --surface: light-dark(#FFFDFA, #2B2927);
-  --ink: light-dark(#26221D, #F3EEE6);
-  --muted: light-dark(#6A6155, #B2ABA1);
-  --line: light-dark(#E7DFD3, #3A3733);
+  --canvas: light-dark(#F9F7F3, #1A1918);
+  --sidebar: light-dark(#F1EEE8, #201F1D);
+  --surface: light-dark(#FFFEFC, #262523);
+  --ink: light-dark(#211E1A, #F1EDE6);
+  --muted: light-dark(#6B645A, #ACA69D);
+  --line: light-dark(#E7E3DC, #363431);
   --danger: light-dark(#C42B1C, #FF8A80);
   --sage: #6E8C78;
   --clay: #D97A66;

@@ -168,7 +168,7 @@ struct InlineCapture: View {
                         else { save() }
                     } label: {
                         // Inherit the bar's transaction so the icon and field travel together.
-                        Image(systemName: focused ? "chevron.down" : "plus").font(.system(size: 20)).frame(width: 44, height: lineHeight)
+                        Image(systemName: focused ? "chevron.down" : "plus").font(.system(size: 20)).foregroundStyle(Color(DesignTokens.muted)).frame(width: 44, height: lineHeight)
                             .contentTransition(.opacity)
                     }.accessibilityLabel(focused ? "Dismiss keyboard" : notesOnly ? "Add a note" : "Add a task").disabled(saving)
                     // The same field throughout, so focus, the caret and the keyboard stay as the card unfolds.
@@ -178,7 +178,7 @@ struct InlineCapture: View {
                                      textStyle: noteCard ? .body : .title3) { save() }
                     DictationButton(text: $text).frame(height: lineHeight)
                     if !notesOnly && !noteCard {
-                        Button { options = true } label: { Image(systemName: "calendar").font(.system(size: 20)).frame(width: 44, height: lineHeight) }
+                        Button { options = true } label: { Image(systemName: "calendar").font(.system(size: 20)).foregroundStyle(Color(DesignTokens.muted)).frame(width: 44, height: lineHeight) }
                             .accessibilityLabel("Task options").accessibilityHint("Choose a date or list before adding")
                     }
                 }

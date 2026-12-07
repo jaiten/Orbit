@@ -64,7 +64,7 @@ struct PageHeader<Trailing: View>: View {
     private var heading: some View {
         VStack(alignment: .leading, spacing: 2) {
             if !eyebrow.isEmpty { Text(eyebrow).font(.footnote.weight(.semibold)).foregroundStyle(accent.text).fixedSize(horizontal: false, vertical: true) }
-            Text(title).font(.largeTitle.bold()).tracking(-1).fixedSize(horizontal: true, vertical: true).accessibilityAddTraits(.isHeader)
+            Text(title).font(.largeTitle.weight(.semibold)).tracking(-0.6).fixedSize(horizontal: true, vertical: true).accessibilityAddTraits(.isHeader)
             if !subtitle.isEmpty { Text(subtitle).font(.body).foregroundStyle(.secondary) }
         }
     }
@@ -89,16 +89,13 @@ struct SectionLabel: View {
     }
 }
 
-/// Quiet surfaces: continuous rounded corners and a stronger outline with Increase Contrast.
+/// Plain header tools: text or an icon in the secondary colour.
 struct OrbitToolbarButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Group {
-            if #available(iOS 26.0, *) {
-                configuration.label.glassEffect(.regular.interactive(), in: Capsule())
-            } else {
-                configuration.label.background(Color.orbitSurface.opacity(0.85), in: Capsule())
-            }
-        }.scaleEffect(configuration.isPressed ? 0.97 : 1)
+        // Plain text and icons in the secondary colour: no bubble, so the page title leads.
+        configuration.label.contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.45 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
@@ -113,7 +110,11 @@ struct OrbitSurface: ViewModifier {
         content.background {
             shape.fill(Color.orbitSurface).shadow(color: .black.opacity(0.03), radius: 2, y: 1)
         }
-            .overlay { if contrast == .increased { shape.strokeBorder(Color.orbitLine, lineWidth: 1) } }
+            // A hairline edge, so white cards read on the paper page; stronger with Increase Contrast.
+            .overlay {
+                if contrast == .increased { shape.strokeBorder(Color.orbitLine, lineWidth: 1) }
+                else { shape.strokeBorder(Color.orbitTrack(0.08), lineWidth: 0.5) }
+            }
     }
 }
 extension View {
@@ -179,7 +180,8 @@ struct OrbitTick: View {
     @State private var burst = UUID?.none
     var body: some View {
         ZStack {
-            Circle().strokeBorder(done ? color : color.opacity(DesignTokens.tintTickRing), lineWidth: DesignTokens.rowTickRing)
+            // An open tick is a neutral ring; it takes its colour only when done.
+            Circle().strokeBorder(done ? color : Color.orbitTrack(0.28), lineWidth: DesignTokens.rowTickRing)
             Circle().fill(color).scaleEffect(done ? 1 : 0.6).opacity(done ? 1 : 0)
                 .animation(reduceMotion ? .easeOut(duration: 0.2) : .orbit, value: done)
             TickMark().trim(from: 0, to: done ? 1 : 0)

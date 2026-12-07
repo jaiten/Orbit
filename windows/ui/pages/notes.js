@@ -854,7 +854,7 @@ function openList(id, kind = page === "tasks" ? "tasks" : "notes", tasks = null)
   f.elements.name.focus();
 }
 
-$("#new-list").onclick = () => openList();
+$("#new-list").onclick = () => openList(undefined, "tasks");
 $("#list-form").onsubmit = (e) => {
   e.preventDefault();
   const f = e.target;
