@@ -1042,4 +1042,31 @@ final class ChecklistUITests: XCTestCase {
         app.terminate(); app.launch()
         XCTAssertTrue(app.textViews["inline-task-input"].waitForExistence(timeout: 15))
     }
+
+    /// Screenshots of a lived-in planner in light and dark, kept so the colours can be checked against
+    /// docs/mockups/unslop-iphone: terracotta only on today (date, today's ring, the tab), the rest neutral.
+    func testColoursMatchTheMockup() {
+        continueAfterFailure = false
+        for appearance in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--ui-testing", "--keep-capture-open", "--look-fixture", "-appearance", appearance]
+            app.launch()
+            XCTAssertTrue(app.textViews["inline-task-input"].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.staticTexts["Christmas shopping"].waitForExistence(timeout: 10))
+            let keep = { (name: String) in
+                let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "look-\(appearance)-\(name)"
+                shot.lifetime = .keepAlways; self.add(shot)
+            }
+            keep("today-1")
+            app.swipeUp(); keep("today-2")
+            app.swipeUp(); keep("today-3")
+            selectTab("Tasks", in: app); _ = app.staticTexts["Christmas shopping"].waitForExistence(timeout: 5); keep("tasks")
+            selectTab("Notes", in: app); keep("notes")
+            app.terminate()
+        }
+        // A UI-testing launch clears the saved @rules, so the fixture's @mums rule doesn't reach other tests.
+        let clean = XCUIApplication(); clean.launchArguments = ["--ui-testing"]; clean.launch()
+        XCTAssertTrue(clean.textViews["inline-task-input"].waitForExistence(timeout: 15)); clean.terminate()
+    }
+
 }

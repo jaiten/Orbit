@@ -758,7 +758,7 @@ function recentProgressCard(tasks, habits) {
         ahead = key > today(),
         ratio = ahead ? 0 : progress.ratio;
       const label = `${date.toLocaleDateString([], { month: "short", day: "numeric" })}: ${ahead ? "Still to come" : progress.total ? `${Math.round(ratio * 100)}% complete, ${progress.taskCount} tasks and ${progress.habitCount} habits` : "No scheduled items"}`;
-      return `<div class="progress-day${ahead ? " ahead" : ""}" data-progress-day="${key}" role="img" aria-label="${esc(label)}" title="${esc(label)}"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" class="progress-track"/>${ratio > 0 ? `<circle cx="16" cy="16" r="12" pathLength="100" stroke-dasharray="${ratio >= 1 ? "none" : `${ratio * 100} 100`}" class="progress-value"/>` : ""}</svg><small>${progressRange === 7 ? date.toLocaleDateString([], { weekday: "narrow" }) : date.getDate()}</small></div>`;
+      return `<div class="progress-day${ahead ? " ahead" : ""}${key === today() ? " today" : ""}" data-progress-day="${key}" role="img" aria-label="${esc(label)}" title="${esc(label)}"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" class="progress-track"/>${ratio > 0 ? `<circle cx="16" cy="16" r="12" pathLength="100" stroke-dasharray="${ratio >= 1 ? "none" : `${ratio * 100} 100`}" class="progress-value"/>` : ""}</svg><small>${progressRange === 7 ? date.toLocaleDateString([], { weekday: "narrow" }) : date.getDate()}</small></div>`;
     })
     .join("")}</div></section>`;
 }

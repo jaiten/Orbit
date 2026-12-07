@@ -50,6 +50,33 @@ import Combine
                 }
                 try context.save()
             }
+            // A lived-in planner for checking the design: a past month of check-ins, a counter, a category,
+            // @tags with a rule and the month grid (testColoursMatchTheMockup).
+            if ProcessInfo.processInfo.arguments.contains("--ui-testing") && ProcessInfo.processInfo.arguments.contains("--look-fixture") {
+                let context = loaded.mainContext
+                let day = PlannerLogic.todayDate
+                let ago = { (offset: Int) in Calendar.current.date(byAdding: .day, value: -offset, to: day)! }
+                let habits = [Habit(title: "Stretch", color: "clay"), Habit(title: "Vitamins", color: "lavender"),
+                              Habit(title: "Journal", color: "sage"), Habit(title: "Meals", target: 3, color: "honey")]
+                for (index, habit) in habits.enumerated() {
+                    habit.createdAt = ago(40); context.insert(habit)
+                    for offset in 1...30 where (offset * 7 + index) % 3 != 0 {
+                        context.insert(HabitLog(habitID: habit.id, dayKey: PlannerLogic.dayKey(ago(offset)), count: habit.target))
+                    }
+                }
+                let water = Habit(title: "Water", frequencyRule: HabitRules.counter); water.createdAt = ago(40); context.insert(water)
+                let rule = SomedayRules.Rule(tag: "mums", trigger: .dates, start: PlannerLogic.dayKey(ago(3)), end: PlannerLogic.dayKey(ago(-3)))
+                try? SomedayRules.save([rule])
+                for title in ["Apply to job email", "Fix keyboard @mums", "Charge toothbrush @mums"] {
+                    context.insert(PlannerTask(title: title, dueDate: day))
+                }
+                let christmas = TaskList(name: "Christmas shopping", color: "clay"); context.insert(christmas)
+                for title in ["Wrapping paper", "Cards", "Gift for Sam"] {
+                    context.insert(PlannerTask(title: title, dueDate: day, listID: christmas.id))
+                }
+                UserDefaults.standard.set(true, forKey: "showOverallProgress")
+                try context.save()
+            }
             container = loaded
             #else
             container = try Persistence.makeContainer()

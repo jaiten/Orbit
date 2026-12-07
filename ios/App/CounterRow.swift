@@ -28,8 +28,9 @@ struct CounterRow: View {
             Button { if !swipe.takesTap() { add(1) } } label: {
                 HStack(spacing: 0) {
                     ZStack {
-                        Circle().strokeBorder(color.opacity(0.55), lineWidth: DesignTokens.rowTickRing)
-                        Image(systemName: "plus").font(.system(size: 12, weight: .bold)).foregroundStyle(color)
+                        // Neutral like the task ticks: terracotta is kept for today.
+                        Circle().strokeBorder(Color.orbitTrack(0.28), lineWidth: DesignTokens.rowTickRing)
+                        Image(systemName: "plus").font(.system(size: 12, weight: .bold)).foregroundStyle(Color(DesignTokens.muted))
                     }
                     .frame(width: CGFloat(DesignTokens.rowTickLarge), height: CGFloat(DesignTokens.rowTickLarge))
                     .frame(width: 46, height: rowHeight)
