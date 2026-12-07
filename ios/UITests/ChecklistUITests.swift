@@ -289,14 +289,12 @@ final class ChecklistUITests: XCTestCase {
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         app.buttons["Dismiss keyboard"].tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
-        app.buttons["Call mum"].press(forDuration: 1.2)
-        app.buttons["Delete"].tap()
+        holdToDelete(app.buttons["Call mum"], in: app)
         let undo = app.buttons["Undo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 3))
         undo.tap()
         XCTAssertTrue(app.buttons["Complete Call mum"].waitForExistence(timeout: 5))
-        app.buttons["Call mum"].press(forDuration: 1.2)
-        app.buttons["Delete"].tap()
+        holdToDelete(app.buttons["Call mum"], in: app)
         XCTAssertTrue(undo.waitForExistence(timeout: 3))
         input.tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
@@ -772,6 +770,16 @@ final class ChecklistUITests: XCTestCase {
         let start = element.coordinate(withNormalizedOffset: CGVector(dx: distance < 0 ? 0.85 : 0.15, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: distance, dy: 0)),
                     withVelocity: XCUIGestureVelocity(500), thenHoldForDuration: 0.3)
+    }
+
+    /// Long-presses a row and taps Delete, pressing again if a slow simulator hasn't opened the menu yet.
+    private func holdToDelete(_ row: XCUIElement, in app: XCUIApplication) {
+        let delete = app.buttons["Delete"]
+        for _ in 0..<2 {
+            row.press(forDuration: 1.2)
+            if delete.waitForExistence(timeout: 4) { delete.tap(); return }
+        }
+        XCTFail("The hold menu never showed Delete")
     }
 
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
