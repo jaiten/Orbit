@@ -70,7 +70,7 @@ private enum PlannerPage: String, CaseIterable, Identifiable {
                 if page != .settings && page != .notes {
                     Divider()
                     HStack(spacing: 12) {
-                        TextField("Add a task · gym tomorrow 6pm", text: $draft)
+                        TextField("Add a task, like gym tomorrow 6pm", text: $draft)
                             .textFieldStyle(.roundedBorder).focused($captureFocused).onSubmit(add)
                         Button(action: add) { Label("Add", systemImage: "arrow.up") }
                             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

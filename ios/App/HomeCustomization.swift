@@ -47,7 +47,7 @@ struct HomeLayoutEditor: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Drag to arrange · switch off to hide") {
+                Section("Drag to arrange. Switch off to hide.") {
                     ForEach(arranged, id: \.self) { id in visibility(id) }
                         .onMove { from, to in var values = arranged; values.move(fromOffsets: from, toOffset: to); stored = (values + ["completed"]).joined(separator: ",") }
                 }

@@ -303,7 +303,7 @@
     const [year, month, day] = deadline.split("-").map(Number);
     const days = Math.round((utc(deadline) - utc(today)) / 86400000);
     const date = `${MONTHS[month - 1]} ${day}${String(year) === today.slice(0, 4) ? "" : `, ${year}`}`;
-    if (days < 0) return { text: `Overdue · ${date}`, state: "overdue" };
+    if (days < 0) return { text: `Overdue since ${date}`, state: "overdue" };
     if (days === 0) return { text: "Due today", state: "today" };
     if (days === 1) return { text: "Due tomorrow", state: "soon" };
     if (days < 7) return { text: `Due ${WEEKDAYS[new Date(utc(deadline)).getUTCDay()]}`, state: "soon" };

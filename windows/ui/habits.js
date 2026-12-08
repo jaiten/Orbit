@@ -103,11 +103,11 @@
   /** An avoid habit marked as slipped on `key`. */
   const slipped = (habit, logs, key) => isAvoid(habit) && dayCount(habit, logs, key) < 0;
   /**
-   * An avoid habit's line: "Kept · 5 days" once ticked, else the run so far ("4 days in a row") or "Tick off
+   * An avoid habit's line: "Kept 5 days" once ticked, else the run so far ("4 days in a row") or "Tick off
    * tonight". `run` is the streak through today when ticked, else through yesterday.
    */
   function avoidDetail(ticked, run) {
-    if (ticked) return run <= 1 ? "Kept today" : `Kept · ${run} days`;
+    if (ticked) return run <= 1 ? "Kept today" : `Kept ${run} days`;
     return run > 0 ? `${run} ${run === 1 ? "day" : "days"} in a row` : "Tick off tonight";
   }
   /** How many times in the `days` days ending with `key` (for a counter's "12 this week"). */

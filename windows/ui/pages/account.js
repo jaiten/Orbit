@@ -155,7 +155,7 @@ async function showDevices() {
     devices
       .map(
         (d) =>
-          `<div class="device-row"><span>${esc(d.name)}${d.current ? " · This device" : ""}<small class="secondary">Last active ${esc(new Date(d.last_seen).toLocaleString())}</small></span>${d.current ? "" : `<button data-remove-device="${esc(d.id)}">Remove access</button>`}</div>`,
+          `<div class="device-row"><span>${esc(d.name)}${d.current ? ", this device" : ""}<small class="secondary">Last active ${esc(new Date(d.last_seen).toLocaleString())}</small></span>${d.current ? "" : `<button data-remove-device="${esc(d.id)}">Remove access</button>`}</div>`,
       )
       .join("");
   panel.querySelectorAll("[data-remove-device]").forEach(

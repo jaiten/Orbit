@@ -364,7 +364,7 @@ struct TaskRow: View {
         if !task.subtasks.isEmpty { parts.append("\(task.subtasks.filter(\.completed).count)/\(task.subtasks.count) steps") }
         let rule = task.nextOccurrenceID == nil ? RepeatRules.label(rule: task.repeats, every: task.repeatEvery) : ""
         if !rule.isEmpty { parts.append("↻ " + rule) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
     /// "Tomorrow", a weekday within the week, or a short date.
     static func dayLabel(_ key: String) -> String {
@@ -630,7 +630,7 @@ struct CategoryGroup<Content: View>: View {
     private var status: String {
         if total == 0 { return "No tasks yet" }
         let base = done == total ? "All done" : "\(done) of \(total) done"
-        return started > 0 && done < total ? base + " · \(started) in progress" : base
+        return started > 0 && done < total ? base + ", \(started) in progress" : base
     }
     private var accessibilityValue: String {
         let state = expanded ? "expanded" : "collapsed"

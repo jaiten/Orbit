@@ -528,9 +528,9 @@ function habitDetail(h, date = today()) {
   const unit = OrbitHabits.period(h);
   // A weekdays habit on Saturday (or weekends on a weekday) isn't due: say so, as on iPhone.
   if (!unit && !OrbitHabits.isCounter(h) && !OrbitHabits.scheduledOn(h, date))
-    return `${OrbitHabits.label(h)} · Not today`;
+    return `${OrbitHabits.label(h)}, not today`;
   const count = `${progress(h, date)} of ${h.target} ${unit ? `this ${unit}` : "today"}`;
-  return schedule === "DAILY" || unit ? count : `${OrbitHabits.label(h)} · ${count}`;
+  return schedule === "DAILY" || unit ? count : `${OrbitHabits.label(h)}, ${count}`;
 }
 
 const pencil =
@@ -561,7 +561,7 @@ function sectionLabel(title, note = "") {
  * Inline task entry: Return saves, then the field is ready for the next item; Return on an empty field
  * leaves it. The field grows as you type, and long text (OrbitNotes) becomes a note.
  */
-function addField(placeholder = "Add a task · gym tomorrow 6pm") {
+function addField(placeholder = "Add a task, like gym tomorrow 6pm") {
   // Long captures outside Notes turn into a note card in place (see captureNoteMode in quick-add.js).
   const asNote = captureBecomesNote(inlineDraft);
   return `<form id="inline-add-form" class="inline-capture ${asNote ? "note-form" : ""}">
@@ -647,12 +647,20 @@ const titleRuleTags = (title, ruled = ruledTags()) => [
   ),
 ];
 function taskRow(t) {
-  const time = t.hasTime && t.dueDate ? calendarTime(t.dueDate) : "";
-  const length = time && t.durationMinutes ? `${t.durationMinutes} min` : "";
+  // A timed task with a length reads as a range ("8:00 – 8:30 AM"), not a dot-joined "8:00 AM · 30 min".
+  const time =
+    t.hasTime && t.dueDate
+      ? t.durationMinutes
+        ? new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" }).formatRange(
+            new Date(t.dueDate),
+            new Date(new Date(t.dueDate).getTime() + t.durationMinutes * 60000),
+          )
+        : calendarTime(t.dueDate)
+      : "";
   const timing = focusTimer?.taskID === t.id;
   // Progress shows in the ring and the row tint, so the title keeps the room (no "In progress" text).
   const repeats = OrbitRepeats.valid(t.repeat) && !t.nextOccurrenceID ? OrbitRepeats.label(t) : "";
-  const detail = [time, length, repeats && `↻ ${repeats}`].filter(Boolean).join(" · ");
+  const detail = [time, repeats && `↻ ${repeats}`].filter(Boolean).join(", ");
   // An open task with a due date says when it is due ("Due Fri"), in red once it has passed.
   const due = !t.completedAt && !t.isNote ? OrbitPlanner.deadlineLabel(t.deadline, today()) : null;
   const dueChip = due ? `<span class="due-chip due-${due.state}">${esc(due.text)}</span>` : "";
@@ -768,7 +776,7 @@ function counterCard(h, { compact = false } = {}) {
   // With a goal: "3 / 8 today" (at least) or "2 / 3 max" (at most), tinted once met or passed.
   const goal = OrbitHabits.goalState(h, count);
   const goalText = goal ? ` / ${h.goal}${h.goalKind === "atMost" ? " max" : ""}` : "";
-  const detail = compact ? "today" : `today · ${week} in 7 days`;
+  const detail = compact ? "today" : `today, ${week} in 7 days`;
   const goalLabel = goal ? `, goal ${h.goalKind === "atMost" ? "at most" : "at least"} ${h.goal}` : "";
   return `<div class="row counter-row habit-${colorName(h.color)} check-tile ${goal ? "goal-" + goal : ""}" data-flip="habit-${id}" data-row-menu="habit:${id}">
     <div class="row-line">

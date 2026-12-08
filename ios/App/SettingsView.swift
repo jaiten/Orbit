@@ -170,7 +170,7 @@ private struct CalendarsSection: View {
                     Circle().fill(SharedCalendars.color(calendar.color)).frame(width: 10, height: 10)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(calendar.title)
-                        Text(calendar.account.isEmpty ? "From another device" : calendar.account + " · from another device").font(.caption).foregroundStyle(.secondary)
+                        Text(calendar.account.isEmpty ? "From another device" : calendar.account + ", from another device").font(.caption).foregroundStyle(.secondary)
                     }
                 }.accessibilityElement(children: .combine)
             }

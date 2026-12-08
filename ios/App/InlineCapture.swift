@@ -173,7 +173,7 @@ struct InlineCapture: View {
                     }.accessibilityLabel(focused ? "Dismiss keyboard" : notesOnly ? "Add a note" : "Add a task").disabled(saving)
                     // The same field throughout, so focus, the caret and the keyboard stay as the card unfolds.
                     CaptureTextField(text: $text, focused: $focused, identifier: notesOnly ? "note-capture-input" : "inline-task-input",
-                                     placeholder: notesOnly ? "Write a note" : habitsOnly ? "Add a habit" : "Add a task · gym tomorrow 6pm",
+                                     placeholder: notesOnly ? "Write a note" : habitsOnly ? "Add a habit" : "Add a task, like gym tomorrow 6pm",
                                      minimumHeight: noteCard ? 110 : 44, maximumLines: noteCard ? 10 : 6, allowsNewlines: noteCard,
                                      textStyle: noteCard ? .body : .title3) { save() }
                     DictationButton(text: $text).frame(height: lineHeight)

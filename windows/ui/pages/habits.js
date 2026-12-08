@@ -9,7 +9,7 @@ function renderHabits(habits) {
     ${habitPeriods(regular)
       .map(({ name, note, items }) => sectionLabel(name, note) + `<div class="check-list">${habitCards(items)}</div>`)
       .join("")}
-    ${counters.length ? sectionLabel("Counters", "Click to add one · right-click to take one off") + `<div class="check-list counter-list">${counters.map((h) => counterCard(h)).join("")}</div>` : ""}
+    ${counters.length ? sectionLabel("Counters", "Click to add one. Right-click to take one off.") + `<div class="check-list counter-list">${counters.map((h) => counterCard(h)).join("")}</div>` : ""}
     <div class="capture-dock">${addField("Add a habit")}</div>
   </div>`;
 }
@@ -143,7 +143,7 @@ function renderHistoryIndex(habits) {
           card ??
           ((h) => `<section class="card habit-history" data-flip="history-${esc(h.id)}">
       <div class="history-top"><div><button class="history-head" data-history="${esc(h.id)}" aria-label="${esc(h.title)} ${OrbitHabits.checkedDays(h, habitLogs(), t, 7)} of the last 7 days"><span class="dot ${colorName(h.color)}" aria-hidden="true"></span><strong>${esc(h.title)}</strong><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
-      <p class="history-schedule">${OrbitHabits.label(h)} · ${habitDetail(h, t)}</p></div>${habitStats(h, t)}</div>
+      <p class="history-schedule">${OrbitHabits.label(h)}, ${habitDetail(h, t)}</p></div>${habitStats(h, t)}</div>
       ${habitHistoryCharts(h)}
     </section>`)(habits[index]),
       )
@@ -167,14 +167,14 @@ function renderHabitHistory(habits) {
   if (counter) {
     const { stats, charts } = counterHistory(h, t);
     return `<div class="narrow wide">
-    <header class="page-head"><button class="icon-button" data-history-back="history" aria-label="Back to History"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><div><div class="eyebrow">History</div><h1>${esc(h.title)}</h1><p class="subtitle">Counter · ${dailyCount(h, t)} today</p></div></header>
+    <header class="page-head"><button class="icon-button" data-history-back="history" aria-label="Back to History"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><div><div class="eyebrow">History</div><h1>${esc(h.title)}</h1><p class="subtitle">Counter, ${dailyCount(h, t)} today</p></div></header>
     <section class="card habit-history"><div class="history-top"><div class="history-head static"><span class="dot ${colorName(h.color)}" aria-hidden="true"></span><strong>How often</strong></div>${stats}</div>${charts}</section>
     ${sectionLabel("Recent days")}
     ${recent ? `<ul class="check-ins card">${recent}</ul>` : '<p class="empty">Nothing counted yet.</p>'}
   </div>`;
   }
   return `<div class="narrow wide">
-    <header class="page-head"><button class="icon-button" data-history-back="history" aria-label="Back to History"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><div><div class="eyebrow">History</div><h1>${esc(h.title)}</h1><p class="subtitle">${OrbitHabits.label(h)} · ${habitDetail(h, t)}. Select any of the last seven days to add or remove a check-in.</p></div></header>
+    <header class="page-head"><button class="icon-button" data-history-back="history" aria-label="Back to History"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><div><div class="eyebrow">History</div><h1>${esc(h.title)}</h1><p class="subtitle">${OrbitHabits.label(h)}, ${habitDetail(h, t)}. Select any of the last seven days to add or remove a check-in.</p></div></header>
     <section class="card habit-history">
       <div class="history-head static"><span class="dot ${colorName(h.color)}" aria-hidden="true"></span><strong>${lastSeven} of the last 7 days</strong></div>
       ${habitHistoryCharts(h)}

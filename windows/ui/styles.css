@@ -1591,7 +1591,7 @@ dialog footer .danger {
   height: 6px;
   border-radius: 3px;
   background: color-mix(in srgb, var(--ink) 18%, transparent);
-  transition: width 0.25s;
+  transition: background-color 0.25s;
 }
 .onboarding-dots span.on {
   width: 18px;

@@ -309,7 +309,7 @@ function groupCards(groups, relevant) {
       const started = open.filter((t) => t.startedAt).length;
       const status =
         (done === members.length ? "All done" : `${done} of ${members.length} done`) +
-        (started && done < members.length ? ` · ${started} in progress` : "");
+        (started && done < members.length ? `, ${started} in progress` : "");
       return `<details class="card today-group" data-merged-group="${esc(group.id)}" ${openGroups.has(group.id) ? "open" : ""}>
         <summary aria-label="${esc(group.name)}, ${status}">${groupRing(done, members.length, colorName(group.color), started)}<span class="today-group-name"><strong>${esc(group.name)}</strong><small>${status}</small></span><button type="button" class="group-add-button ${colorName(group.color)}" data-group-add="${esc(group.id)}" aria-label="Add to ${esc(group.name)}" title="Add to ${esc(group.name)}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><svg class="ui-icon today-group-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></summary>
         ${open.length ? checklist(open) : `<p class="today-group-empty">All done for today.</p>`}

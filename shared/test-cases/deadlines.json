@@ -5,14 +5,14 @@
       "name": "past due",
       "today": "2026-11-26",
       "deadline": "2026-11-20",
-      "text": "Overdue · Nov 20",
+      "text": "Overdue since Nov 20",
       "state": "overdue"
     },
     {
       "name": "due yesterday",
       "today": "2026-11-26",
       "deadline": "2026-11-25",
-      "text": "Overdue · Nov 25",
+      "text": "Overdue since Nov 25",
       "state": "overdue"
     },
     {
@@ -54,7 +54,7 @@
       "name": "overdue from last year adds the year",
       "today": "2027-01-04",
       "deadline": "2026-12-28",
-      "text": "Overdue · Dec 28, 2026",
+      "text": "Overdue since Dec 28, 2026",
       "state": "overdue"
     }
   ]

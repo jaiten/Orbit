@@ -295,7 +295,7 @@ function noteCard(n) {
   return `<button class="note-card" data-open-note="${esc(n.id)}" data-note-menu="${esc(n.id)}" title="${esc(noteDisplayTitle(n))}" data-search="${esc(search)}">
     <span class="note-card-title">${OrbitLocks.isLocked(n) ? icon(OrbitLocks.isSealed(n) ? LOCK_PATH : UNLOCK_PATH) : noteGlyph(n.noteIcon)}<span>${esc(noteDisplayTitle(n))}</span></span>
     <span class="note-card-text">${esc(snippet) || `<span class="muted">${OrbitLocks.isLocked(n) ? "Locked" : OrbitLocks.isHidden(n) ? "Hidden" : "Empty page"}</span>`}</span>
-    <span class="note-card-meta">${esc(sectionName(n.listID))} · ${esc(edited(n))}</span>
+    <span class="note-card-meta">${esc(sectionName(n.listID))}, ${esc(edited(n))}</span>
   </button>`;
 }
 

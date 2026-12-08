@@ -448,13 +448,13 @@ const path = require("node:path");
       await window.orbit.put("tasks/sort-b", { ...task, progressTracking: true, startedAt: Date.now() });
       await load(true);
     });
-    await chores.locator("summary", { hasText: "1 of 2 done · 1 in progress" }).waitFor();
+    await chores.locator("summary", { hasText: "1 of 2 done, 1 in progress" }).waitFor();
     assert.equal(await chores.locator(".group-ring-fill").getAttribute("stroke-dasharray"), "75 100");
     assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("openTaskGroups")).length), 1);
     // The Tasks page shows the group the same way, and its filter lists it.
     await p.locator('[data-page="tasks"]').click();
     const tasksGroup = p.locator("#content .today-group", { hasText: "Chores" });
-    await tasksGroup.locator("summary", { hasText: "1 of 2 done · 1 in progress" }).waitFor();
+    await tasksGroup.locator("summary", { hasText: "1 of 2 done, 1 in progress" }).waitFor();
     assert.equal(await tasksGroup.evaluate((d) => d.open), true, "open on Today, so open here too");
     await tasksGroup.locator('[data-row-menu="task:sort-b"]').waitFor();
     await p.locator('[data-page="today"]').click();

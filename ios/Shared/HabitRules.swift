@@ -92,10 +92,10 @@ enum HabitRules {
     }
     /// An avoid habit marked as slipped on `day`.
     static func slipped(rule: String, counts: [String: Int], day: String) -> Bool { isAvoid(rule) && (counts[day] ?? 0) < 0 }
-    /// An avoid habit's line: "Kept · 5 days" once ticked, else the run so far ("4 days in a row") or "Tick off tonight".
+    /// An avoid habit's line: "Kept 5 days" once ticked, else the run so far ("4 days in a row") or "Tick off tonight".
     /// `run` is the streak through today when ticked, else through yesterday.
     static func avoidDetail(ticked: Bool, run: Int) -> String {
-        if ticked { return run <= 1 ? "Kept today" : "Kept · \(run) days" }
+        if ticked { return run <= 1 ? "Kept today" : "Kept \(run) days" }
         return run > 0 ? "\(run) \(run == 1 ? "day" : "days") in a row" : "Tick off tonight"
     }
     /// How many times in the `days` days ending with `day` (a counter's "12 in 7 days").
