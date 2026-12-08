@@ -9,6 +9,7 @@ struct CounterRow: View {
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.groupedRows) private var grouped
+    @Environment(\.boardTile) private var boardTile
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("compactRows") private var compactRows = false
     let habit: Habit
@@ -24,8 +25,9 @@ struct CounterRow: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: grouped ? 0 : DayTheme.rowRadius, style: .continuous) }
 
     var body: some View {
-        SwipeRow(radius: grouped ? 0 : DayTheme.rowRadius, edit: edit, remove: remove) { swipe in
+        SwipeRow(radius: boardTile ? 18 : grouped ? 0 : DayTheme.rowRadius, edit: edit, remove: remove) { swipe in
             Button { if !swipe.takesTap() { add(1) } } label: {
+                if boardTile { tile } else {
                 HStack(spacing: 0) {
                     ZStack {
                         Circle().strokeBorder(color.opacity(0.55), lineWidth: DesignTokens.rowTickRing)
@@ -49,16 +51,18 @@ struct CounterRow: View {
                     }.foregroundStyle(goalTint).padding(.trailing, 14)
                 }
                 .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading).contentShape(Rectangle())
+                }
             }
             .buttonStyle(RowPress(pressed: $pressed))
             .accessibilityLabel("Add one to \(habit.title)")
             .accessibilityValue("\(today) today" + (habit.goal.map { ", goal \(habit.goalKind == "atMost" ? "at most" : "at least") \($0)" } ?? ""))
             .accessibilityIdentifier("counter-row")
             .background { RowHighlight(pressed: pressed) }
-            .background(color.opacity(grouped ? 0 : 0.07))
+            .background(color.opacity(boardTile ? 0.10 : grouped ? 0 : 0.07))
             .background(Color.orbitSurface)
         }
-        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: DayTheme.rowRadius, style: .continuous))
+        .modifier(RowChrome(enabled: boardTile, shape: RoundedRectangle(cornerRadius: 18, style: .continuous)))
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: boardTile ? 18 : DayTheme.rowRadius, style: .continuous))
         .contextMenu {
             if today > 0 { Button("Take One Off", systemImage: "minus.circle") { add(-1) } }
             Button("Edit", systemImage: "pencil", action: edit)
@@ -71,6 +75,30 @@ struct CounterRow: View {
         }
         .modifier(MutationErrorModifier(error: $error))
         .sensoryFeedback(.impact(weight: .light), trigger: feedback)
+    }
+
+    /// On the Habits board: the title, today's count large, the week's total, and a round + in its colour.
+    private var tile: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(habit.title).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
+            Spacer(minLength: 0)
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(today)").font(.system(size: 40, weight: .semibold)).monospacedDigit()
+                            .contentTransition(.numericText()).animation(reduceMotion ? nil : .snappy, value: today)
+                        if let goal = habit.goal, goalState != nil {
+                            Text("of \(goal)\(habit.goalKind == "atMost" ? " max" : "")").font(.footnote.weight(.medium)).monospacedDigit()
+                        }
+                    }.foregroundStyle(goalTint)
+                    Text("today").font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "plus").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 40, height: 40).background(color, in: Circle())
+                    .symbolEffect(.bounce, value: feedback)
+            }
+        }.padding(14).frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading).contentShape(Rectangle())
     }
 
     private var goalState: String? { HabitRules.goalState(rule: habit.frequencyRule, goal: habit.goal, kind: habit.goalKind, count: today) }

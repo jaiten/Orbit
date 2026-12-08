@@ -145,6 +145,9 @@ function applyFills() {
     .querySelectorAll("#content .box-grid i[data-o]")
     .forEach((cell) => cell.style.setProperty("--o", cell.dataset.o));
   document
+    .querySelectorAll("#content .tile-week i[data-v]")
+    .forEach((day) => day.style.setProperty("--v", day.dataset.v));
+  document
     .querySelectorAll("#content .mini-bar i[data-fill]")
     .forEach((bar) => (bar.style.transform = `scaleX(${Number(bar.dataset.fill) || 0})`));
   const bar = $("#content .plan-bar i");

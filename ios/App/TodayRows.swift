@@ -18,6 +18,32 @@ extension EnvironmentValues {
     }
 }
 
+/// Rows drawn as board tiles (the Habits page): tick on top, title and detail under it, the last seven days at
+/// the foot, the whole tile tinted in the item's colour.
+private struct BoardTileKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var boardTile: Bool {
+        get { self[BoardTileKey.self] }
+        set { self[BoardTileKey.self] = newValue }
+    }
+}
+
+/// Seven small bars for the last seven days, taller and stronger on fuller days (oldest first).
+struct WeekBars: View {
+    let levels: [Double]
+    let color: Color
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            ForEach(Array(levels.enumerated()), id: \.offset) { _, level in
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(color.opacity(0.22 + 0.78 * level))
+                    .frame(height: 3 + 17 * level)
+                    .frame(maxWidth: .infinity)
+            }
+        }.frame(height: 20).accessibilityHidden(true)
+    }
+}
+
 /// Tasks and habits in one card with hairline dividers inset past the tick, as in iOS Settings.
 struct GroupedRows<Content: View>: View {
     @ViewBuilder var content: Content
@@ -31,7 +57,7 @@ struct GroupedRows<Content: View>: View {
 
 /// The soft shadow under a row that stands alone, and its outline with Increase Contrast. A grouped
 /// row leaves both to its list.
-private struct RowChrome: ViewModifier {
+struct RowChrome: ViewModifier {
     let enabled: Bool
     let shape: RoundedRectangle
     @Environment(\.colorSchemeContrast) private var contrast
@@ -88,6 +114,9 @@ struct CheckTile: View {
     var openRule: (String) -> Void = { _ in }
     /// An open task's steps ("Christmas shopping": Mum, Dad, …), each ticked off on its own.
     var steps: [TileStep] = []
+    /// On a board tile: the last seven days, 0–1 each, drawn as bars at the foot.
+    var weekLevels: [Double] = []
+    @Environment(\.boardTile) private var boardTile
     @Environment(\.orbitAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.groupedRows) private var grouped
@@ -96,14 +125,15 @@ struct CheckTile: View {
     private var rowHeight: CGFloat { compactRows && !typeSize.isAccessibilitySize ? 44 : (grouped ? 50 : 56) }
     /// A finger is down on the title; the whole row shows it, as rows do in iOS lists.
     @State private var pressed = false
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: grouped ? 0 : DayTheme.rowRadius, style: .continuous) }
-    /// Rows stay neutral; only a task in progress carries a tint of its colour.
-    private var tint: Double { progress == 2 ? 0.16 : 0 }
+    private var radius: CGFloat { boardTile ? 18 : grouped ? 0 : DayTheme.rowRadius }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
+    /// Rows stay neutral; only a task in progress carries a tint of its colour. Board tiles are tinted throughout.
+    private var tint: Double { boardTile ? 0.10 : progress == 2 ? 0.16 : 0 }
 
     var body: some View {
         let _ = RenderCounter.hit("CheckTile")
-        SwipeRow(radius: grouped ? 0 : DayTheme.rowRadius, edit: edit, remove: remove) { swipe in
-            row(swipe)
+        SwipeRow(radius: radius, edit: edit, remove: remove) { swipe in
+            Group { if boardTile { tile(swipe) } else { row(swipe) } }
                 .background { RowHighlight(pressed: pressed) }
                 .background(color.opacity(tint))
                 // Opaque even inside a grouped card, so a row slides and lifts as one solid piece.
@@ -112,7 +142,7 @@ struct CheckTile: View {
         .overlay(shape.strokeBorder(color.opacity(progress == 2 && !grouped ? 0.4 : 0), lineWidth: 1))
         .modifier(RowChrome(enabled: !grouped, shape: shape))
         // Touch and hold lifts the row as a card of its own, with the text exactly where it was.
-        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: DayTheme.rowRadius, style: .continuous))
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: boardTile ? 18 : DayTheme.rowRadius, style: .continuous))
         .animation(reduceMotion ? nil : .orbit, value: progress)
     }
 
@@ -120,24 +150,7 @@ struct CheckTile: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Button { if !swipe.takesTap() { toggle() } } label: {
-                    ZStack {
-                        if progress == 0, let fill, fill > 0, fill < 1 {
-                            // Part way to a multi-check goal: a ring that fills with each check-in.
-                            Circle().fill(color.opacity(0.10))
-                            Circle().strokeBorder(color.opacity(0.28), lineWidth: 2)
-                            Circle().trim(from: 0, to: fill)
-                                .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                                .rotationEffect(.degrees(-90)).padding(1)
-                        } else if progress == 0 { OrbitTick(done: done || (fill ?? 0) >= 1, color: color) }
-                        else {
-                            Circle().fill(color.opacity(progress == 2 ? 0.16 : 0.06))
-                            Circle().strokeBorder(color.opacity(0.22), lineWidth: 2)
-                            Circle().trim(from: 0, to: progress == 2 ? 0.65 : 0)
-                                .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
-                            Image(systemName: progress == 2 ? "checkmark" : "play.fill")
-                                .font(.system(size: 10, weight: .bold)).foregroundStyle(color)
-                        }
-                    }.frame(width: CGFloat(DesignTokens.rowTickLarge), height: CGFloat(DesignTokens.rowTickLarge))
+                    tickMark.frame(width: CGFloat(DesignTokens.rowTickLarge), height: CGFloat(DesignTokens.rowTickLarge))
                         .frame(width: 46, height: rowHeight).contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(!allowsToggle).accessibilityLabel(completionLabel)
                     .accessibilityValue(progress == 2 ? "In progress" : "")
@@ -200,6 +213,57 @@ struct CheckTile: View {
                 }.padding(.leading, 46 + 3).padding(.trailing, 14).padding(.bottom, 6)
             }
         }
+    }
+
+    /// The tick, a filling ring for a multi-check goal, or a task's start/finish circle.
+    private var tickMark: some View {
+        ZStack {
+            if progress == 0, let fill, fill > 0, fill < 1 {
+                // Part way to a multi-check goal: a ring that fills with each check-in.
+                Circle().fill(color.opacity(0.10))
+                Circle().strokeBorder(color.opacity(0.28), lineWidth: 2)
+                Circle().trim(from: 0, to: fill)
+                    .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90)).padding(1)
+            } else if progress == 0 { OrbitTick(done: done || (fill ?? 0) >= 1, color: color) }
+            else {
+                Circle().fill(color.opacity(progress == 2 ? 0.16 : 0.06))
+                Circle().strokeBorder(color.opacity(0.22), lineWidth: 2)
+                Circle().trim(from: 0, to: progress == 2 ? 0.65 : 0)
+                    .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
+                Image(systemName: progress == 2 ? "checkmark" : "play.fill")
+                    .font(.system(size: 10, weight: .bold)).foregroundStyle(color)
+            }
+        }
+    }
+
+    /// A board tile: a larger tick on top (with any accessory beside it), the title and detail, then the week.
+    private func tile(_ swipe: SwipeRowState) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                Button { if !swipe.takesTap() { toggle() } } label: {
+                    tickMark.frame(width: 40, height: 40).frame(minWidth: 44, minHeight: 44, alignment: .topLeading).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(!allowsToggle).accessibilityLabel(completionLabel)
+                Spacer(minLength: 0)
+                if let accessory {
+                    Button { if !swipe.takesTap() { accessory.action() } } label: {
+                        Image(systemName: accessory.systemImage).font(.system(size: 14, weight: .semibold))
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(accessory.label)
+                }
+            }
+            Button { titleTap(swipe) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    titleContent.font(.body.weight(.semibold)).foregroundStyle(struck ?? done ? .secondary : .primary)
+                        .strikethrough(struck ?? done, color: .secondary)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2).multilineTextAlignment(.leading)
+                    detailText
+                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }
+                .buttonStyle(RowPress(pressed: $pressed)).accessibilityLabel(tapChecks ? title : "Edit " + title)
+                .accessibilityValue(subtitle).accessibilityIdentifier("checklist-title")
+            if !weekLevels.isEmpty { WeekBars(levels: weekLevels, color: color) }
+        }.padding(14).frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
     }
 
     /// With a row button, the count moves out of the title so the button can sit just before it.
@@ -468,6 +532,7 @@ struct TaskRow: View {
 
 struct HabitRow: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.boardTile) private var boardTile
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let habit: Habit
     /// This habit's check-ins by day (PlannerLogic.countsByHabit), worked out once by the list.
@@ -523,6 +588,14 @@ struct HabitRow: View {
         let done = PlannerLogic.progress(habit, counts: counts, at: date) + extra
         return min(1, max(0, Double(done) / Double(habit.target)))
     }
+    /// The last seven days for a board tile, oldest first: each day's check-ins against the daily target.
+    private var weekLevels: [Double] {
+        let target = Double(max(1, PlannerLogic.dailyTarget(habit)))
+        return (0..<7).map { offset in
+            let day = HabitRules.addDays(PlannerLogic.dayKey(date), offset - 6)
+            return min(1, Double(counts[day] ?? 0) / target)
+        }
+    }
     private var restingToday: Bool {
         !habit.isAvoid && !HabitRules.isCounter(habit.frequencyRule) && HabitRules.period(habit.frequencyRule) == nil
             && !HabitRules.scheduledOn(rule: habit.frequencyRule, day: PlannerLogic.dayKey(date))
@@ -531,7 +604,8 @@ struct HabitRow: View {
         let _ = RenderCounter.hit("HabitRow")
         CheckTile(title: habit.title, subtitle: PlannerLogic.detail(habit, counts: counts, at: date), done: checked, color: DayTheme.color(habit.color),
                   completionLabel: (checked ? "Undo " : "Log ") + habit.title,
-                  toggle: toggle, edit: edit, remove: remove, met: finished, icon: slipped ? "xmark.circle" : ItemIcons.symbol(habit.icon, title: habit.title), iconTint: DayTheme.color(habit.color), allowsToggle: canLog, accessory: accessory, struck: finished, tapChecks: tapChecks, fill: fill)
+                  toggle: toggle, edit: edit, remove: remove, met: finished, icon: slipped ? "xmark.circle" : ItemIcons.symbol(habit.icon, title: habit.title), iconTint: DayTheme.color(habit.color), allowsToggle: canLog, accessory: accessory, struck: finished, tapChecks: tapChecks, fill: fill,
+                  weekLevels: boardTile ? weekLevels : [])
             .animation(reduceMotion ? nil : .orbit, value: fill)
             .modifier(HabitActions(habit: habit, edit: edit, slipped: slipped, todayCount: isToday && !habit.isAvoid ? todayCount : 0))
             .modifier(MutationErrorModifier(error: $error))

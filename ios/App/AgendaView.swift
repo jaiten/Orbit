@@ -231,6 +231,8 @@ struct TasksView: View {
     @State private var managing = false
     @State private var showCompleted = false
     @State private var collapsedCategories: Set<String> = []
+    /// A category tile tapped on the board: the list below shows only that category. Tap it again for all.
+    @State private var focusCategory: UUID?
     @AppStorage(CategoryExpansion.key) private var expandedCategories = ""
     @Environment(\.orbitAccent) private var accent
     private var visible: [PlannerTask] {
@@ -276,7 +278,23 @@ struct TasksView: View {
                             .orbitSurface(radius: 10)
                     }.tint(.primary).accessibilityLabel("Show tasks").accessibilityValue(scope)
                     if visible.isEmpty { ContentUnavailableView("No tasks in this view", systemImage: "checklist") }
-                    let open = visible.filter { $0.completedAt == nil }
+                    let allGroups = PlannerLogic.categoryGroups(visible, categories: categories.map { ($0.id, $0.name) },
+                                                                includeEmpty: scope == "All tasks" && search.isEmpty)
+                    // The board: a tinted tile per category with a ring for how much is done.
+                    if !allGroups.isEmpty && search.isEmpty {
+                        LazyVGrid(columns: HabitsView.boardColumns(typeSize), spacing: 12) {
+                            ForEach(allGroups, id: \.id) { group in
+                                let list = categories.first { $0.id == group.id }
+                                CategoryTile(name: group.name, open: group.open.count, done: group.done, total: group.total,
+                                             color: list.map { DayTheme.color($0.color) } ?? accent.fill,
+                                             selected: focusCategory == group.id) {
+                                    withAnimation(reduceMotion ? nil : .orbitFold) { focusCategory = focusCategory == group.id ? nil : group.id }
+                                }
+                            }
+                        }
+                    }
+                    let focused = search.isEmpty ? focusCategory.flatMap { id in allGroups.contains { $0.id == id } ? id : nil } : nil
+                    let open = visible.filter { $0.completedAt == nil && (focused == nil || $0.listID == focused) }
                     // Someday tasks whose @rule is on today are listed apart, above Someday.
                     let active = SomedayRules.activeTags(on: PlannerLogic.todayDate, rules: SomedayRules.rules, bridge: CalendarBridge.shared)
                     let showing = { (task: PlannerTask) in task.listID == TodayRules.somedayID && SomedayRules.isSomedayShown(task.title, active: active) }
@@ -287,8 +305,7 @@ struct TasksView: View {
                     }
                     // Each category is a dropdown whose ring shows how much of it is done.
                     // With everything showing, empty categories are listed too, so + can fill them.
-                    ForEach(PlannerLogic.categoryGroups(visible, categories: categories.map { ($0.id, $0.name) },
-                                                        includeEmpty: scope == "All tasks" && search.isEmpty), id: \.id) { group in
+                    ForEach(allGroups.filter { focused == nil || $0.id == focused }, id: \.id) { group in
                         let list = categories.first { $0.id == group.id }
                         CategoryGroup(name: group.name, done: group.done, started: group.started, total: group.total,
                                       color: list.map { DayTheme.color($0.color) } ?? accent.fill,
@@ -306,7 +323,7 @@ struct TasksView: View {
                             }
                         }.animation(reduceMotion ? nil : .orbitFold, value: group.open.map(\.id))
                     }
-                    let completed = visible.filter { $0.completedAt != nil }
+                    let completed = visible.filter { $0.completedAt != nil && (focused == nil || $0.listID == focused) }
                     if !completed.isEmpty {
                         DisclosureGroup(isExpanded: $showCompleted) {
                             rows(completed)
@@ -362,5 +379,46 @@ struct TasksView: View {
                 }.accessibilityElement(children: .combine)
             }.tint(.secondary)
         }
+    }
+}
+
+/// A category on the Tasks board: tinted in its colour, a ring for how much of it is done, its name and what
+/// is left. Tapping it shows only that category below; the selected tile is outlined.
+struct CategoryTile: View {
+    let name: String
+    let open: Int
+    let done: Int
+    let total: Int
+    let color: Color
+    let selected: Bool
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var share: Double { total == 0 ? 0 : Double(done) / Double(total) }
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                ZStack {
+                    Circle().stroke(color.opacity(0.2), lineWidth: 3.5)
+                    if share > 0 {
+                        Circle().trim(from: 0, to: share).stroke(color, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }
+                }.frame(width: 34, height: 34).animation(reduceMotion ? nil : .orbit, value: share)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(open == 0 ? (total == 0 ? "Empty" : "All done") : "\(open) open").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .padding(14).frame(maxWidth: .infinity, minHeight: 116, alignment: .topLeading)
+            .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(Color.orbitSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(selected ? color : Color.primary.opacity(0.06), lineWidth: selected ? 2 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(OrbitPress())
+        .accessibilityLabel(name)
+        .accessibilityValue("\(done) of \(total) done, \(open) open")
+        .accessibilityHint(selected ? "Shows every category again" : "Shows only this category")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

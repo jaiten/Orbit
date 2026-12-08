@@ -5,12 +5,73 @@ function renderHabits(habits) {
   const head = `<header class="page-head"><div><h1>Habits</h1></div><div class="head-tools"><button id="add-habit-menu" class="icon-button" aria-label="Add habit" aria-haspopup="menu" title="Add habit">${plus}</button><button id="habit-history" class="quiet-control" title="Habit history"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>History</button></div></header>`;
   if (!habits.length)
     return `<div class="narrow habits-page">${head}<div class="empty-state"><svg class="doc-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/></svg><p><strong>No habits yet</strong><br />Add one, or type “read every day” anywhere.</p></div><div class="capture-dock">${addField("Add a habit")}</div></div>`;
-  return `<div class="narrow habits-page">${head}
-    ${habitPeriods(regular)
-      .map(({ name, note, items }) => sectionLabel(name, note) + `<div class="check-list">${habitCards(items)}</div>`)
-      .join("")}
-    ${counters.length ? sectionLabel("Counters", "Click to add one. Right-click to take one off.") + `<div class="check-list counter-list">${counters.map((h) => counterCard(h)).join("")}</div>` : ""}
+  // One board of tinted tiles: habits in the order Daily, Weekly, Monthly, Avoiding, then counters.
+  const ordered = habitPeriods(regular).flatMap((group) => group.items);
+  return `<div class="narrow wide habits-page">${head}
+    <div class="habit-board">${ordered.map((h) => habitTile(h)).join("")}${counters.map((h) => counterTile(h)).join("")}</div>
     <div class="capture-dock">${addField("Add a habit")}</div>
+  </div>`;
+}
+
+/** A progress ring in the habit's colour; `value` from 0 to 1. */
+function tileRing(value, size = 46, stroke = 4) {
+  const r = (size - stroke) / 2,
+    length = 2 * Math.PI * r,
+    filled = Math.max(0, Math.min(1, value)) * length;
+  return `<svg class="tile-ring" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><circle class="track" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}"/>${filled > 0.5 ? `<circle class="fill" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}" stroke-dasharray="${filled.toFixed(2)} ${length.toFixed(2)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>` : ""}</svg>`;
+}
+/** Seven small bars for the last seven days, taller and stronger on fuller days. */
+function tileWeek(levels, label) {
+  return `<div class="tile-week" role="img" aria-label="${esc(label)}">${levels
+    .map((v) => `<i data-v="${Math.max(0, Math.min(1, v)).toFixed(2)}"></i>`)
+    .join("")}</div>`;
+}
+/**
+ * A habit on the Habits board: a tinted tile with a ring (today's or this period's progress), the title, the
+ * detail and the last seven days. A click logs a check-in; right-click, the pencil or E edits it.
+ */
+function habitTile(h) {
+  const date = today();
+  const id = esc(h.id),
+    title = esc(h.title);
+  const days = Array.from({ length: 7 }, (_, i) => OrbitHabits.addDays(date, i - 6));
+  const target = OrbitHabits.dailyTarget(h);
+  const levels = days.map((key) => Math.min(1, dailyCount(h, key) / target));
+  const weekLabel = `${OrbitHabits.checkedDays(h, habitLogs(), date, 7)} of the last 7 days`;
+  if (OrbitHabits.slipped(h, habitLogs(), date)) {
+    const label = `${title}: slipped today. Take back the slip`;
+    return `<div class="row habit-row habit-tile avoid-row habit-${colorName(h.color)} check-tile slipped" data-flip="habit-${id}" data-row-menu="habit:${id}">
+    <div class="row-line"><button class="row-tick" data-avoid="${id}" aria-label="${label}">${avoidMark()}</button>
+      <div class="row-main"><button class="row-body" data-avoid="${id}" aria-label="${label}"><span class="row-title">${title}</span><span class="row-detail">Slipped today</span></button>${rowActions(id, title, true)}</div></div>
+    ${tileWeek(levels, weekLabel)}</div>`;
+  }
+  const done = checked(h, date);
+  const met = finished(h, date);
+  const value = OrbitHabits.period(h) ? progress(h, date) / (h.target || 1) : Math.min(1, dailyCount(h, date) / target);
+  return `<div class="row habit-row habit-tile habit-${colorName(h.color)} check-tile ${met ? "complete" : ""}" data-flip="habit-${id}" data-row-menu="habit:${id}">
+    <div class="row-line">
+      <button class="row-tick" role="checkbox" aria-label="${done ? "Undo" : "Log"} ${title}" aria-checked="${done}" data-habit-toggle="${id}" data-habit-day="${date}" data-habit-menu="${id}">${tileRing(met ? 1 : value)}${tick(done, poppedID === h.id)}</button>
+      <div class="row-main"><button class="row-body" aria-label="${done ? "Undo" : "Log"} ${title}" data-habit-toggle="${id}" data-habit-day="${date}"><span class="row-title">${title}</span><span class="row-detail ${met ? "met" : ""}">${habitDetail(h, date)}</span></button>
+      ${avoidSlipButton(h)}${habitMinusButton(h, date)}${rowActions(id, title, true)}</div>
+    </div>
+    ${tileWeek(levels, weekLabel)}
+  </div>`;
+}
+/** A counter on the Habits board: the big number for today and a round add button in its colour. */
+function counterTile(h) {
+  const date = today();
+  const id = esc(h.id),
+    title = esc(h.title);
+  const count = dailyCount(h, date);
+  const week = OrbitHabits.countOver(h, habitLogs(), date, 7);
+  const goal = OrbitHabits.goalState(h, count);
+  const goalText = goal ? ` of ${h.goal}${h.goalKind === "atMost" ? " max" : ""}` : "";
+  const goalLabel = goal ? `, goal ${h.goalKind === "atMost" ? "at most" : "at least"} ${h.goal}` : "";
+  return `<div class="row counter-row counter-tile habit-${colorName(h.color)} check-tile ${goal ? "goal-" + goal : ""}" data-flip="habit-${id}" data-row-menu="habit:${id}">
+    <div class="row-line">
+      <button class="counter-add" aria-label="Add one to ${title}: ${count} today${goalLabel}" title="Add one" data-counter="${id}" data-habit-menu="${id}"><span class="row-title">${title}</span><span class="row-detail counter-count"><b class="${poppedID === h.id ? "pop" : ""}">${count}</b><span>${goalText} today, ${week} in 7 days</span></span><span class="counter-plus ${poppedID === h.id ? "pop" : ""}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 6.5v11M6.5 12h11"/></svg></span></button>
+      ${rowActions(id, title, true)}
+    </div>
   </div>`;
 }
 

@@ -153,3 +153,300 @@ h1 {
   background: var(--list-bg);
   border: 1px solid var(--hair);
 }
+
+/* Tasks: a board. Each group is a column tinted in its category's colour; tasks sit in it as white cards. */
+.task-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: 14px;
+  align-items: start;
+  margin-top: 12px;
+}
+.board-col {
+  --hue: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--hair);
+  background: color-mix(in srgb, var(--hue) 8%, var(--list-bg));
+}
+.board-col.plain {
+  --hue: var(--muted);
+}
+.board-col > .section-label {
+  order: 0;
+  margin: 0;
+  padding: 2px 4px 0;
+}
+.board-col > .section-label h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.board-col > .board-bar {
+  order: 1;
+  width: auto;
+  margin: 0 4px 4px;
+  --fill: var(--hue);
+}
+.board-col > .check-list {
+  order: 2;
+  gap: 8px;
+}
+.board-col .row {
+  --surface: var(--list-bg);
+  background: var(--list-bg);
+  box-shadow:
+    0 1px 2px rgb(40 34 26 / 0.05),
+    0 0 0 1px var(--hair);
+}
+.board-col.board-group {
+  padding: 4px;
+  background: transparent;
+  border: 0;
+}
+
+/* Habits: tinted tiles with a ring for today, the title and detail, and the last seven days as bars. */
+.habit-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+  margin-top: 8px;
+}
+:is(.habit-tile, .counter-tile).habit-sage {
+  --habit-color: var(--sage);
+}
+:is(.habit-tile, .counter-tile).habit-lavender {
+  --habit-color: var(--lavender);
+}
+:is(.habit-tile, .counter-tile).habit-honey {
+  --habit-color: var(--honey);
+}
+:is(.habit-tile, .counter-tile).habit-clay {
+  --habit-color: var(--clay);
+}
+:is(.habit-tile, .counter-tile).habit-teal {
+  --habit-color: var(--teal);
+}
+:is(.habit-tile, .counter-tile).habit-rose {
+  --habit-color: var(--rose);
+}
+:is(.habit-tile, .counter-tile).habit-blue {
+  --habit-color: var(--blue);
+}
+:is(.habit-tile, .counter-tile).habit-plum {
+  --habit-color: var(--plum);
+}
+.habit-board :is(.habit-tile, .counter-tile) {
+  --surface: color-mix(in srgb, var(--habit-color, var(--sage)) 9%, var(--list-bg));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 156px;
+  padding: 14px 16px 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--hair);
+}
+.habit-tile .row-line {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.habit-tile .row-tick {
+  position: relative;
+  padding: 0;
+  width: 46px;
+  height: 46px;
+  align-self: flex-start;
+}
+.habit-tile .row-tick .tick {
+  position: absolute;
+  inset: 9px;
+  width: auto;
+  height: auto;
+}
+.habit-tile .row-tick .tick:not(.done) {
+  box-shadow: none;
+}
+.tile-ring .track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--habit-color, var(--sage)) 18%, transparent);
+}
+.tile-ring .fill {
+  fill: none;
+  stroke: var(--habit-color, var(--sage));
+  stroke-linecap: round;
+}
+.habit-tile .row-main {
+  width: 100%;
+}
+.habit-tile .row-body {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 0;
+}
+.habit-tile .row-title {
+  font-weight: 600;
+  font-size: 15px;
+}
+.tile-week {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 22px;
+}
+.tile-week i {
+  flex: 1;
+  height: calc(3px + var(--v, 0) * 19px);
+  border-radius: 3px;
+  background: color-mix(
+    in srgb,
+    var(--habit-color, var(--sage)) calc(25% + var(--v, 0) * 75%),
+    var(--track, rgb(40 34 26 / 0.08))
+  );
+}
+.counter-tile .counter-add {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 124px;
+  padding: 0;
+  text-align: left;
+}
+.counter-tile .counter-count {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.counter-tile .counter-count b {
+  font-size: 40px;
+  font-weight: 650;
+  line-height: 1;
+  color: var(--ink, var(--text));
+  font-variant-numeric: tabular-nums;
+}
+.counter-tile .counter-plus {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--habit-color, var(--sage));
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+.counter-tile .counter-plus svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+}
+
+/* Settings: the sections listed on the left; the one in view is marked. */
+.settings-split {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.settings-nav {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 2px;
+  padding-right: 16px;
+  border-right: 1px solid var(--hair);
+}
+.settings-nav button {
+  text-align: left;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 500;
+}
+.settings-nav button:hover {
+  background: color-mix(in srgb, var(--ink, currentColor) 5%, transparent);
+}
+.settings-nav button.selected {
+  background: color-mix(in srgb, var(--ink, currentColor) 7%, transparent);
+  font-weight: 600;
+}
+.settings-nav button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.settings-pane {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .settings-split {
+    grid-template-columns: 1fr;
+  }
+  .settings-nav {
+    display: none;
+  }
+}
+.board-col > .board-add {
+  order: 3;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  font-size: 13px;
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+}
+.board-col > .board-add .ui-icon {
+  width: 14px;
+  height: 14px;
+}
+.board-col > .board-add:hover {
+  color: var(--text);
+}
+.board-col > .board-add:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Columns are narrow: the time or due date goes under the title instead of beside it. */
+.board-col .row-body {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.board-col .row-body .row-title {
+  flex: 1 1 100%;
+}
+.board-col .row-body :is(.row-detail, .due-chip) {
+  margin-left: 0;
+}
+/* In a board column each task is its own card, not a row of one joined list. */
+.board-col > .check-list {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+.board-col > .check-list > .row {
+  border-radius: 12px;
+  background: var(--list-bg);
+  box-shadow:
+    0 1px 2px rgb(40 34 26 / 0.05),
+    0 0 0 1px var(--hair);
+}
+.board-col > .check-list > .row + .row::before {
+  content: none;
+}
+.board-col > .check-list > .row:hover {
+  background: color-mix(in srgb, var(--ink) 3%, var(--list-bg));
+}

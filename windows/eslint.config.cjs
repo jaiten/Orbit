@@ -142,6 +142,7 @@ const shared = Object.fromEntries(
     "openEventMenu",
     "focusTitle",
     "avoidCard",
+    "avoidMark",
     "releaseTodayHeights",
     "HABIT_COLORS",
     "habitPeriods",

@@ -1064,6 +1064,8 @@ final class ChecklistUITests: XCTestCase {
             app.swipeUp(); keep("today-3")
             selectTab("Tasks", in: app); _ = app.staticTexts["Christmas shopping"].waitForExistence(timeout: 5); keep("tasks")
             selectTab("Notes", in: app); keep("notes")
+            selectTab("Habits", in: app); keep("habits")
+            selectTab("Today", in: app); openSettings(app); keep("settings")
             app.terminate()
         }
         // A UI-testing launch clears the saved @rules, so the fixture's @mums rule doesn't reach other tests.

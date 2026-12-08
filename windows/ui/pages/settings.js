@@ -212,7 +212,9 @@ function accentButtons(current) {
 
 function renderSettings() {
   const root = document.documentElement.dataset;
+  // Two columns: the sections listed on the left jump to them in the pane on the right (see bindSettingsNav).
   return `<header class="page-head"><div><div class="eyebrow">Preferences</div><h1>Settings</h1></div></header>
+    <div class="settings-split"><nav class="settings-nav" id="settings-nav" aria-label="Settings sections"></nav><div class="settings-pane">
     <button class="card account-row" data-open-page="account"><span>Account</span><span class="${state.email ? "secondary" : "account-sign-in"}">${esc(state.email || "Sign in")}</span></button>
     <section class="settings-block">
       <h2>Appearance</h2>
@@ -328,10 +330,57 @@ function renderSettings() {
       <button id="check-updates">Check for updates</button><button id="install-update" hidden>Restart to update</button>
     </section>
     <p class="secondary app-version">Orbit ${esc(state.version || "")} for ${isMac ? "Mac" : "Windows"}</p>
+    </div></div>
   `;
 }
 
+/** Lists each settings section in the left column; a click scrolls to it, and the one in view is marked. */
+let settingsSection = "";
+function bindSettingsNav() {
+  const nav = $("#settings-nav");
+  if (!nav) return;
+  const blocks = [...document.querySelectorAll(".settings-pane .settings-block")].filter((block) =>
+    block.querySelector("h2"),
+  );
+  blocks.forEach((block, index) => (block.dataset.settingsSection = String(index)));
+  nav.innerHTML = blocks
+    .map(
+      (block, index) =>
+        `<button type="button" data-settings-jump="${index}">${esc(block.querySelector("h2").textContent)}</button>`,
+    )
+    .join("");
+  const mark = (index) => {
+    settingsSection = String(index);
+    nav.querySelectorAll("[data-settings-jump]").forEach((button) => {
+      const on = button.dataset.settingsJump === settingsSection;
+      button.classList.toggle("selected", on);
+      if (on) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    });
+  };
+  nav.querySelectorAll("[data-settings-jump]").forEach(
+    (button) =>
+      (button.onclick = () => {
+        const block = blocks[Number(button.dataset.settingsJump)];
+        block.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+        mark(button.dataset.settingsJump);
+      }),
+  );
+  const follow = () => {
+    if (!nav.isConnected) return void (window.onscroll = null);
+    const top = nav.getBoundingClientRect().top;
+    let current = 0;
+    blocks.forEach((block, index) => {
+      if (block.getBoundingClientRect().top - top < 80) current = index;
+    });
+    mark(current);
+  };
+  window.onscroll = follow;
+  follow();
+}
+
 function bindSettings() {
+  bindSettingsNav();
   if ($("#overall-range"))
     bindPickers(
       {

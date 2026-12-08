@@ -31,36 +31,21 @@ struct HabitsView: View {
                     let counts = PlannerLogic.countsByHabit(logs)
                     let regular = habits.filter { !$0.isCounter && !$0.isAvoid }, counters = habits.filter(\.isCounter)
                     let avoiding = habits.filter(\.isAvoid)
-                    // Grouped by how often they repeat: Daily (with weekdays and weekends), Weekly, Monthly.
-                    ForEach(Self.periods(regular), id: \.name) { group in
-                        SectionLabel(title: group.name, note: group.note)
-                        VStack(spacing: DayTheme.rowSpacing(compact: compactRows, typeSize: typeSize)) {
-                            ForEach(group.habits) { habit in
-                                HabitRow(habit: habit, counts: counts[habit.id] ?? [:], date: PlannerLogic.todayDate, edit: { editing = habit }).equatable()
-                                    .transition(.orbitRow)
-                            }
-                        }.animation(reduceMotion ? nil : .orbitFold, value: group.habits.map(\.id))
+                    // One board of tinted tiles, two across (more on iPad): habits by how often they repeat
+                    // (Daily, Weekly, Monthly), then habits to avoid, then counters.
+                    let ordered = Self.periods(regular).flatMap(\.habits) + avoiding
+                    LazyVGrid(columns: Self.boardColumns(typeSize), spacing: 12) {
+                        ForEach(ordered) { habit in
+                            HabitRow(habit: habit, counts: counts[habit.id] ?? [:], date: PlannerLogic.todayDate, edit: { editing = habit }).equatable()
+                                .transition(.orbitRow)
+                        }
+                        ForEach(counters) { counter in
+                            CounterRow(habit: counter, counts: counts[counter.id] ?? [:]) { editing = counter }
+                                .transition(.orbitRow)
+                        }
                     }
-                    // Avoid habits: ticked off at night; touch and hold to mark a slip.
-                    if !avoiding.isEmpty {
-                        SectionLabel(title: "Avoiding", note: "Tap × if you slip")
-                        VStack(spacing: DayTheme.rowSpacing(compact: compactRows, typeSize: typeSize)) {
-                            ForEach(avoiding) { habit in
-                                HabitRow(habit: habit, counts: counts[habit.id] ?? [:], date: PlannerLogic.todayDate, edit: { editing = habit }).equatable()
-                                    .transition(.orbitRow)
-                            }
-                        }.animation(reduceMotion ? nil : .orbitFold, value: avoiding.map(\.id))
-                    }
-                    // Counters: no target, one more on every tap.
-                    if !counters.isEmpty {
-                        SectionLabel(title: "Counters", note: "Tap to add one")
-                        VStack(spacing: DayTheme.rowSpacing(compact: compactRows, typeSize: typeSize)) {
-                            ForEach(counters) { counter in
-                                CounterRow(habit: counter, counts: counts[counter.id] ?? [:]) { editing = counter }
-                                    .transition(.orbitRow)
-                            }
-                        }.animation(reduceMotion ? nil : .orbitFold, value: counters.map(\.id))
-                    }
+                    .environment(\.boardTile, true)
+                    .animation(reduceMotion ? nil : .orbitFold, value: ordered.map(\.id) + counters.map(\.id))
 
                 }.padding(.horizontal, CGFloat(DesignTokens.screenPadding)).padding(.vertical, CGFloat(DesignTokens.spaceS))
                     .frame(maxWidth: 760).frame(maxWidth: .infinity)
@@ -73,6 +58,10 @@ struct HabitsView: View {
 }
 
 extension HabitsView {
+    /// Two tiles across on iPhone, more where there is room; one across at the largest text sizes.
+    static func boardColumns(_ typeSize: DynamicTypeSize) -> [GridItem] {
+        typeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 12)]
+    }
     struct PeriodGroup { let name: String; let note: String; let habits: [Habit] }
     /// Daily (with weekdays and weekends), Weekly and Monthly habits; empty groups are left out.
     /// Same groups as the Habits page on Windows.

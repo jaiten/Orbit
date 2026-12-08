@@ -42,15 +42,37 @@ function renderTasks(tasks) {
         }));
   // Merged groups show as on Today: one row with a progress ring that opens to show their tasks.
   const taskGroupsByID = new Map(taskGroupLists().map((group) => [group.id, group]));
-  const groups = grouped
+  // A board: each group is a column tinted in its category's colour, with a bar for how much of it is done.
+  // The bar comes after the list in the markup (CSS shows it under the heading) so the list keeps its heading as
+  // its previous sibling, which names it for the row animations (motion.js rowGroup).
+  const listsByID = new Map(orderedLists("tasks").map((list) => [list.id, list]));
+  const column = (id, name, items) => {
+    const list = listsByID.get(id);
+    const color = list ? colorName(list.color) : id === "someday" || id === "showing" ? "lavender" : "plain";
+    const all = list ? tasks.filter((task) => task.listID === id) : [];
+    const done = all.filter((task) => task.completedAt).length;
+    const bar = all.length
+      ? `<div class="mini-bar board-bar" role="progressbar" aria-label="${esc(name)}: ${done} of ${all.length} done" aria-valuemin="0" aria-valuemax="${all.length}" aria-valuenow="${done}"><i data-fill="${done / all.length}"></i></div>`
+      : "";
+    // Add opens quick add already set to this category (or Someday, or no category for day groups).
+    const target = list ? id : id === "someday" ? SOMEDAY : "";
+    const add = `<button class="board-add" data-column-add="${esc(target)}"${id === "today" ? " data-column-today" : ""} aria-label="Add a task to ${esc(name)}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>`;
+    return `<section class="board-col ${color}" data-board-col="${esc(id)}">${sectionLabel(`<span class="list-dot ${color}" aria-hidden="true"></span>${esc(name)}`, String(items.length))}${checklist(items)}${bar}${add}</section>`;
+  };
+  const columns = grouped
+    .filter(({ id }) => id !== "completed")
     .map(({ id, name, items: tasks }) =>
-      id === "completed"
-        ? `<details class="completed-tasks"><summary>Completed (${tasks.length})</summary>${checklist(tasks)}</details>`
-        : taskGroupsByID.has(id)
-          ? groupCards([taskGroupsByID.get(id)], sorted)
-          : sectionLabel(esc(name), String(tasks.length)) + checklist(tasks),
+      taskGroupsByID.has(id)
+        ? `<section class="board-col board-group">${groupCards([taskGroupsByID.get(id)], sorted)}</section>`
+        : column(id, name, tasks),
     )
     .join("");
+  const completed = grouped.find(({ id }) => id === "completed");
+  const groups =
+    (columns ? `<div class="task-board">${columns}</div>` : "") +
+    (completed
+      ? `<details class="completed-tasks"><summary>Completed (${completed.items.length})</summary>${checklist(completed.items)}</details>`
+      : "");
   return `<div class="narrow wide"><header class="page-head"><h1>Tasks</h1><input id="task-search" type="search" aria-label="Search tasks" placeholder="Search tasks" value="${esc(taskSearch)}" /></header>
     <div class="tasks-controls">${macPicker(
       "task-scope",
@@ -76,6 +98,17 @@ function renderTasks(tasks) {
 function bindTasks() {
   if (!$("#task-scope")) return;
   bindGroupCards();
+  document.querySelectorAll("[data-column-add]").forEach(
+    (button) =>
+      (button.onclick = () => {
+        const context = quickAddContext();
+        openQuickAdd({
+          ...context,
+          defaultDate: button.hasAttribute("data-column-today") ? today() : context.defaultDate,
+          listID: button.dataset.columnAdd || null,
+        });
+      }),
+  );
   bindPickers({
     "task-scope": (value) => {
       taskScope = value;

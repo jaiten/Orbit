@@ -304,9 +304,11 @@ const fs = require("node:fs");
   const habitRow = p.locator(".habit-row").filter({ hasText: "Drink water" });
   assert.equal((await habitRow.innerText()).includes("💧"), false);
   await p.waitForFunction(() => getComputedStyle(document.querySelector(".habit-row .row-actions")).opacity === "0");
+  // On the Habits board the count sits under the title, lined up with it.
   const countBounds = await habitRow.locator(".row-detail").boundingBox();
-  const rowBounds = await habitRow.boundingBox();
-  assert.ok(rowBounds.x + rowBounds.width - countBounds.x - countBounds.width <= 16, "Count hugs the right edge");
+  const titleBounds = await habitRow.locator(".row-title").boundingBox();
+  assert.ok(countBounds.y >= titleBounds.y + titleBounds.height - 1, "Count sits under the title");
+  assert.ok(Math.abs(countBounds.x - titleBounds.x) <= 1, "Count lines up with the title");
   const titleBeforeHover = await habitRow.locator(".row-title").boundingBox();
   await habitRow.hover();
   await p.waitForFunction(() => getComputedStyle(document.querySelector(".habit-row .row-actions")).opacity === "1");
@@ -547,8 +549,8 @@ const fs = require("node:fs");
       width: row.getBoundingClientRect().width,
     })),
   );
-  assert.equal(habitRects[0].y, habitRects[1].y, "Short habits should share two columns");
-  assert.ok(habitRects.at(-1).width > habitRects[0].width * 1.8, "A long habit gets a full row");
+  assert.equal(habitRects[0].y, habitRects[1].y, "Habit tiles should sit side by side on the board");
+  assert.ok(Math.abs(habitRects.at(-1).width - habitRects[0].width) < 2, "Every habit tile is the same width");
   if (process.env.ORBIT_SCREENSHOT) {
     await p.locator('[data-page="today"]').click();
     await p.waitForTimeout(220);
