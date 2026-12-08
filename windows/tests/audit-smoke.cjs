@@ -204,7 +204,11 @@ const path = require("node:path");
     await deepRow.locator(".rule-tag").click();
     await p.locator("#someday-rule-rows .rule-card.rule-focus").waitFor();
     assert.equal(await p.locator("#someday-rule-rows .rule-card.rule-focus [name='tag']").inputValue(), "remote");
-    assert.deepEqual(await p.evaluate(() => [page, settingsSection]), ["settings", "quick-add-settings"]);
+    assert.equal(await p.evaluate(() => page), "settings");
+    assert.equal(
+      await p.locator("[data-settings-jump].selected").getAttribute("data-settings-jump"),
+      "quick-add-settings",
+    );
     // Right-click offers the same, for keyboard and menu users.
     await p.locator('[data-page="today"]').click();
     await deepRow.click({ button: "right" });
