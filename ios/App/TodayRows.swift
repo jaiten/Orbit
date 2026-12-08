@@ -65,7 +65,7 @@ struct CheckTile: View {
     var edit: () -> Void
     var remove: () -> Void
     var moves: [TileMove] = []
-    /// The detail is a habit count that has met its target.
+    /// The detail is a habit count that has met its target (shown in the accent text colour).
     var met = false
     var icon: String? = nil
     /// A habit's own colour on its icon; tasks leave it neutral.
@@ -83,7 +83,7 @@ struct CheckTile: View {
     /// A habit with several check-ins to reach (3 a day, 3 a week): how far along it is, 0–1. The circle
     /// fills as a ring until the goal is met, then shows the usual tick. nil for everything else.
     var fill: Double? = nil
-    /// @tags in the title that have a Someday rule: drawn as quiet pill links that open the rule.
+    /// @tags in the title that have a Someday rule: drawn as accent links that open the rule.
     var ruleTags: [String] = []
     var openRule: (String) -> Void = { _ in }
     /// An open task's steps ("Christmas shopping": Mum, Dad, …), each ticked off on its own.
@@ -157,7 +157,7 @@ struct CheckTile: View {
                     } label: {
                         Image(systemName: progress == 0 ? "sparkles" : "ellipsis")
                             .font(.system(size: 16, weight: .medium)).frame(width: 44, height: rowHeight)
-                    }.foregroundStyle(Color(DesignTokens.muted)).accessibilityLabel("Progress options for " + title)
+                    }.foregroundStyle(accent.text).accessibilityLabel("Progress options for " + title)
                 }
                 if let accessory {
                     // The button sits before the count ("− 1 of 3"), so counts line up down the list.
@@ -242,7 +242,7 @@ struct CheckTile: View {
         }.padding(.trailing, splitsDetail ? 0 : 14).padding(.vertical, typeSize.isAccessibilitySize ? 10 : 4)
             .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading).contentShape(Rectangle())
     }
-    /// The title, with each ruled @tag as a quiet pill-like link to its rule (tapping it opens the rule,
+    /// The title, with each ruled @tag as an accent pill-like link to its rule (tapping it opens the rule,
     /// not the row). Without one it is plain text, as before.
     private var titleContent: Text {
         guard !ruleTags.isEmpty else { return Text(title) }
@@ -251,9 +251,9 @@ struct CheckTile: View {
             var piece = AttributedString(part.text)
             if let tag = part.tag {
                 piece.link = RuleLink.url(tag)
-                piece.foregroundColor = .secondary
-                piece.backgroundColor = Color.primary.opacity(struck ?? done ? 0.04 : 0.07)
-                piece.font = .body.weight(.medium)
+                piece.foregroundColor = struck ?? done ? .secondary : accent.text
+                piece.backgroundColor = accent.fill.opacity(struck ?? done ? 0.06 : 0.14)
+                piece.font = .body.weight(.semibold)
             }
             text += piece
         }
@@ -264,7 +264,7 @@ struct CheckTile: View {
             .strikethrough(struck ?? done, color: .secondary)
             .lineLimit(typeSize.isAccessibilitySize ? nil : 2).fixedSize(horizontal: false, vertical: true)
             .animation(reduceMotion ? nil : .orbit, value: struck ?? done)
-            .tint(.secondary)
+            .tint(accent.text)
             .environment(\.openURL, OpenURLAction { url in
                 guard let tag = RuleLink.tag(from: url) else { return .systemAction }
                 openRule(tag)
@@ -281,7 +281,7 @@ struct CheckTile: View {
     }
     @ViewBuilder private var detailText: some View {
         if !subtitle.isEmpty {
-            Text(subtitle).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+            Text(subtitle).font(.footnote).monospacedDigit().foregroundStyle(met ? accent.text : .secondary)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
         }
     }

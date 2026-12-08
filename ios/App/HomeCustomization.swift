@@ -99,18 +99,16 @@ struct ConsistencyStrip: View {
                 ForEach(Array(days.enumerated()), id: \.offset) { index, day in
                     let ahead = keys[index] > today
                     let ratio = ahead ? 0 : fractions[index]
-                    let isToday = keys[index] == today
-                    // Terracotta only for today; earlier days show how far they got in a quiet ink.
-                    let stroke = isToday ? accent.fill : Color.primary.opacity(0.42)
                     VStack(spacing: 4) {
-                        // A neutral track under each day; the colour shows only how far each day got.
+                        // A neutral track under each day; the accent shows only how far each day got.
                         Circle().strokeBorder(ahead ? Color.clear : Color.orbitTrack(0.08), lineWidth: 3)
                             .overlay {
                                 if ahead { Circle().strokeBorder(Color.secondary.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])) }
-                                else if ratio >= 1 { Circle().stroke(stroke, lineWidth: 3).padding(1.5) }
-                                else { Circle().trim(from: 0, to: ratio).stroke(stroke, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)).padding(1.5) }
+                                else if ratio >= 1 { Circle().stroke(accent.fill, lineWidth: 3).padding(1.5) }
+                                else { Circle().trim(from: 0, to: ratio).stroke(accent.fill, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)).padding(1.5) }
                             }.frame(width: range == 7 ? 30 : 20, height: range == 7 ? 30 : 20)
                         if range == 7 {
+                            let isToday = keys[index] == today
                             Text(day.formatted(.dateTime.weekday(.narrow))).font(.caption2.weight(isToday ? .semibold : .regular))
                                 .foregroundStyle(isToday ? AnyShapeStyle(accent.text) : ahead ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
                         }
@@ -162,8 +160,8 @@ struct OverallProgressCard: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 7), spacing: 5) {
                 ForEach(Array(fractions.enumerated()), id: \.offset) { index, value in
                     let date = Calendar.current.date(byAdding: .day, value: index - count + 1, to: PlannerLogic.todayDate)!
-                    RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(value == 0 ? 0.05 : 0.08 + 0.2 * value))
-                        .frame(height: 28).overlay { Text(date.formatted(.dateTime.day())).font(.caption2).foregroundStyle(.secondary) }
+                    RoundedRectangle(cornerRadius: 4).fill(accent.fill.opacity(value == 0 ? 0.08 : 0.25 + 0.75 * value))
+                        .frame(height: 28).overlay { Text(date.formatted(.dateTime.day())).font(.caption2).foregroundStyle(value > 0.8 ? Color.white : Color.secondary) }
                         .accessibilityLabel("\(date.formatted(date: .abbreviated, time: .omitted)), \(Int(value * 100)) percent complete")
                 }
             }

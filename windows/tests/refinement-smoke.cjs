@@ -813,11 +813,10 @@ const fs = require("node:fs");
     return getComputedStyle(day).backgroundColor;
   });
   await p.evaluate(() => (document.documentElement.dataset.accent = "lavender"));
-  // The accent means today only; the month's grid stays neutral whatever accent is chosen.
-  assert.equal(
+  assert.notEqual(
     await filledDay.evaluate((day) => getComputedStyle(day).backgroundColor),
     previousColour,
-    "Overall progress stays neutral",
+    "Overall progress follows the chosen accent",
   );
   await p.evaluate(() => (document.documentElement.dataset.accent = localStorage.getItem("accent") || "coral"));
 

@@ -1044,12 +1044,14 @@ final class ChecklistUITests: XCTestCase {
     }
 
     /// Screenshots of a lived-in planner in light and dark, kept so the colours can be checked against
-    /// docs/mockups/unslop-iphone: terracotta only on today (date, today's ring, the tab), the rest neutral.
+    /// docs/mockups/unslop-iphone. Rings, the month grid and @tags use the colour the user chose: coral in
+    /// light, lavender in dark, so both show the accent following the setting.
     func testColoursMatchTheMockup() {
         continueAfterFailure = false
         for appearance in ["light", "dark"] {
             let app = XCUIApplication()
-            app.launchArguments = ["--ui-testing", "--keep-capture-open", "--look-fixture", "-appearance", appearance]
+            app.launchArguments = ["--ui-testing", "--keep-capture-open", "--look-fixture", "-appearance", appearance,
+                                   "-accentTheme", appearance == "dark" ? "lavender" : "coral"]
             app.launch()
             XCTAssertTrue(app.textViews["inline-task-input"].waitForExistence(timeout: 15))
             XCTAssertTrue(app.staticTexts["Christmas shopping"].waitForExistence(timeout: 10))
