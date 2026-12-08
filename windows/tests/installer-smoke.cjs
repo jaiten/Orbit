@@ -67,9 +67,11 @@ const run = promisify(execFile);
     await input.press("Enter");
     await page.getByRole("checkbox", { name: "Complete Keep this through an upgrade", exact: true }).waitFor();
     await page.keyboard.press("Control+6");
+    await page.locator('[data-settings-jump="appearance-settings"]').click(); // Settings shows one section at a time
     await page.getByRole("button", { name: "Dark", exact: true }).click();
     // Run the real NSIS updater against a loopback feed, never the public release feed.
     await app.evaluate((_, url) => global.orbitTestEnableUpdates(url), `http://127.0.0.1:${server.address().port}`);
+    await page.locator('[data-settings-jump="update-settings"]').click();
     await page.getByRole("button", { name: "Check for updates", exact: true }).click();
     await page.getByRole("button", { name: "Try again", exact: true }).waitFor({ timeout: 120000 });
     assert.equal(await page.locator("#restart-update").isVisible(), false, "Bad checksum offered an install");

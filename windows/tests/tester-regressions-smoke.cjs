@@ -47,10 +47,12 @@ const path = require("node:path");
     for (const appearance of ["dark", "light", "system"]) {
       await p.locator('[data-page="today"]').click();
       await p.locator('[data-page="settings"]').click();
+      await p.locator('[data-settings-jump="appearance-settings"]').click(); // Settings shows one section at a time
       await p.locator(`[data-appearance="${appearance}"]`).click();
       assert.equal(await p.locator("html").getAttribute("data-appearance"), appearance);
       assert.equal(await p.locator("h1").innerText(), "Settings");
     }
+    await p.locator('[data-settings-jump="account-settings"]').click();
     await p.getByRole("button", { name: "Account Sign in" }).click();
     const signIn = p.locator('#account [type="submit"]');
     for (const button of [signIn, p.locator("#signup"), p.locator("#forgot-password")])

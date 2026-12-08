@@ -259,6 +259,7 @@ const remove = (folder) => {
     if (restored.payload.recurrenceRule) throw Error("Make it a Task restored a repeat");
     await p.getByText("1 completed", { exact: true }).waitFor();
     await p.getByRole("button", { name: "Settings", exact: true }).click();
+    await p.locator('[data-settings-jump="appearance-settings"]').click(); // Settings shows one section at a time
     await p.getByRole("heading", { name: "Settings", exact: true }).waitFor();
     await p.getByRole("button", { name: "Dark", exact: true }).click();
     if ((await p.locator("html").getAttribute("data-appearance")) !== "dark") throw Error("Appearance did not change");
@@ -358,6 +359,7 @@ const remove = (folder) => {
     if (!(await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered("CommandOrControl+Shift+Space"))))
       throw Error("Global shortcut not registered");
     await p.getByRole("button", { name: "Settings", exact: true }).click();
+    await p.locator('[data-settings-jump="quick-add-settings"]').click(); // Settings shows one section at a time
     await p.getByRole("combobox", { name: "Quick add shortcut" }).click();
     await p.getByRole("option", { name: "Off", exact: true }).click();
     await p.waitForFunction(async () => (await window.orbit.desktopSettings()).shortcut === "");
@@ -561,6 +563,7 @@ const remove = (folder) => {
     await p.getByRole("group", { name: "Days" }).waitFor();
     await p.locator('[data-page="today"]').click();
     await p.getByRole("button", { name: "Settings", exact: true }).click();
+    await p.locator('[data-settings-jump="data-settings"]').click(); // Settings shows one section at a time
     const backupFile = path.join(folder, "planner-backup.json");
     await app.evaluate(({ dialog }, file) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
@@ -588,6 +591,7 @@ const remove = (folder) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
     }, csvFile);
     await p.getByRole("button", { name: "Settings", exact: true }).click();
+    await p.locator('[data-settings-jump="data-settings"]').click(); // Settings shows one section at a time
     await p.getByRole("button", { name: "Export Tasks (CSV)", exact: true }).click();
     await p.getByText("Tasks exported", { exact: true }).waitFor();
     if (!fs.readFileSync(csvFile, "utf8").includes("Wash car restored,Inbox,")) throw Error("CSV is missing a task");
@@ -694,6 +698,7 @@ const remove = (folder) => {
       await w.getByRole("checkbox", { name: "Complete Morning walk", exact: true }).waitFor();
       await w.getByRole("checkbox", { name: "Log Drink water", exact: true }).click();
       await w.locator('[data-page="settings"]').click();
+      await w.locator('[data-settings-jump="data-settings"]').click(); // Settings shows one section at a time
       await w.getByRole("button", { name: "Remove Examples", exact: true }).click();
       await w.locator('[data-page="today"]').click();
       await w.getByRole("heading", { name: "Today", exact: true, level: 1 }).waitFor();

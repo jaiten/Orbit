@@ -515,6 +515,7 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
   const navOrder = () =>
     p.locator("nav[aria-label='Planner'] button[data-page]").evaluateAll((b) => b.map((x) => x.dataset.page));
   await p.keyboard.press("Control+6");
+  await p.locator('[data-settings-jump="sidebar-order"]').click(); // Settings shows one section at a time
   for (let i = 0; i < 2; i++) await p.locator('[data-nav-move="lists"][data-step="-1"]').click();
   assert.deepEqual(await navOrder(), ["today", "lists", "calendar", "tasks", "habits"]);
   assert.equal(await p.locator('nav button[data-page="lists"] kbd').innerText(), "Ctrl+2");
@@ -526,6 +527,7 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
   await p.locator('nav button[data-page="habits"]').dragTo(p.locator('nav button[data-page="today"]'));
   assert.deepEqual(await navOrder(), ["habits", "today", "lists", "calendar", "tasks"]);
   await p.keyboard.press("Control+6");
+  await p.locator('[data-settings-jump="sidebar-order"]').click(); // Settings shows one section at a time
   await p.locator("#restore-nav-order").click();
   assert.deepEqual(await navOrder(), ["today", "calendar", "tasks", "lists", "habits"]);
   assert.deepEqual(errors, []);

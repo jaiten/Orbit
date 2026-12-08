@@ -16,6 +16,8 @@ function applyAppearance(name) {
 if (window.orbit?.mica) document.documentElement.dataset.mica = "";
 // The window buttons sit over the page: they take its background and text colours.
 if (window.orbit?.titleOverlay) document.documentElement.dataset.titleBar = "overlay";
+// On a Mac the traffic lights sit over the sidebar's top-left instead (see unslop.css).
+if (window.orbit?.titleMac) document.documentElement.dataset.titleMac = "";
 function syncTitleBar() {
   if (!window.orbit?.titleOverlay) return;
   const hex = (css) => {
@@ -354,7 +356,11 @@ function renderSettings() {
   `;
 }
 
-/** Lists each settings section in the left column; a click scrolls to it, and the one in view is marked. */
+/**
+ * Settings shows one section at a time: the sections are listed on the left (the list stays in view), and
+ * choosing one shows only that section on the right. The choice is kept while the app is open, by the
+ * section's id so it survives re-renders. Arrow keys move between sections in the list.
+ */
 let settingsSection = "";
 function bindSettingsNav() {
   const nav = $("#settings-nav");
@@ -362,48 +368,49 @@ function bindSettingsNav() {
   const blocks = [...document.querySelectorAll(".settings-pane .settings-block")].filter((block) =>
     block.querySelector("h2"),
   );
-  blocks.forEach((block, index) => (block.dataset.settingsSection = String(index)));
+  if (!blocks.length) return;
   nav.innerHTML = blocks
     .map(
-      (block, index) =>
-        `<button type="button" data-settings-jump="${index}">${esc(block.querySelector("h2").textContent)}</button>`,
+      (block) =>
+        `<button type="button" role="tab" data-settings-jump="${esc(block.id)}" aria-controls="${esc(block.id)}">${esc(block.querySelector("h2").textContent)}</button>`,
     )
     .join("");
-  const mark = (index) => {
-    settingsSection = String(index);
+  nav.setAttribute("role", "tablist");
+  nav.setAttribute("aria-orientation", "vertical");
+  const show = (id, focus = false) => {
+    if (!blocks.some((block) => block.id === id)) id = blocks[0].id;
+    settingsSection = id;
+    blocks.forEach((block) => {
+      block.hidden = block.id !== id;
+      block.setAttribute("role", "tabpanel");
+    });
     nav.querySelectorAll("[data-settings-jump]").forEach((button) => {
-      const on = button.dataset.settingsJump === settingsSection;
+      const on = button.dataset.settingsJump === id;
       button.classList.toggle("selected", on);
-      if (on) button.setAttribute("aria-current", "true");
-      else button.removeAttribute("aria-current");
+      button.setAttribute("aria-selected", String(on));
+      button.tabIndex = on ? 0 : -1;
+      if (on && focus) button.focus();
     });
   };
-  let held = 0;
-  nav.querySelectorAll("[data-settings-jump]").forEach(
-    (button) =>
-      (button.onclick = () => {
-        const block = blocks[Number(button.dataset.settingsJump)];
-        block.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
-        mark(button.dataset.settingsJump);
-        // The section you picked stays marked while the page scrolls to it.
-        held = Date.now() + 900;
-      }),
-  );
-  const follow = () => {
-    if (!nav.isConnected) return void (window.onscroll = null);
-    if (Date.now() < held) return;
-    const top = nav.getBoundingClientRect().top;
-    let current = 0;
-    blocks.forEach((block, index) => {
-      if (block.getBoundingClientRect().top - top < 80) current = index;
-    });
-    // The last sections can't scroll up to the top, so the bottom of the page marks the last one.
-    const end = document.documentElement;
-    if (end.scrollTop > 0 && end.scrollTop + innerHeight >= end.scrollHeight - 4) current = blocks.length - 1;
-    mark(current);
+  nav.onclick = (event) => {
+    const button = event.target.closest("[data-settings-jump]");
+    if (!button) return;
+    show(button.dataset.settingsJump);
+    scrollTo({ top: 0 });
   };
-  window.onscroll = follow;
-  follow();
+  nav.onkeydown = (event) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const index = blocks.findIndex((block) => block.id === settingsSection);
+    show(blocks[(index + step + blocks.length) % blocks.length].id, true);
+  };
+  show(settingsSection);
+}
+
+/** Opens Settings at a section by its block id (e.g. "quick-add-settings"), for links from elsewhere. */
+function openSettingsSection(id) {
+  settingsSection = id;
 }
 
 function bindSettings() {

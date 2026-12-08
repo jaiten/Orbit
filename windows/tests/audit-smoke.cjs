@@ -92,6 +92,7 @@ const path = require("node:path");
     assert.equal(await input.inputValue(), "gs ");
     await input.fill("");
     await p.locator('[data-page="settings"]').click();
+    await p.locator('[data-settings-jump="quick-add-settings"]').click(); // Settings shows one section at a time
     await p.locator("#open-capture-rules").click();
     await p.locator("#capture-shortcuts").fill("mtg = meeting with the team\nbad line\nMTG = team meeting");
     await p.locator("#capture-shortcuts").dispatchEvent("change");
@@ -352,6 +353,7 @@ const path = require("node:path");
     assert.equal(timer.taskID, "sheets");
     assert.ok(Math.abs(timer.endsAt - timer.startedAt - 25 * 60000) < 1000);
     await p.locator('[data-page="settings"]').click();
+    await p.locator('[data-settings-jump="quick-add-settings"]').click(); // Settings shows one section at a time
     await p.locator("#open-capture-rules").click();
     assert.match(await p.locator("#start-timer").textContent(), /25 min/);
 
@@ -410,6 +412,7 @@ const path = require("node:path");
       await load(true);
     });
     await p.locator('[data-page="settings"]').click();
+    await p.locator('[data-settings-jump="calendar-preferences"]').click(); // Settings shows one section at a time
     const calendars = p.locator("#calendar-dropdown");
     assert.equal(await calendars.evaluate((d) => d.open), false);
     await calendars.locator("summary").click();

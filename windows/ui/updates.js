@@ -23,7 +23,10 @@ function updateControls(value = updateStatus) {
     home.setAttribute("aria-label", label);
     home.onclick = () => {
       if (ready) void restartToUpdate();
-      else void goTo("settings").then(() => $("#update-status")?.scrollIntoView({ block: "center" }));
+      else {
+        openSettingsSection("update-settings");
+        void goTo("settings");
+      }
     };
   }
   const status = $("#update-status");

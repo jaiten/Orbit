@@ -331,11 +331,18 @@ app.whenReady().then(async () => {
             height: TITLE_BAR_HEIGHT,
           },
         }
-      : {}),
+      : isMac
+        ? // No grey title bar on a Mac: the page runs to the top and the traffic lights sit over the sidebar.
+          { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 18, y: 18 } }
+        : {}),
     icon: path.join(__dirname, "assets", "orbit.png"),
     autoHideMenuBar: true,
     webPreferences: {
-      additionalArguments: [...(mica ? ["--orbit-mica"] : []), ...(overlayTitleBar ? ["--orbit-title-overlay"] : [])],
+      additionalArguments: [
+        ...(mica ? ["--orbit-mica"] : []),
+        ...(overlayTitleBar || isMac ? ["--orbit-title-overlay"] : []),
+        ...(isMac ? ["--orbit-title-mac"] : []),
+      ],
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,

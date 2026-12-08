@@ -147,6 +147,7 @@ const shared = Object.fromEntries(
     "capturePhotoStrip",
     "calendarTaskColorChoices",
     "calendarTaskColorChoice",
+    "openSettingsSection",
     "releaseTodayHeights",
     "HABIT_COLORS",
     "habitPeriods",

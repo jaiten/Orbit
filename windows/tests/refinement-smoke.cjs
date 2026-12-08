@@ -121,6 +121,7 @@ const fs = require("node:fs");
   const syncBox = await p.locator("#sync-status").boundingBox();
   assert.ok(gearBox.x >= syncBox.x + syncBox.width && Math.abs(gearBox.y - syncBox.y) < 8);
   await p.locator('[data-page="settings"]').click();
+  await p.locator('[data-settings-jump="milestone-settings"]').click(); // Settings shows one section at a time
   // Milestones sit one level down: Settings shows a row that opens them; Back and Escape return.
   {
     const row = p.locator("#open-milestones");
@@ -141,6 +142,7 @@ const fs = require("node:fs");
     assert.equal(await p.locator("h1").innerText(), "Settings");
   }
   // Three accents to start with; teal waits for its badge.
+  await p.locator('[data-settings-jump="appearance-settings"]').click();
   assert.equal(await p.locator("button.locked-accent").count(), 6);
   for (const accent of ["sage", "blue"]) {
     await p.locator(`button[data-accent="${accent}"]`).click();
@@ -148,6 +150,7 @@ const fs = require("node:fs");
     assert.equal(await p.locator(`button[data-accent="${accent}"]`).getAttribute("aria-pressed"), "true");
   }
   await p.locator('button[data-accent="coral"]').click();
+  await p.locator('[data-settings-jump="today-preferences"]').click();
   await p.getByRole("combobox", { name: "Overall progress range", exact: true }).click();
   await p.getByRole("option", { name: "Past week", exact: true }).click();
   assert.equal(await p.evaluate(() => localStorage.getItem("overallProgressRange")), "7");
@@ -155,11 +158,15 @@ const fs = require("node:fs");
   await p.getByRole("option", { name: "Past month", exact: true }).click();
   assert.equal(await p.evaluate(() => localStorage.getItem("overallProgressRange")), "30");
 
+  await p.locator('[data-settings-jump="appearance-settings"]').click();
   await p.locator("#compact-rows").check();
   assert.equal(await p.locator("html").getAttribute("data-compact"), "true");
+  await p.locator('[data-settings-jump="desktop-settings"]').click();
   await p.locator("#notifications-toggle").uncheck();
+  await p.locator('[data-settings-jump="appearance-settings"]').click();
   await p.locator('[data-appearance="dark"]').click();
   assert.equal(await p.locator("html").getAttribute("data-appearance"), "dark");
+  await p.locator('[data-settings-jump="account-settings"]').click();
   await p.getByRole("button", { name: "Account Sign in" }).click();
   await p.locator('#account input[name="email"]').fill("tester@example.com");
   await p.locator('#account input[name="password"]').press("Enter");
@@ -206,6 +213,7 @@ const fs = require("node:fs");
   {
     const capture = p.locator("#inline-task-input");
     await p.keyboard.press("Control+6");
+    await p.locator('[data-settings-jump="quick-add-settings"]').click(); // Settings shows one section at a time
     await p.locator("#capture-hidden").check();
     await p.locator('[data-page="today"]').click();
     await p.mouse.move(230, 50);
@@ -225,6 +233,7 @@ const fs = require("node:fs");
     await capture.fill("");
     // With the setting off, the bar keeps focus after adding, ready for the next item.
     await p.keyboard.press("Control+6");
+    await p.locator('[data-settings-jump="quick-add-settings"]').click(); // Settings shows one section at a time
     await p.locator("#capture-hidden").uncheck();
     await p.locator('[data-page="today"]').click();
     await capture.fill("Visible bar task");
@@ -366,6 +375,7 @@ const fs = require("node:fs");
     await p.screenshot({ path: process.env.ORBIT_SCREENSHOT.replace(".png", "-note.png") });
   assert.equal(await p.locator("#note-body").evaluate((field) => field.value), "Initial body continued safely");
   await p.keyboard.press("Control+6");
+  await p.locator('[data-settings-jump="appearance-settings"]').click(); // Settings shows one section at a time
   await p.locator("#compact-rows").check();
   await p.locator('[data-appearance="light"]').click();
   assert.equal(await p.locator("html").getAttribute("data-appearance"), "light");
@@ -420,6 +430,7 @@ const fs = require("node:fs");
   await p.locator("#home-update").click();
   assert.equal(await p.evaluate(() => window.updateInstalls), 0, "Restart discarded an unfinished task draft");
   await p.keyboard.press("Control+6");
+  await p.locator('[data-settings-jump="update-settings"]').click(); // Settings shows one section at a time
   await p.getByRole("button", { name: "Restart to update", exact: true }).click();
   assert.equal(await p.evaluate(() => window.updateInstalls), 0, "Settings restart discarded a draft on another page");
   await p.keyboard.press("Control+1");
@@ -459,6 +470,7 @@ const fs = require("node:fs");
   );
   const previousChecks = await p.evaluate(() => window.updateChecks);
   await p.keyboard.press("Control+6");
+  await p.locator('[data-settings-jump="update-settings"]').click(); // Settings shows one section at a time
   assert.ok((await p.evaluate(() => window.updateChecks)) > previousChecks, "Entering Settings checks for updates");
   await p.evaluate(() => window.emitUpdate({ status: "error" }));
   await p.getByRole("button", { name: "Try again", exact: true }).click();
@@ -578,6 +590,7 @@ const fs = require("node:fs");
   assert.equal(await p.locator('#task-form input[name="time"]').inputValue(), "15:00");
   await p.locator("#editor").getByRole("button", { name: "Close", exact: true }).click();
   await p.keyboard.press("Control+6");
+  await p.locator('[data-settings-jump="quick-add-settings"]').click(); // Settings shows one section at a time
   await p.getByRole("combobox", { name: "Quick add shortcut" }).click();
   await p.getByRole("option", { name: "Off", exact: true }).click();
   await p.waitForFunction(async () => (await window.orbit.desktopSettings()).shortcut === "");
@@ -869,19 +882,26 @@ const fs = require("node:fs");
   if (process.env.ORBIT_SCREENSHOT)
     await p.screenshot({ path: process.env.ORBIT_SCREENSHOT.replace(".png", "-calendar.png") });
   await p.keyboard.press("Control+6");
-  await p.locator("#calendar-clock").evaluate((picker) => picker.scrollIntoView({ block: "end" }));
+  await p.locator('[data-settings-jump="calendar-preferences"]').click(); // Settings shows one section at a time
+  // A picker near the bottom of the window opens upward: the window is made just tall enough to hold it.
+  const fullSize = p.viewportSize();
+  const clockPicker = await p.locator("#calendar-clock").boundingBox();
+  const shortHeight = Math.ceil(clockPicker.y + clockPicker.height + 24);
+  await p.setViewportSize({ width: fullSize.width, height: shortHeight });
   await p.getByRole("combobox", { name: "Calendar clock format", exact: true }).focus();
   await p.keyboard.press("ArrowDown");
   await p.waitForFunction(() =>
     document.querySelector('[data-picker="calendar-clock"]').classList.contains("opens-up"),
   );
   const clockMenu = await p.locator("#calendar-clock-options").boundingBox();
-  assert.ok(clockMenu.y >= 0 && clockMenu.y + clockMenu.height <= 720, "Calendar menu stays inside the window");
+  assert.ok(clockMenu.y >= 0 && clockMenu.y + clockMenu.height <= shortHeight, "Calendar menu stays inside the window");
 
   await p.getByRole("option", { name: "24 hour", exact: true }).click();
+  await p.setViewportSize(fullSize);
   // Calendar's weeks start on the day chosen here, as on iPhone.
   await p.getByRole("combobox", { name: "Start week on", exact: true }).click();
   await p.getByRole("option", { name: "Monday", exact: true }).click();
+  await p.locator('[data-settings-jump="today-preferences"]').click();
   await p.locator("#progress-tasks").uncheck();
   await p.keyboard.press("Control+2");
   assert.doesNotMatch(await p.locator(".time-axis").innerText(), /AM|PM/);
@@ -1151,6 +1171,7 @@ const fs = require("node:fs");
   await p.locator('[data-scope="month"]').click();
   // Day starts at is one synced preferences record.
   await p.keyboard.press("Control+6");
+  await p.locator('[data-settings-jump="today-preferences"]').click(); // Settings shows one section at a time
   await p.getByRole("combobox", { name: "Day starts at", exact: true }).click();
   await p.getByRole("option", { name: "3:00 AM", exact: true }).click();
   await p.waitForFunction(async () =>

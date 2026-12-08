@@ -362,9 +362,12 @@ h1 {
   gap: 28px;
   align-items: start;
 }
+/* The section list stays in view, clear of the window's title strip. */
 .settings-nav {
   position: sticky;
-  top: 16px;
+  top: calc(var(--title-inset, 0px) + 16px);
+  max-height: calc(100vh - var(--title-inset, 0px) - 32px);
+  overflow-y: auto;
   display: grid;
   gap: 2px;
   padding-right: 16px;
@@ -392,13 +395,23 @@ h1 {
 .settings-pane {
   min-width: 0;
 }
+/* Narrow window: the sections become a row of tabs above the pane, which still shows one at a time. */
 @media (max-width: 760px) {
   .settings-split {
     grid-template-columns: 1fr;
   }
   .settings-nav {
-    display: none;
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    max-height: none;
+    padding: 0 0 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--hair);
   }
+}
+.settings-pane > .settings-block[hidden] {
+  display: none;
 }
 .board-col > .board-add {
   order: 3;
@@ -628,4 +641,21 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
 }
 .habit-tile:is(:hover, :focus-within) .tile-streak {
   opacity: 0;
+}
+
+/* Mac: no grey title bar. The window's top strip is part of the app: the sidebar runs to the top with the
+   traffic lights over its corner (its search field moves down to clear them), the page and the notes list
+   reach the top too, and the strip above the page drags the window in the page's own colour. */
+:root[data-title-mac] {
+  --title-inset: 28px;
+}
+:root[data-title-mac] .sidebar {
+  padding-top: calc(var(--title-inset) + 16px);
+}
+:root[data-title-mac] #drag-strip {
+  background: transparent;
+}
+.settings-nav button.selected,
+.settings-nav button.selected:is(:hover, :focus, :active) {
+  background: color-mix(in srgb, var(--ink, currentColor) 8%, transparent);
 }
