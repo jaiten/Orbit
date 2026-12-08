@@ -54,8 +54,22 @@ function habitTile(h) {
       <div class="row-main"><button class="row-body" aria-label="${done ? "Undo" : "Log"} ${title}" data-habit-toggle="${id}" data-habit-day="${date}"><span class="row-title">${title}</span><span class="row-detail ${met ? "met" : ""}">${habitDetail(h, date)}</span></button>
       ${avoidSlipButton(h)}${habitMinusButton(h, date)}${rowActions(id, title, true)}</div>
     </div>
-    ${tileWeek(levels, weekLabel)}
+    ${tileWeek(levels, weekLabel)}${tileStreak(h, date)}
   </div>`;
+}
+/**
+ * The streak in the tile's corner: a flame and how many days (or weeks, months) in a row, from 2 up. It still
+ * counts until today is over, so before today's check-in it shows the run through yesterday.
+ */
+function tileStreak(h, date) {
+  const run = Math.max(
+    OrbitHabits.streak(h, habitLogs(), date, weekStart),
+    OrbitHabits.streak(h, habitLogs(), OrbitHabits.addDays(date, -1), weekStart),
+  );
+  if (run < 2) return "";
+  const unit = OrbitHabits.period(h) || "day";
+  const label = `${run} ${unit}s in a row`;
+  return `<span class="tile-streak" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1.2-3.7 2.3-4.7.2 1.6 1 2.7 2.2 3.2C11 9 11.5 5.8 12 3z"/></svg>${run}</span>`;
 }
 /** A counter on the Habits board: the big number for today and a round add button in its colour. */
 function counterTile(h) {

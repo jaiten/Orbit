@@ -154,6 +154,7 @@
             spellcheck="true"
           />
         </label>
+        <div class="capture-photos" data-capture-photos hidden></div>
         <div class="chip-row" aria-live="polite">
           <p id="quick-add-preview" class="chip" hidden></p>
         </div>
@@ -213,15 +214,16 @@
           <div id="task-reminders"></div>
           <button type="button" id="add-task-reminder">Add reminder</button>
         </details>
+        <div id="task-photos" class="task-photos" hidden></div>
         <div id="overlap-confirm" hidden>
           <p id="overlap-description"></p>
           <button type="button" id="save-overlap">Save anyway</button>
         </div>
         <footer>
           <button type="button" id="task-to-calendar" hidden>Add to calendar…</button
-          ><button type="button" id="move-task" hidden>Make it a Habit</button
+          ><button type="button" id="move-task" hidden>Make it a habit</button
           ><button type="button" id="delete-task" class="danger" hidden>Delete</button
-          ><button type="button" data-close>Cancel</button><button class="primary" type="submit">Save</button>
+          ><button class="primary" type="submit">Save</button>
         </footer>
       </form>
     </dialog>
@@ -244,7 +246,9 @@
           that day is marked as failed.
         </p>
         <div class="fields" id="habit-goal-fields" hidden>
-          <label>Daily goal (optional)<input name="goal" type="number" min="1" max="1000" placeholder="None" /></label>
+          <label
+            >Daily limit or target (optional)<input name="goal" type="number" min="1" max="1000" placeholder="None"
+          /></label>
           <div class="habit-field">
             <span>Goal is</span><input type="hidden" name="goalKind" value="atLeast" />
             <div id="habit-goal-kind-picker"></div>
@@ -266,7 +270,9 @@
         </div>
         <div class="fields" id="habit-reminder-fields">
           <label>Reminder (optional)<input name="reminderTime" type="time" /></label>
-          <label>Nudge (optional)<input name="nudgeTime" type="time" /></label>
+          <label title="A second reminder, only if it isn't done yet"
+            >Nudge if not done (optional)<input name="nudgeTime" type="time"
+          /></label>
         </div>
         <div class="habit-field">
           <span>Colour</span><input type="hidden" name="color" value="sage" />
@@ -274,7 +280,7 @@
         </div>
         <input type="hidden" name="icon" />
         <footer>
-          <button type="button" id="move-habit" hidden>Make it a Task</button
+          <button type="button" id="move-habit" hidden>Make it a task</button
           ><button type="button" id="delete-habit" class="danger" hidden>Delete</button
           ><button class="primary" type="submit">Save</button>
         </footer>

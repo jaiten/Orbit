@@ -210,23 +210,35 @@ function accentButtons(current) {
     .join("");
 }
 
+/** Says in words how the locked accents open, since a disabled button's tooltip is easy to miss. */
+function lockedAccentsNote() {
+  const open = new Set(availableAccents());
+  const locked = accents.filter((name) => !open.has(name));
+  if (!locked.length) return "";
+  const parts = locked.map((name) => {
+    const badge = OrbitRewards.unlockedBy(name);
+    return `${name[0].toUpperCase() + name.slice(1)}: ${badge?.detail || "earn its badge"}`;
+  });
+  return `<p class="secondary locked-accents-note">Locked colours open with Milestones badges. ${esc(parts.join(". "))}.</p>`;
+}
+
 function renderSettings() {
   const root = document.documentElement.dataset;
   // Two columns: the sections listed on the left jump to them in the pane on the right (see bindSettingsNav).
   return `<header class="page-head"><div><div class="eyebrow">Preferences</div><h1>Settings</h1></div></header>
     <div class="settings-split"><nav class="settings-nav" id="settings-nav" aria-label="Settings sections"></nav><div class="settings-pane">
-    <button class="card account-row" data-open-page="account"><span>Account</span><span class="${state.email ? "secondary" : "account-sign-in"}">${esc(state.email || "Sign in")}</span></button>
-    <section class="settings-block">
-      <h2>Appearance</h2>
-      <label class="toggle"><input type="checkbox" id="compact-rows" ${root.compact === "true" ? "checked" : ""} /> Compact habits and tasks</label>
-      <label class="toggle"><input type="checkbox" id="capture-hidden" ${root.captureHidden === "true" ? "checked" : ""} /> Hide quick add until I type</label>
-      <label class="toggle"><input type="checkbox" id="sounds-toggle" ${OrbitSounds.enabled() ? "checked" : ""} /> Sounds when you finish things</label>
-      <div class="accent-options segmented" role="group" aria-label="Appearance">${choiceButtons("appearance", appearances, root.appearance)}</div>
-      <div class="settings-field"><span>Habit and list colours</span><button id="shuffle-colours" title="Give every habit, task category and note section a new colour">Shuffle colours</button></div>
-      <h3>Accent</h3><div class="accent-options segmented" role="group" aria-label="Accent">${accentButtons(root.accent)}</div>
+    <section class="settings-block" id="account-settings"><h2>Account</h2>
+      <button class="card account-row" data-open-page="account"><span>Account</span><span class="${state.email ? "secondary" : "account-sign-in"}">${esc(state.email || "Sign in")}</span></button>
     </section>
-    ${milestonesRow()}
-    <section class="settings-block" id="sidebar-order"><h2>Sidebar order</h2>
+    <section class="settings-block" id="appearance-settings"><h2>Appearance</h2>
+      <div class="accent-options segmented" role="group" aria-label="Appearance">${choiceButtons("appearance", appearances, root.appearance)}</div>
+      <h3>Accent</h3><div class="accent-options segmented" role="group" aria-label="Accent">${accentButtons(root.accent)}</div>${lockedAccentsNote()}
+      <div class="settings-field"><span>Habit and list colours</span><button id="shuffle-colours" title="Give every habit, task category and note section a new colour">Shuffle colours</button></div>
+      <label class="toggle"><input type="checkbox" id="compact-rows" ${root.compact === "true" ? "checked" : ""} /> Compact habits and tasks</label>
+      <label class="toggle"><input type="checkbox" id="sounds-toggle" ${OrbitSounds.enabled() ? "checked" : ""} /> Sounds when you finish things</label>
+    </section>
+    <section class="settings-block" id="sidebar-order"><h2>Layout</h2>
+      <h3>Sidebar order</h3>
       <ol class="nav-order-list">${navOrder()
         .map(
           (name, index, all) =>
@@ -235,7 +247,7 @@ function renderSettings() {
         .join("")}</ol>
       <button id="restore-nav-order" ${localStorage.getItem("tabOrder") ? "" : "disabled"}>Restore default order</button>
     </section>
-    <section class="settings-block" id="today-preferences"><h2>Today & Progress</h2>
+    <section class="settings-block" id="today-preferences"><h2>Today</h2>
       <div class="settings-field"><span>Day starts at</span>${macPicker(
         "day-start",
         "Day starts at",
@@ -265,7 +277,11 @@ function renderSettings() {
             )}</div>`
           : ""
       }
+    </section>
+    <section class="settings-block" id="quick-add-settings"><h2>Quick add</h2>
+      <label class="toggle"><input type="checkbox" id="capture-hidden" ${root.captureHidden === "true" ? "checked" : ""} /> Hide quick add until I type</label>
       ${captureRulesRow()}
+      <div class="settings-field"><span>Quick add from anywhere</span><div id="global-shortcut-wrap"></div></div>
     </section>
     <section class="settings-block" id="calendar-preferences"><h2>Calendar</h2>
       <div class="settings-field"><span>Clock format</span>${macPicker(
@@ -286,18 +302,20 @@ function renderSettings() {
         ],
         String(calendarWeekStart === 1 ? 1 : 0),
       )}</div>
+      <div class="settings-field"><span>Task colour</span>${macPicker(
+        "calendar-task-color",
+        "Colour of tasks in Calendar",
+        calendarTaskColorChoices(),
+        calendarTaskColorChoice(),
+      )}</div>
       ${calendarList()}
     </section>
-    <section class="settings-block" id="desktop-settings">
-      <h2>Notifications & Keyboard</h2>
+    <section class="settings-block" id="desktop-settings"><h2>Notifications</h2>
       <label class="toggle"><input type="checkbox" id="notifications-toggle" /> Show reminders for tasks and habits</label>
       <div class="settings-field"><span>Evening check-in</span><div id="evening-wrap"></div></div>
       <p class="secondary">Only if something is still left that day.</p>
-      <div class="settings-field"><span>Quick add from anywhere</span><div id="global-shortcut-wrap"></div></div>
-      <button id="show-shortcuts">Keyboard Shortcuts</button>
     </section>
-    <section class="settings-block" id="writing-settings">
-      <h2>Notes & Writing</h2>
+    <section class="settings-block" id="writing-settings"><h2>Notes & Writing</h2>
       <label class="toggle"><input type="checkbox" id="autocorrect-toggle" ${OrbitAutocorrect.settings().enabled ? "checked" : ""} /> Correct as you type</label>
       <label class="toggle"><input type="checkbox" id="autocorrect-apostrophes" ${OrbitAutocorrect.settings().apostrophes ? "checked" : ""} /> Add apostrophes (dont → don't, im → I'm)</label>
       <label class="toggle"><input type="checkbox" id="autocorrect-spelling" ${OrbitAutocorrect.settings().spelling ? "checked" : ""} /> Fix one-letter typos the spell checker is sure about</label>
@@ -307,24 +325,26 @@ function renderSettings() {
       <button id="notes-password">${OrbitLocks.hasPassword() ? "Change Notes Password" : "Set Notes Password"}</button>
       <p class="secondary">One password unlocks locked notes and sections on all your devices. Right-click a note or section to lock it.</p>
     </section>
-    <section class="settings-block">
-      <h2>Data & Backup</h2>
+    <section class="settings-block" id="shortcut-settings"><h2>Shortcuts</h2>
+      <button id="show-shortcuts">Keyboard Shortcuts</button>
+      <p class="secondary">Every keyboard shortcut in Orbit, in one list.</p>
+    </section>
+    <section class="settings-block" id="milestone-settings"><h2>Milestones</h2>
+      ${milestonesRow()}
+    </section>
+    <section class="settings-block" id="data-settings"><h2>Data & Backup</h2>
       <button id="export-backup">Export Everything (JSON)</button><button id="export-csv">Export Tasks (CSV)</button
       ><button id="import-backup">Import…</button>
       <p class="secondary">The JSON file holds your tasks, lists and habit history and can be imported on iPhone, Mac or Windows. No account details are included.</p>
       <div id="import-confirm"></div>
+      ${
+        hasExamples()
+          ? `<button id="remove-examples">Remove Examples</button>
+      <p class="secondary">Removes the example tasks, list and habits. Anything you added stays.</p>`
+          : ""
+      }
     </section>
-    ${
-      hasExamples()
-        ? `<section class="settings-block">
-      <h2>Examples</h2>
-      <button id="remove-examples">Remove Examples</button>
-      <p class="secondary">Removes the example tasks, list and habits. Anything you added stays.</p>
-    </section>`
-        : ""
-    }
-    <section class="settings-block">
-      <h2>Updates</h2>
+    <section class="settings-block" id="update-settings"><h2>Updates</h2>
       <p id="update-status" class="secondary" role="status"></p>
       ${isMac ? '<button id="download-mac">Download latest for Mac</button>' : ""}
       <button id="check-updates">Check for updates</button><button id="install-update" hidden>Restart to update</button>
@@ -358,21 +378,28 @@ function bindSettingsNav() {
       else button.removeAttribute("aria-current");
     });
   };
+  let held = 0;
   nav.querySelectorAll("[data-settings-jump]").forEach(
     (button) =>
       (button.onclick = () => {
         const block = blocks[Number(button.dataset.settingsJump)];
         block.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
         mark(button.dataset.settingsJump);
+        // The section you picked stays marked while the page scrolls to it.
+        held = Date.now() + 900;
       }),
   );
   const follow = () => {
     if (!nav.isConnected) return void (window.onscroll = null);
+    if (Date.now() < held) return;
     const top = nav.getBoundingClientRect().top;
     let current = 0;
     blocks.forEach((block, index) => {
       if (block.getBoundingClientRect().top - top < 80) current = index;
     });
+    // The last sections can't scroll up to the top, so the bottom of the page marks the last one.
+    const end = document.documentElement;
+    if (end.scrollTop > 0 && end.scrollTop + innerHeight >= end.scrollHeight - 4) current = blocks.length - 1;
     mark(current);
   };
   window.onscroll = follow;
@@ -414,6 +441,10 @@ function bindSettings() {
       {
         "calendar-clock": (value) => {
           localStorage.setItem("calendarClock", value);
+          render();
+        },
+        "calendar-task-color": (value) => {
+          localStorage.setItem("calendarTaskColor", value);
           render();
         },
         "calendar-week-start": (value) => {

@@ -6,7 +6,8 @@
   const data = typeof module === "object" ? require("./rewards-data.js") : OrbitRewardsData;
 
   /**
-   * completions: finished tasks (not notes) plus habit check-ins; activeDays: days with either.
+   * completions: finished tasks (not notes) plus habit check-ins; activeDays: days with either;
+   * the caller adds habitStreak, the longest current run of a daily habit (habitStreak below).
    * @param {{completedDay: string|null, isNote?: boolean}[]} tasks  each task's planner day of completion
    * @param {{dayKey: string, count: number}[]} logs  habit check-ins
    */
@@ -24,6 +25,15 @@
         days.add(log.dayKey);
       }
     return { completions, activeDays: days.size };
+  }
+  /**
+   * The longest current streak of any daily habit (not counters, weekly or monthly ones). A streak still counts
+   * until today is over, so before today's check-in it runs to yesterday. `streak(habit, day)` is OrbitHabits.streak.
+   */
+  function habitStreak(habits, streak, today, yesterday) {
+    let best = 0;
+    for (const habit of habits) best = Math.max(best, streak(habit, today), streak(habit, yesterday));
+    return best;
   }
   /** Badges reached, in their listed order. */
   const earned = (values) =>
@@ -43,7 +53,7 @@
       done: (values[badge.metric] || 0) >= badge.goal,
     }));
 
-  const api = { data, metrics, earned, accents, unlockedBy, progress };
+  const api = { data, metrics, habitStreak, earned, accents, unlockedBy, progress };
   if (typeof module === "object") module.exports = api;
   else root.OrbitRewards = api;
 })(typeof globalThis === "undefined" ? this : globalThis);

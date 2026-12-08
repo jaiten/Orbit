@@ -156,7 +156,7 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
   await p.locator("#note-body").waitFor();
   assert.equal(await p.locator("#add-note-photo, [data-copy-note], [data-note-to-task]").count(), 0);
   await p.getByRole("button", { name: "More note options" }).click();
-  for (const label of ["Add photo", "Copy text", "Move to section", "Make it a Task", "Lock note"])
+  for (const label of ["Add photo", "Copy text", "Move to section", "Make it a task", "Lock note"])
     await p.getByRole("menuitem", { name: label, exact: true }).waitFor();
   await p.getByRole("menuitem", { name: "Copy text", exact: true }).click();
   assert.equal((await p.evaluate(() => window.copiedTexts.at(-1))).startsWith("Groceries"), true);
@@ -202,7 +202,7 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
   );
   // Right-click a note: make it a task.
   await p.locator(".notes-nav-page", { hasText: "Diary entry" }).first().click({ button: "right" });
-  await p.getByRole("menuitem", { name: "Make it a Task", exact: true }).click();
+  await p.getByRole("menuitem", { name: "Make it a task", exact: true }).click();
   await until(async () => {
     const task = (await window.orbit.read()).records.find((r) => r.payload.id === "n2")?.payload;
     return task && !task.isNote && !!task.localDate;

@@ -691,7 +691,7 @@ function bindNoteEditor() {
       ],
     ];
     if (current)
-      entries.push(noteMoveEntry(current), ["Make it a Task", () => noteMenuToTask(current)], ...lockEntries(current));
+      entries.push(noteMoveEntry(current), ["Make it a task", () => noteMenuToTask(current)], ...lockEntries(current));
     showMenu(entries, box.right - 180, box.bottom + 6);
   };
   if ($("[data-delete-note]"))

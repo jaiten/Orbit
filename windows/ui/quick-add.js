@@ -2,6 +2,59 @@
 // One text field; the chip shows what will be created before saving.
 let quickContext = { defaultDate: null, listID: null };
 
+// Images pasted into quick add or the bottom bar wait here, shown as thumbnails, until the item is added.
+// They are stored like note photos (one JPEG each, synced with the task), so notes and tasks can both hold them.
+let capturePhotos = [];
+function capturePhotoStrip() {
+  if (!capturePhotos.length) return "";
+  const count = capturePhotos.length === 1 ? "1 image" : `${capturePhotos.length} images`;
+  return `${capturePhotos
+    .map(
+      (photo) =>
+        `<span class="capture-photo"><img src="orbit://app/photos/${esc(photo.id)}.jpg" alt="Pasted image" draggable="false" /><button type="button" data-capture-photo-remove="${esc(photo.id)}" aria-label="Remove image" title="Remove image">×</button></span>`,
+    )
+    .join("")}<span class="capture-photo-count secondary">${count} will be added</span>`;
+}
+function refreshCapturePhotos() {
+  document.querySelectorAll("[data-capture-photos]").forEach((holder) => {
+    holder.innerHTML = capturePhotoStrip();
+    holder.hidden = !capturePhotos.length;
+  });
+}
+/** Paste handler for the add fields: images join the draft, text pastes as usual. */
+async function pasteCapturePhotos(event) {
+  const files = [...(event.clipboardData?.files || [])].filter((file) => file.type.startsWith("image/"));
+  if (!files.length) return;
+  event.preventDefault();
+  try {
+    for (const file of files) {
+      if (capturePhotos.length >= 12) throw Error("You can add up to 12 images at a time.");
+      if (file.size > 25000000) throw Error("Choose an image smaller than 25 MB.");
+      capturePhotos.push(await api.addNotePhoto(new Uint8Array(await file.arrayBuffer())));
+    }
+  } catch (error) {
+    showNotice(error.message);
+  }
+  refreshCapturePhotos();
+}
+document.addEventListener("click", (event) => {
+  const remove = event.target.closest("[data-capture-photo-remove]");
+  if (!remove) return;
+  capturePhotos = capturePhotos.filter((photo) => photo.id !== remove.dataset.capturePhotoRemove);
+  refreshCapturePhotos();
+});
+/** Hands the pasted images to the item being saved; a note places them after its text. */
+function takeCapturePhotos(position = null) {
+  const photos = capturePhotos.map((photo) => ({
+    id: photo.id,
+    contentType: "image/jpeg",
+    ...(position === null ? {} : { position: String(position), wrap: "inline" }),
+  }));
+  capturePhotos = [];
+  refreshCapturePhotos();
+  return photos;
+}
+
 function quickAddContext() {
   if (page === "tasks")
     return {
@@ -23,6 +76,7 @@ function openQuickAdd(context = quickAddContext()) {
   f.reset();
   f.elements.text.value = inlineDraft;
   updateQuickPreview();
+  refreshCapturePhotos();
   openDialog($("#quick-add-dialog"));
   if (page === "calendar") f.querySelector("details.capture-options")?.setAttribute("open", "");
   f.elements.text.focus();
@@ -236,6 +290,7 @@ function quickRecords(result) {
 }
 
 $("#quick-add-form").elements.text.oninput = updateQuickPreview;
+$("#quick-add-form").elements.text.addEventListener("paste", (event) => void pasteCapturePhotos(event));
 attachShortcuts($("#quick-add-form").elements.text);
 $("#quick-add-form").elements.text.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && primaryModifier(event) && event.shiftKey && !event.isComposing) {
@@ -251,7 +306,10 @@ $("#quick-add-form").onsubmit = (e) => {
   const text = $("#quick-add-form").elements.text.value;
   if (!forced && OrbitNotes.isNote(text)) {
     action(async () => {
-      await saveTasks([{ ...newTask("", null), isNote: true, notes: text.trim() }]);
+      const photos = takeCapturePhotos(text.trim().length);
+      await saveTasks([
+        { ...newTask("", null), isNote: true, notes: text.trim(), ...(photos.length ? { photos } : {}) },
+      ]);
       inlineDraft = "";
       $("#quick-add-dialog").close();
     });
@@ -261,6 +319,7 @@ $("#quick-add-form").onsubmit = (e) => {
   if (!result.title) return;
   action(async () => {
     const records = quickRecords(result);
+    if (records.task && capturePhotos.length) records.task.photos = takeCapturePhotos();
     if (records.habit) await api.batch(records.changes);
     else await saveTasks([records.task], records.extra);
     inlineDraft = "";
@@ -283,6 +342,7 @@ function openCaptureDetails(text) {
     return;
   }
   const { task } = quickRecords(result.title ? result : { ...result, title: "" });
+  if (capturePhotos.length) task.photos = takeCapturePhotos();
   openTask(null, task.localDate ?? "", task, { expanded: true });
   afterCaptureSave = () => {
     inlineDraft = "";
@@ -366,6 +426,7 @@ function bindInlineCapture() {
   const form = $("#inline-add-form");
   if (!form) return;
   const input = $("#inline-task-input");
+  input.addEventListener("paste", (event) => void pasteCapturePhotos(event));
   let allowOverlap = false;
   const preview = () => {
     allowOverlap = false;
@@ -473,7 +534,8 @@ function bindInlineCapture() {
       const captured = input.value;
       const title = inlineNoteTitle.trim(),
         body = captured.trim();
-      const note = { ...newTask(title, null), isNote: true, notes: body };
+      const photos = takeCapturePhotos(body.length);
+      const note = { ...newTask(title, null), isNote: true, notes: body, ...(photos.length ? { photos } : {}) };
       // A note goes to the open note section, or to General; never into a task category.
       const section = quickAddContext().listID;
       note.listID = section && rows("lists").some((l) => l.id === section && l.kind !== "tasks") ? section : null;
@@ -496,6 +558,8 @@ function bindInlineCapture() {
         } catch (error) {
           const current = $("#inline-task-input");
           inlineNoteTitle ||= title;
+          capturePhotos = [...photos, ...capturePhotos];
+          refreshCapturePhotos();
           inlineDraft = [captured, current?.value].filter(Boolean).join("\n");
           if (current) {
             current.value = inlineDraft;
@@ -536,6 +600,7 @@ function bindInlineCapture() {
       }
     }
     form.querySelector('button[type="submit"]').disabled = true;
+    if (records.task && capturePhotos.length) records.task.photos = takeCapturePhotos();
     void action(async () => {
       if (records.habit) await api.batch(records.changes);
       else await saveTasks([records.task], records.extra);

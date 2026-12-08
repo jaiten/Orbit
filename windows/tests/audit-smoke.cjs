@@ -322,7 +322,10 @@ const path = require("node:path");
     await p.locator("#task-sort").click();
     await p.locator('[data-picker="task-sort"] [role=option]', { hasText: "Recently added" }).click();
     await p.waitForFunction(() =>
-      document.querySelector("#content .check-list [data-flip]")?.textContent.includes("Just added"),
+      // An undated task sits in the Someday column (last on the board); the newest leads it.
+      document
+        .querySelector('#content [data-board-col="someday"] .check-list [data-flip]')
+        ?.textContent.includes("Just added"),
     );
 
     // 7. A timer chosen in Quick add rules starts by itself when a start & finish task is started.

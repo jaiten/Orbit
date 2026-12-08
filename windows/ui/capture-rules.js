@@ -65,7 +65,7 @@ function captureRulesRow() {
     tags.length ? tags.slice(0, 3).join(", ") + (tags.length > 3 ? ` +${tags.length - 3}` : "") : "No @rules",
     count ? `${count} abbreviation${count === 1 ? "" : "s"}` : "",
   ].filter(Boolean);
-  return `<button class="card account-row" data-open-page="rules" id="open-capture-rules"><span>Quick add rules</span><span class="secondary">${esc(parts.join(" · "))}</span></button>`;
+  return `<button class="card account-row" data-open-page="rules" id="open-capture-rules"><span>Quick add rules</span><span class="secondary">${esc(parts.join(", "))}</span></button>`;
 }
 
 /** Settings → Quick add rules: @rules, abbreviations and start & finish words, a page of their own. */

@@ -158,10 +158,20 @@ function todayProgress() {
 const rewardValues = () => {
   // A counter's taps are not achievements, so they stay out of badges. (Worked out once, not per check-in.)
   const counters = counterIDs();
-  return OrbitRewards.metrics(
-    rows("tasks").map((t) => ({ completedDay: t.completedAt ? plannerDay(t.completedAt) : null, isNote: t.isNote })),
-    rows("habit_logs").filter((l) => !counters.has(l.habitID)),
-  );
+  const logs = rows("habit_logs").filter((l) => !counters.has(l.habitID));
+  const daily = rows("habits").filter((h) => !OrbitHabits.isCounter(h) && !OrbitHabits.period(h));
+  return {
+    ...OrbitRewards.metrics(
+      rows("tasks").map((t) => ({ completedDay: t.completedAt ? plannerDay(t.completedAt) : null, isNote: t.isNote })),
+      logs,
+    ),
+    habitStreak: OrbitRewards.habitStreak(
+      daily,
+      (habit, day) => OrbitHabits.streak(habit, logs, day, weekStart),
+      today(),
+      OrbitHabits.addDays(today(), -1),
+    ),
+  };
 };
 const counterIDs = () =>
   new Set(

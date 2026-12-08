@@ -23,5 +23,9 @@ enum RewardsData {
         Badge(id: "thousand", title: "Thousand", detail: "1,000 things done", metric: "completions", goal: 1000, unlocks: nil),
         Badge(id: "a-year-in", title: "A year in", detail: "Get something done on 365 days", metric: "activeDays", goal: 365, unlocks: nil),
         Badge(id: "two-thousand", title: "Two thousand", detail: "2,000 things done", metric: "completions", goal: 2000, unlocks: nil),
+        Badge(id: "on-a-roll", title: "On a roll", detail: "Keep a daily habit going 7 days in a row", metric: "habitStreak", goal: 7, unlocks: nil),
+        Badge(id: "habit-formed", title: "Habit formed", detail: "Keep a daily habit going 21 days in a row", metric: "habitStreak", goal: 21, unlocks: nil),
+        Badge(id: "unbroken-month", title: "Unbroken month", detail: "Keep a daily habit going 30 days in a row", metric: "habitStreak", goal: 30, unlocks: nil),
+        Badge(id: "hundred-day-streak", title: "Hundred-day streak", detail: "Keep a daily habit going 100 days in a row", metric: "habitStreak", goal: 100, unlocks: nil),
     ]
 }

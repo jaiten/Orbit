@@ -224,12 +224,12 @@ const remove = (folder) => {
       .getByText("0 of 1", { exact: true })
       .waitFor();
     await editOnToday("Read for twenty minutes");
-    await p.getByRole("button", { name: "Make it a Habit", exact: true }).click();
+    await p.getByRole("button", { name: "Make it a habit", exact: true }).click();
     // A queued scroll from layout must not close the newly opened context menu.
     await p.getByRole("checkbox", { name: "Log Read for twenty minutes", exact: true }).click({ button: "right" });
     await p.evaluate(() => document.dispatchEvent(new Event("scroll")));
     await p.getByRole("menuitem", { name: "Edit…", exact: true }).click();
-    await p.getByRole("button", { name: "Make it a Task", exact: true }).click();
+    await p.getByRole("button", { name: "Make it a task", exact: true }).click();
     await editOnToday("Read for twenty minutes");
     if ((await p.getByLabel("Notes", { exact: true }).inputValue()) !== "A small, clear commitment")
       throw Error("Conversion lost notes");
@@ -250,7 +250,7 @@ const remove = (folder) => {
     if (migrated?.payload.frequencyRule !== "DAILY") throw Error("Repeating task did not become a daily habit");
     await p.getByRole("checkbox", { name: "Log Read for twenty minutes", exact: true }).click({ button: "right" });
     await p.getByRole("menuitem", { name: "Edit…", exact: true }).click();
-    await p.getByRole("button", { name: "Make it a Task", exact: true }).click();
+    await p.getByRole("button", { name: "Make it a task", exact: true }).click();
     await p.getByRole("checkbox", { name: "Complete Read for twenty minutes" }).click();
     const restored = await p.evaluate(
       async (id) => (await window.orbit.read()).records.find((r) => r.key === "tasks/" + id),
@@ -449,7 +449,7 @@ const remove = (folder) => {
     });
     if ((await p.locator("#task-form [name=title]").inputValue()) !== "Plan picnic")
       throw Error("Details lost the title");
-    await p.getByRole("button", { name: "Cancel", exact: true }).click();
+    await p.locator("#editor").getByRole("button", { name: "Close", exact: true }).click();
     await p.getByRole("textbox", { name: "New task", exact: true }).fill("");
     // Adding to a list keeps the task undated in that list, off Today.
     await p.getByRole("button", { name: "Someday", exact: true }).first().click();

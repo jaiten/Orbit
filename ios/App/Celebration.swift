@@ -42,7 +42,7 @@ import UserNotifications
         let logs = (try? context.fetch(FetchDescriptor<HabitLog>())) ?? []
         let defaults = UserDefaults.standard
         Breadcrumbs.mark("celebration: badges")
-        let earned = Rewards.earned(Rewards.metrics(tasks: tasks, logs: logs, counters: Rewards.counterIDs(habits)))
+        let earned = Rewards.earned(Rewards.metrics(tasks: tasks, logs: logs, counters: Rewards.counterIDs(habits), habits: habits))
         let firstTime = defaults.object(forKey: "earnedBadges") == nil
         let seen = Set(defaults.stringArray(forKey: "earnedBadges") ?? [])
         let fresh = firstTime ? [] : earned.filter { !seen.contains($0) }

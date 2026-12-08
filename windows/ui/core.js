@@ -571,7 +571,7 @@ function addField(placeholder = "Add a task, like gym tomorrow 6pm") {
         ><button type="button" class="icon-button" data-quick-add aria-label="Task options" title="Date, time and section"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></button
         ><button type="submit" class="icon-button capture-submit" aria-label="Add a task" title="Add (Enter)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </span>
-    </div><div class="chip-row inline-chip" aria-live="polite"><p id="inline-preview" class="chip" hidden></p></div>
+    </div><div class="capture-photos" data-capture-photos ${capturePhotos.length ? "" : "hidden"}>${capturePhotoStrip()}</div><div class="chip-row inline-chip" aria-live="polite"><p id="inline-preview" class="chip" hidden></p></div>
     <div id="inline-overlap" hidden><p id="inline-overlap-text"></p><button type="button" id="inline-save-overlap">Add anyway</button></div>
     <p id="inline-receipt" class="secondary" role="status">${esc(recentReceipt())}</p>
   </form>`;
@@ -580,10 +580,11 @@ function addField(placeholder = "Add a task, like gym tomorrow 6pm") {
 let captureReceiptNote = { text: "", at: 0 };
 const recentReceipt = () => (Date.now() - captureReceiptNote.at < 6000 ? captureReceiptNote.text : "");
 /** "Your plan": the day's count and a bar that fills with a spring. */
-function planCard(done, total) {
+function planCard(done, total, parts = "") {
+  // parts says what the count is made of ("5 tasks and 3 habits"), so it matches what the page shows.
   return `<div class="card plan-card">
     <div class="eyebrow">Your plan</div>
-    <div class="plan-count">${total ? `${done} of ${total} done` : "A clear day"}</div>
+    <div class="plan-count">${total ? `${done} of ${total} done` : "A clear day"}</div>${total && parts ? `<div class="plan-parts secondary">${esc(parts)}</div>` : ""}
     <div class="plan-bar" role="progressbar" aria-label="Daily progress" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i data-fill="${total ? done / total : 0}"></i></div>
   </div>`;
 }
@@ -660,7 +661,14 @@ function taskRow(t) {
   const timing = focusTimer?.taskID === t.id;
   // Progress shows in the ring and the row tint, so the title keeps the room (no "In progress" text).
   const repeats = OrbitRepeats.valid(t.repeat) && !t.nextOccurrenceID ? OrbitRepeats.label(t) : "";
-  const detail = [time, repeats && `↻ ${repeats}`].filter(Boolean).join(", ");
+  // On the Tasks board a category's column can hold today's tasks too; "Today" says so, matching the Today page.
+  const dueToday =
+    page === "tasks" && !t.completedAt && t.listID && t.listID !== SOMEDAY && OrbitPlanner.onDay(planItem(t), today());
+  // A task with pasted images says so; opening it shows them, ready to copy.
+  const images = !t.isNote && t.photos?.length ? (t.photos.length === 1 ? "1 image" : `${t.photos.length} images`) : "";
+  const detail = [dueToday && (time ? `Today ${time}` : "Today"), !dueToday && time, repeats && `↻ ${repeats}`, images]
+    .filter(Boolean)
+    .join(", ");
   // An open task with a due date says when it is due ("Due Fri"), in red once it has passed.
   const due = !t.completedAt && !t.isNote ? OrbitPlanner.deadlineLabel(t.deadline, today()) : null;
   const dueChip = due ? `<span class="due-chip due-${due.state}">${esc(due.text)}</span>` : "";
@@ -1355,7 +1363,7 @@ function openRowMenu(e) {
   if (kind === "note") {
     entries.push(["Open", () => openNote(id)]);
     entries.push(noteMoveEntry(item));
-    entries.push(["Make it a Task", () => noteMenuToTask(item)]);
+    entries.push(["Make it a task", () => noteMenuToTask(item)]);
     entries.push(...lockEntries(item));
   }
   if (kind === "task") {
@@ -1386,7 +1394,7 @@ function openRowMenu(e) {
     }
     if (item.localDate || (item.hasTime && item.dueDate)) entries.push(calendarEntry(item));
     for (const tag of titleRuleTags(item.title)) entries.push([`Open @${tag} rule`, () => openSomedayRule(tag)]);
-    entries.push(["Make it a Habit", () => action(() => moveItem("tasks", item))]);
+    entries.push(["Make it a habit", () => action(() => moveItem("tasks", item))]);
     entries.push(["Make it a Note", () => action(() => put("tasks", taskToNote(item)))]);
   }
   if (kind === "task" || kind === "note") entries.push(["Delete", () => action(() => put("tasks", item, true))]);

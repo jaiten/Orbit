@@ -280,8 +280,9 @@ struct TasksView: View {
                     if visible.isEmpty { ContentUnavailableView("No tasks in this view", systemImage: "checklist") }
                     let allGroups = PlannerLogic.categoryGroups(visible, categories: categories.map { ($0.id, $0.name) },
                                                                 includeEmpty: scope == "All tasks" && search.isEmpty)
-                    // The board: a tinted tile per category with a ring for how much is done.
-                    if !allGroups.isEmpty && search.isEmpty {
+                    // The board: a tinted tile per category with a ring for how much is done. Tiles pick which category
+                    // to show, so with only one there is nothing to pick and the tile would repeat the list below.
+                    if allGroups.count > 1 && search.isEmpty {
                         LazyVGrid(columns: HabitsView.boardColumns(typeSize), spacing: 12) {
                             ForEach(allGroups, id: \.id) { group in
                                 let list = categories.first { $0.id == group.id }

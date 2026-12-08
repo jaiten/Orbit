@@ -2,6 +2,31 @@
 let afterCaptureSave = () => {};
 let taskDraft = null;
 /** Opens the task editor for an existing task, or a new one prefilled from `draft`. */
+// The task's images: thumbnails with Copy (to paste anywhere) and Remove.
+let taskPhotoDraft = [];
+function renderTaskPhotos() {
+  const holder = $("#task-photos");
+  holder.hidden = !taskPhotoDraft.length;
+  holder.innerHTML = taskPhotoDraft
+    .map(
+      (photo) =>
+        `<figure class="task-photo"><img src="orbit://app/photos/${esc(photo.id)}.jpg" alt="Task image" draggable="false" /><figcaption><button type="button" data-task-photo-copy="${esc(photo.id)}">Copy</button><button type="button" class="danger" data-task-photo-remove="${esc(photo.id)}">Remove</button></figcaption></figure>`,
+    )
+    .join("");
+}
+$("#task-photos").onclick = (event) => {
+  const copy = event.target.closest("[data-task-photo-copy]");
+  if (copy)
+    void api
+      .copyNotePhoto(copy.dataset.taskPhotoCopy)
+      .then(() => showNotice("Image copied.", { dismissAfter: 2000 }))
+      .catch((error) => showNotice(error.message));
+  const remove = event.target.closest("[data-task-photo-remove]");
+  if (remove) {
+    taskPhotoDraft = taskPhotoDraft.filter((photo) => photo.id !== remove.dataset.taskPhotoRemove);
+    renderTaskPhotos();
+  }
+};
 function openTask(id, date, draft = null, { expanded = false } = {}) {
   afterCaptureSave = () => {};
   $("#overlap-confirm").hidden = true;
@@ -31,6 +56,8 @@ function openTask(id, date, draft = null, { expanded = false } = {}) {
   $("#task-reminders").replaceChildren();
   (source?.subtasks || []).forEach(appendTaskStep);
   (source?.reminders || []).forEach(appendTaskReminder);
+  taskPhotoDraft = [...(source?.photos || [])];
+  renderTaskPhotos();
   f.elements.deadline.value = source?.deadline || "";
   f.elements.remindDue.checked = source?.remindDue === true;
   // The day-before reminder only makes sense with a due date.
@@ -139,8 +166,8 @@ function habitPickers() {
     "habit-goal-kind",
     "Goal is",
     [
-      ["atLeast", "At least (drink water)"],
-      ["atMost", "At most (coffees)"],
+      ["atLeast", "At least this many"],
+      ["atMost", "No more than this"],
     ],
     form.elements.goalKind.value,
   );
@@ -320,6 +347,9 @@ $("#task-form").onsubmit = (e) => {
       ),
       updatedAt: Date.now(),
     };
+    // Pasted images: whatever is left in the strip (Remove takes one out).
+    if (taskPhotoDraft.length) saved.photos = taskPhotoDraft;
+    else delete saved.photos;
     // A due date is optional and separate from the day the task is planned for.
     if (f.elements.deadline.value) saved.deadline = f.elements.deadline.value;
     else delete saved.deadline;

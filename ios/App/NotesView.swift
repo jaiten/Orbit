@@ -157,8 +157,9 @@ struct NotesView: View {
                 }.foregroundStyle(.secondary).accessibilityLabel("New note in \(name)")
             }.padding(.horizontal, 4)
             if open {
+                // With no notes anywhere, the card above already says so; one empty message is enough.
                 if pages.isEmpty {
-                    Text("No notes in \(name) yet.").font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 4)
+                    if !notes.isEmpty { Text("No notes in \(name) yet.").font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 4) }
                 } else {
                     // Grouped by when each page was last edited, as in Apple Notes.
                     ForEach(NoteDateGroup.groups(pages, date: \.updatedAt), id: \.title) { group in

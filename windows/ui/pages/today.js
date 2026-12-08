@@ -293,6 +293,14 @@ const openGroups = new Set(JSON.parse(localStorage.getItem("openTaskGroups") || 
 let addingGroup = null,
   groupDraft = "";
 /** A ring that fills as a group's tasks are done, where a task has its tick; a tick once they all are. */
+/** "5 tasks and 3 habits": what the plan count adds up. */
+function planParts(tasks, habits) {
+  const words = [
+    tasks && `${tasks} ${tasks === 1 ? "task" : "tasks"}`,
+    habits && `${habits} ${habits === 1 ? "habit" : "habits"}`,
+  ].filter(Boolean);
+  return words.length > 1 ? words.join(" and ") : "";
+}
 function groupRing(done, total, color, started = 0) {
   // Each task under way fills half its share, so a group shows it has begun.
   const pct = total ? Math.round(((done + started / 2) / total) * 100) : 0;
@@ -486,7 +494,7 @@ function renderToday(tasks, allHabits) {
       <aside class="today-side today-panel-column" data-panel-drop="side" aria-label="Plan and progress">
         ${todayPanel("upcoming", upcomingCard(tasks))}
         ${todayPanel("recent", recentProgressCard(tasks, allHabits))}
-        ${todayPanel("plan", planCard(done, total))}
+        ${todayPanel("plan", planCard(done, total, planParts(includeTasks ? relevant.length : 0, habits.length)))}
         ${habitPanels(habits, counters)}
         ${todayPanel("heatmap", overallProgressCard(tasks, allHabits))}
       </aside>

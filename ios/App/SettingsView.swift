@@ -72,7 +72,7 @@ private struct AppearanceSection: View {
     @Query private var logs: [HabitLog]
     @Query private var habits: [Habit]
     var body: some View {
-        let open = Set(Rewards.accents(earned: Rewards.earnedBadges(Rewards.metrics(tasks: tasks, logs: logs, counters: Rewards.counterIDs(habits)))))
+        let open = Set(Rewards.accents(earned: Rewards.earnedBadges(Rewards.metrics(tasks: tasks, logs: logs, counters: Rewards.counterIDs(habits), habits: habits))))
         Section("Appearance") {
             // Keep the control in the form while the sheet's presentation appearance changes.
             Picker("Appearance", selection: $appearance) {
@@ -145,34 +145,50 @@ private struct CalendarsSection: View {
     @ObservedObject private var calendars = CalendarBridge.shared
     @AppStorage("calendarFirstWeekday") private var firstWeekday = Calendar.current.firstWeekday
     @AppStorage("calendarShareEnabled") private var shareEnabled = true
+    @AppStorage("calendarListOpen") private var listOpen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var message: String?
+    private var shownCount: Int {
+        (calendars.connected ? calendars.calendars.filter(calendars.isShown).count : 0) + calendars.sharedVisible.calendars.count
+    }
     private func syncSoon() { Task { await SyncService.shared.run(context) } }
     var body: some View {
         Section {
             Picker("Start week on", selection: $firstWeekday) { Text("Sunday").tag(1); Text("Monday").tag(2) }
-            if calendars.connected {
-                ForEach(calendars.calendars, id: \.calendarIdentifier) { calendar in
-                    Toggle(isOn: Binding(get: { calendars.isShown(calendar) }, set: { calendars.setShown(calendar, $0); syncSoon() })) {
-                        HStack(spacing: 10) {
-                            Circle().fill(Color(cgColor: calendar.cgColor)).frame(width: 10, height: 10)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(calendar.title)
-                                if let account = calendar.source?.title { Text(account).font(.caption).foregroundStyle(.secondary) }
+            // The calendar list folds into one row, as on the computer; it opens to turn calendars on and off.
+            if calendars.connected || !calendars.sharedVisible.calendars.isEmpty {
+                DisclosureGroup(isExpanded: $listOpen.animation(reduceMotion ? nil : .orbitFold)) {
+                    if calendars.connected {
+                        ForEach(calendars.calendars, id: \.calendarIdentifier) { calendar in
+                            Toggle(isOn: Binding(get: { calendars.isShown(calendar) }, set: { calendars.setShown(calendar, $0); syncSoon() })) {
+                                HStack(spacing: 10) {
+                                    Circle().fill(Color(cgColor: calendar.cgColor)).frame(width: 10, height: 10)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(calendar.title)
+                                        if let account = calendar.source?.title { Text(account).font(.caption).foregroundStyle(.secondary) }
+                                    }
+                                }
                             }
                         }
+                        Toggle("Share these calendars with your other devices", isOn: Binding(get: { shareEnabled }, set: { shareEnabled = $0; syncSoon() }))
                     }
-                }
-                Toggle("Share these calendars with your other devices", isOn: Binding(get: { shareEnabled }, set: { shareEnabled = $0; syncSoon() }))
-            }
-            // Calendars connected on another device (a Google or Outlook account in Orbit on a computer), read-only here.
-            ForEach(calendars.sharedVisible.calendars) { calendar in
-                HStack(spacing: 10) {
-                    Circle().fill(SharedCalendars.color(calendar.color)).frame(width: 10, height: 10)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(calendar.title)
-                        Text(calendar.account.isEmpty ? "From another device" : calendar.account + ", from another device").font(.caption).foregroundStyle(.secondary)
+                    // Calendars connected on another device (a Google or Outlook account in Orbit on a computer), read-only here.
+                    ForEach(calendars.sharedVisible.calendars) { calendar in
+                        HStack(spacing: 10) {
+                            Circle().fill(SharedCalendars.color(calendar.color)).frame(width: 10, height: 10)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(calendar.title)
+                                Text(calendar.account.isEmpty ? "From another device" : calendar.account + ", from another device").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }.accessibilityElement(children: .combine)
                     }
-                }.accessibilityElement(children: .combine)
+                } label: {
+                    HStack {
+                        Text("Your calendars")
+                        Spacer()
+                        Text("\(shownCount) shown").foregroundStyle(.secondary)
+                    }
+                }.accessibilityIdentifier("calendar-list")
             }
             if calendars.connected {
                 Button("Disconnect Calendars", role: .destructive) { calendars.disconnect(); syncSoon() }

@@ -9,7 +9,7 @@ struct MilestonesView: View {
     @Query private var logs: [HabitLog]
     @Query private var habits: [Habit]
     var body: some View {
-        let metrics = Rewards.metrics(tasks: tasks, logs: logs, counters: Rewards.counterIDs(habits))
+        let metrics = Rewards.metrics(tasks: tasks, logs: logs, counters: Rewards.counterIDs(habits), habits: habits)
         let earned = Set(Rewards.earnedBadges(metrics))
         List {
             Section {

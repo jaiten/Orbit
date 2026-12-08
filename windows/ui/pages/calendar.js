@@ -45,6 +45,39 @@ const calendarColor = (event) => {
   const color = eventCalendar(event)?.color;
   return /^#[0-9a-f]{6}$/i.test(color || "") ? color : "var(--muted)";
 };
+/**
+ * Tasks in Calendar: the accent (default), each task's category colour, or the colour of one of your calendars,
+ * so tasks can sit in with that calendar's events. Settings → Calendar → Task colour.
+ */
+const allCalendars = () => [...rows("calendars"), ...linked().calendars];
+function calendarTaskColorChoice() {
+  const choice = localStorage.getItem("calendarTaskColor") || "accent";
+  if (choice.startsWith("calendar:") && !allCalendars().some((c) => "calendar:" + c.id === choice)) return "accent";
+  return choice;
+}
+function calendarTaskColorChoices() {
+  return [
+    ["accent", "Accent colour"],
+    ["category", "Category colour"],
+    ...allCalendars()
+      .filter((c) => /^#[0-9a-f]{6}$/i.test(c.color || ""))
+      .map((c) => ["calendar:" + c.id, `Same as ${c.title || c.name || "calendar"}`]),
+  ];
+}
+/** The colour for a task's chip, or "" to keep the accent. */
+function calendarTaskColor(task) {
+  const choice = calendarTaskColorChoice();
+  if (choice === "category") {
+    const list = task.listID && task.listID !== SOMEDAY && rows("lists").find((l) => l.id === task.listID);
+    return list ? `var(--${colorName(list.color)})` : "";
+  }
+  if (choice.startsWith("calendar:")) return allCalendars().find((c) => "calendar:" + c.id === choice)?.color || "";
+  return "";
+}
+const taskColorAttr = (task) => {
+  const color = calendarTaskColor(task);
+  return color ? ` data-task-color="${esc(color)}"` : "";
+};
 /** An event's address on one line, for titles, tooltips and rows ("" when it has none). */
 const eventPlace = (event) =>
   String(event.location || "")
@@ -189,7 +222,7 @@ function renderCalendar(tasks) {
             // Open tasks can be dragged to another day.
             const drag =
               task.completedAt || task.listID === SOMEDAY ? "" : ` draggable="true" data-drag-task="${esc(task.id)}"`;
-            return `<span class="cal-item ${task.completedAt ? "done" : ""} ${task.listID === SOMEDAY ? "ruled" : ""}"${drag}><i></i>${
+            return `<span class="cal-item ${task.completedAt ? "done" : ""} ${task.listID === SOMEDAY ? "ruled" : ""}"${drag}${taskColorAttr(task)}><i></i>${
               time
                 ? `<b>${time
                     .replace(/:00(?= )/, "")
@@ -274,7 +307,7 @@ function renderSchedule(tasks) {
         .map(({ task, start, end, lane, lanes }) =>
           task.event
             ? `<button class="schedule-event calendar-event${task.event.pending ? " pending" : ""}${OrbitCalendarEvents.ended(task.event) ? " past" : ""}" data-event-color="${calendarColor(task.event)}" data-edit-event="${esc(task.event.id)}" data-event-start="${start}" data-event-end="${end}" data-lane="${lane}" data-lanes="${lanes}" title="${esc(eventTooltip(task.event))}"><strong>${esc(task.event.title || "Event")}</strong><span>${calendarTime(task.event.start)}</span>${eventPlace(task.event) ? `<span class="event-place">${pinIcon}${esc(eventPlace(task.event))}</span>` : ""}</button>`
-            : `<div draggable="true" data-drag-task="${esc(task.id)}" class="schedule-event check-tile" data-event-start="${start}" data-event-end="${end}" data-lane="${lane}" data-lanes="${lanes}" data-row-menu="task:${esc(task.id)}"><button class="schedule-check" role="checkbox" aria-checked="false" aria-label="Complete ${esc(task.title)}" data-toggle="${esc(task.id)}">${tick(false)}</button><button class="schedule-event-body" data-edit="${esc(task.id)}" aria-label="Edit ${esc(task.title)}" title="${esc(task.title)}"><strong>${esc(task.title)}</strong><span>${calendarTime(task.dueDate)}</span></button><button class="calendar-resize" data-resize-task="${esc(task.id)}" aria-label="Change duration of ${esc(task.title)}" title="Drag to change duration; arrow keys adjust by 15 minutes"></button>${rowActions(esc(task.id), esc(task.title))}</div>`,
+            : `<div draggable="true" data-drag-task="${esc(task.id)}" class="schedule-event check-tile"${taskColorAttr(task)} data-event-start="${start}" data-event-end="${end}" data-lane="${lane}" data-lanes="${lanes}" data-row-menu="task:${esc(task.id)}"><button class="schedule-check" role="checkbox" aria-checked="false" aria-label="Complete ${esc(task.title)}" data-toggle="${esc(task.id)}">${tick(false)}</button><button class="schedule-event-body" data-edit="${esc(task.id)}" aria-label="Edit ${esc(task.title)}" title="${esc(task.title)}"><strong>${esc(task.title)}</strong><span>${calendarTime(task.dueDate)}</span></button><button class="calendar-resize" data-resize-task="${esc(task.id)}" aria-label="Change duration of ${esc(task.title)}" title="Drag to change duration; arrow keys adjust by 15 minutes"></button>${rowActions(esc(task.id), esc(task.title))}</div>`,
         )
         .join("");
       // A line at the current time across today's column, as in Calendar.
@@ -328,6 +361,10 @@ function applyCalendarStyles(root = document) {
   root
     .querySelectorAll("[data-event-color]")
     .forEach((item) => item.style.setProperty("--event-color", item.dataset.eventColor));
+  // A task's chosen colour stands in for the accent on its chip (see calendarTaskColor).
+  root
+    .querySelectorAll("[data-task-color]")
+    .forEach((item) => item.style.setProperty("--accent", item.dataset.taskColor));
   root
     .querySelectorAll("[data-anytime-height]")
     .forEach((item) => item.style.setProperty("--anytime-height", `${item.dataset.anytimeHeight}px`));

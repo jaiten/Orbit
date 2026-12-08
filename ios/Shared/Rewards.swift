@@ -4,7 +4,7 @@ import Foundation
 /// Everything is worked out from synced data, so iPhone and Windows agree without storing anything extra;
 /// badges already celebrated are remembered on this device so an accent never locks again.
 enum Rewards {
-    struct Metrics: Equatable { var completions = 0; var activeDays = 0 }
+    struct Metrics: Equatable { var completions = 0; var activeDays = 0; var habitStreak = 0 }
 
     /// completions: finished tasks (not notes) plus habit check-ins; activeDays: days with either.
     static func metrics(tasks: [(completedDay: String?, isNote: Bool)], logs: [(dayKey: String, count: Int)]) -> Metrics {
@@ -14,13 +14,35 @@ enum Rewards {
         return Metrics(completions: completions, activeDays: days.count)
     }
     /// `counters` are the ids of counter habits: their taps are not achievements, so they stay out of badges.
-    @MainActor static func metrics(tasks: [PlannerTask], logs: [HabitLog], counters: Set<UUID> = []) -> Metrics {
-        metrics(tasks: tasks.map { (completedDay: $0.completedAt.map(PlannerLogic.plannerDay), isNote: $0.note) },
-                logs: logs.filter { !counters.contains($0.habitID) }.map { (dayKey: $0.dayKey, count: $0.count) })
+    /// `habits`, when given, also work out habitStreak: the longest current run of a daily habit.
+    @MainActor static func metrics(tasks: [PlannerTask], logs: [HabitLog], counters: Set<UUID> = [], habits: [Habit] = []) -> Metrics {
+        var result = metrics(tasks: tasks.map { (completedDay: $0.completedAt.map(PlannerLogic.plannerDay), isNote: $0.note) },
+                             logs: logs.filter { !counters.contains($0.habitID) }.map { (dayKey: $0.dayKey, count: $0.count) })
+        result.habitStreak = habitStreak(habits.filter { !$0.isCounter }, logs: logs)
+        return result
+    }
+    /// The longest current streak of any daily habit (not counters, weekly or monthly ones). A streak still counts
+    /// until today is over, so before today's check-in it runs to yesterday. Same as Windows (OrbitRewards.habitStreak).
+    @MainActor static func habitStreak(_ habits: [Habit], logs: [HabitLog]) -> Int {
+        let today = PlannerLogic.today, yesterday = HabitRules.addDays(today, -1), weekStart = HabitRules.weekStart()
+        var best = 0
+        for habit in habits where HabitRules.period(habit.frequencyRule) == nil {
+            let counts = PlannerLogic.counts(habit, logs: logs)
+            for day in [today, yesterday] {
+                best = max(best, HabitRules.streak(rule: habit.frequencyRule, target: habit.target, counts: counts, day: day, weekStart: weekStart))
+            }
+        }
+        return best
     }
     /// Counters: their taps are not achievements. (An avoid habit's slip is a count below zero, which never counts.)
     @MainActor static func counterIDs(_ habits: [Habit]) -> Set<UUID> { Set(habits.filter(\.isCounter).map(\.id)) }
-    static func value(_ metrics: Metrics, _ metric: String) -> Int { metric == "activeDays" ? metrics.activeDays : metrics.completions }
+    static func value(_ metrics: Metrics, _ metric: String) -> Int {
+        switch metric {
+        case "activeDays": metrics.activeDays
+        case "habitStreak": metrics.habitStreak
+        default: metrics.completions
+        }
+    }
     /// Badges reached, in their listed order.
     static func earned(_ metrics: Metrics) -> [String] { RewardsData.badges.filter { value(metrics, $0.metric) >= $0.goal }.map(\.id) }
     /// Accents open to choose: the free ones, then each unlocked by an earned badge.

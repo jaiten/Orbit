@@ -57,10 +57,25 @@ function renderTasks(tasks) {
     // Add opens quick add already set to this category (or Someday, or no category for day groups).
     const target = list ? id : id === "someday" ? SOMEDAY : "";
     const add = `<button class="board-add" data-column-add="${esc(target)}"${id === "today" ? " data-column-today" : ""} aria-label="Add a task to ${esc(name)}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>`;
-    return `<section class="board-col ${color}" data-board-col="${esc(id)}">${sectionLabel(`<span class="list-dot ${color}" aria-hidden="true"></span>${esc(name)}`, String(items.length))}${checklist(items)}${bar}${add}</section>`;
+    // A category counts finished tasks too ("1 of 2 done"); once all are done it stays, saying so.
+    const count = all.length ? `${done} of ${all.length} done` : String(items.length);
+    const empty = !items.length && all.length ? `<p class="board-done">All done.</p>` : "";
+    return `<section class="board-col ${color}" data-board-col="${esc(id)}">${sectionLabel(`<span class="list-dot ${color}" aria-hidden="true"></span>${esc(name)}`, count)}${checklist(items)}${empty}${bar}${add}</section>`;
   };
-  const columns = grouped
+  // A category whose tasks are all done keeps its column (full bar, "All done."), after the busy ones.
+  const finished =
+    taskSort === "rule" || taskSearch || taskScope !== "all"
+      ? []
+      : [...listsByID.values()]
+          .filter(
+            (list) => (!selectedList || list.id === selectedList) && !grouped.some((group) => group.id === list.id),
+          )
+          .filter((list) => tasks.some((task) => task.listID === list.id && task.completedAt))
+          .map((list) => ({ id: list.id, name: list.name, items: [] }));
+  // Days lead the board and Someday closes it: what's due comes before what's parked.
+  const columns = [...grouped, ...finished]
     .filter(({ id }) => id !== "completed")
+    .sort((a, b) => (a.id === "someday") - (b.id === "someday"))
     .map(({ id, name, items: tasks }) =>
       taskGroupsByID.has(id)
         ? `<section class="board-col board-group">${groupCards([taskGroupsByID.get(id)], sorted)}</section>`

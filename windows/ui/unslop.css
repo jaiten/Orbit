@@ -103,13 +103,16 @@ h1 {
   color: color-mix(in srgb, var(--hue, var(--muted)) 80%, var(--ink));
 }
 
-/* The + beside a category: quiet until you're on the row. */
+/* The + beside a category: always visible, and it lights up only when the pointer is on the + itself. */
 .group-add-button {
   background: transparent;
   color: var(--muted);
   opacity: 1;
 }
-.today-group > summary:hover .group-add-button,
+.today-group > summary:hover .group-add-button:not(:hover):not(:focus-visible) {
+  background: transparent;
+  color: var(--muted);
+}
 .group-add-button:hover,
 .group-add-button:focus-visible {
   background: var(--select);
@@ -162,8 +165,8 @@ h1 {
   align-items: start;
   margin-top: 12px;
 }
+/* No default --hue here: it would beat the colour classes (.sage etc. set --hue) and grey every column. */
 .board-col {
-  --hue: var(--muted);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -171,7 +174,7 @@ h1 {
   padding: 12px;
   border-radius: 16px;
   border: 1px solid var(--hair);
-  background: color-mix(in srgb, var(--hue) 8%, var(--list-bg));
+  background: color-mix(in srgb, var(--hue, var(--muted)) 8%, var(--list-bg));
 }
 .board-col.plain {
   --hue: var(--muted);
@@ -190,7 +193,7 @@ h1 {
   order: 1;
   width: auto;
   margin: 0 4px 4px;
-  --fill: var(--hue);
+  --fill: var(--hue, var(--muted));
 }
 .board-col > .check-list {
   order: 2;
@@ -449,4 +452,180 @@ h1 {
 }
 .board-col > .check-list > .row:hover {
   background: color-mix(in srgb, var(--ink) 3%, var(--list-bg));
+}
+
+/* Your plan: a small line under the bar saying what the count adds up ("5 tasks and 3 habits"). */
+.plan-parts {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.today-board .plan-card .plan-parts {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin: 0;
+  font-size: 11px;
+}
+
+/* .fields sets a display, which beat the hidden attribute: a counter's goal fields showed on every habit. */
+#habit-goal-fields[hidden],
+#habit-reminder-fields[hidden] {
+  display: none;
+}
+
+/* Sign in uses the app's accent, not system blue. */
+.account-sign-in {
+  color: var(--accent-text);
+}
+.locked-accents-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.board-done {
+  order: 2;
+  margin: 0;
+  padding: 4px 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* The notes list is the same colour as the main sidebar and, on a Mac's overlay title bar, runs all the way up
+   under the window buttons' strip instead of leaving a band of page colour above it. */
+.notes-nav {
+  background: var(--side-bg);
+}
+:root[data-title-bar="overlay"] .notes-nav {
+  top: 0;
+  height: 100vh;
+  margin-top: calc(-1 * var(--title-inset));
+  padding-top: calc(18px + var(--title-inset));
+}
+
+/* Pasted images waiting in quick add or the bottom bar: small thumbnails with a remove ×. */
+.capture-photos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 2px 0;
+}
+.capture-photos[hidden] {
+  display: none;
+}
+.capture-photo {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--hair);
+  background: var(--field);
+}
+.capture-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.capture-photo button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 1;
+  color: #fff;
+  background: rgb(0 0 0 / 0.55);
+}
+.capture-photo-count {
+  font-size: 12px;
+}
+
+/* A task's images in its editor, each with Copy and Remove. */
+.task-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+.task-photos[hidden] {
+  display: none;
+}
+.task-photo {
+  margin: 0;
+  width: 132px;
+}
+.task-photo img {
+  width: 132px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--hair);
+  display: block;
+}
+.task-photo figcaption {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+.task-photo figcaption button {
+  font-size: 12px;
+  padding: 2px 6px;
+}
+
+/* The selection bar sits in the bottom-right corner, level with the writing bar, at every width where there
+   is room beside it; the one-time shortcut hint in that corner steps aside while something is selected. */
+@media (min-width: 1100px) {
+  .selection-bar {
+    bottom: 74px;
+    right: 18px;
+    min-height: 44px;
+    padding: 6px 8px 6px 14px;
+    border-radius: 14px;
+  }
+}
+/* Wide enough that the corner is clear of the centred writing bar: level with it. */
+@media (min-width: 1360px) {
+  .selection-bar {
+    bottom: 22px;
+    right: 18px;
+    min-height: 44px;
+    padding: 6px 8px 6px 14px;
+    border-radius: 14px;
+  }
+}
+body:has(.selection-bar:not([hidden])) #shortcut-hint {
+  display: none;
+}
+
+/* A habit's streak: a small flame and the count, in the tile's top-right corner (it makes way for the
+   row's ⋯ actions on hover). */
+.habit-board .habit-tile {
+  position: relative;
+}
+.tile-streak {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px 3px 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--habit-color, var(--accent)) 75%, var(--ink));
+  background: color-mix(in srgb, var(--habit-color, var(--accent)) 16%, transparent);
+  transition: opacity 120ms;
+}
+.tile-streak svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+.habit-tile:is(:hover, :focus-within) .tile-streak {
+  opacity: 0;
 }

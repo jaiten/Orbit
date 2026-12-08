@@ -25,7 +25,11 @@ function selectRange(key) {
   for (const between of keys.slice(Math.min(from, to), Math.max(from, to) + 1)) selectedRows.add(between);
   refreshSelection();
 }
+// A selection belongs to the page it was made on: going to another page clears it.
+let selectionPage = null;
 function refreshSelection() {
+  if (selectionPage !== null && selectionPage !== page) selectedRows.clear();
+  selectionPage = page;
   for (const key of selectedRows) if (!selectionItem(key)) selectedRows.delete(key);
   if (!selectedRows.size) selectionAnchor = null;
   selectableRows().forEach((row) => row.classList.toggle("is-selected", selectedRows.has(rowKey(row))));

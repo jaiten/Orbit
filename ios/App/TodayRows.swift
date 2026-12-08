@@ -116,6 +116,8 @@ struct CheckTile: View {
     var steps: [TileStep] = []
     /// On a board tile: the last seven days, 0–1 each, drawn as bars at the foot.
     var weekLevels: [Double] = []
+    /// On a board tile: the habit's streak ("5 days in a row"), shown as a flame chip from 2 up.
+    var streak: (count: Int, unit: String)? = nil
     @Environment(\.boardTile) private var boardTile
     @Environment(\.orbitAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -245,6 +247,17 @@ struct CheckTile: View {
                     tickMark.frame(width: 40, height: 40).frame(minWidth: 44, minHeight: 44, alignment: .topLeading).contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(!allowsToggle).accessibilityLabel(completionLabel)
                 Spacer(minLength: 0)
+                if let streak, streak.count >= 2 {
+                    HStack(spacing: 3) {
+                        Image(systemName: "flame.fill").font(.system(size: 11, weight: .semibold))
+                        Text("\(streak.count)").font(.caption.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
+                    }.foregroundStyle(color).padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(color.opacity(0.16), in: Capsule())
+                        .padding(.top, 8)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(streak.count) \(streak.unit)s in a row")
+                        .accessibilityIdentifier("habit-streak")
+                }
                 if let accessory {
                     Button { if !swipe.takesTap() { accessory.action() } } label: {
                         Image(systemName: accessory.systemImage).font(.system(size: 14, weight: .semibold))
@@ -596,6 +609,15 @@ struct HabitRow: View {
             return min(1, Double(counts[day] ?? 0) / target)
         }
     }
+    /// The run of days (weeks, months) in a row; before today's check-in it still counts through yesterday.
+    private var streak: (count: Int, unit: String)? {
+        guard !habit.isCounter else { return nil }
+        let rule = habit.frequencyRule, target = habit.isAvoid ? 1 : habit.target, today = PlannerLogic.dayKey(date)
+        let run = [today, HabitRules.addDays(today, -1)].map {
+            HabitRules.streak(rule: rule, target: target, counts: counts, day: $0, weekStart: HabitRules.weekStart())
+        }.max() ?? 0
+        return (run, HabitRules.period(rule) ?? "day")
+    }
     private var restingToday: Bool {
         !habit.isAvoid && !HabitRules.isCounter(habit.frequencyRule) && HabitRules.period(habit.frequencyRule) == nil
             && !HabitRules.scheduledOn(rule: habit.frequencyRule, day: PlannerLogic.dayKey(date))
@@ -605,7 +627,7 @@ struct HabitRow: View {
         CheckTile(title: habit.title, subtitle: PlannerLogic.detail(habit, counts: counts, at: date), done: checked, color: DayTheme.color(habit.color),
                   completionLabel: (checked ? "Undo " : "Log ") + habit.title,
                   toggle: toggle, edit: edit, remove: remove, met: finished, icon: slipped ? "xmark.circle" : ItemIcons.symbol(habit.icon, title: habit.title), iconTint: DayTheme.color(habit.color), allowsToggle: canLog, accessory: accessory, struck: finished, tapChecks: tapChecks, fill: fill,
-                  weekLevels: boardTile ? weekLevels : [])
+                  weekLevels: boardTile ? weekLevels : [], streak: boardTile ? streak : nil)
             .animation(reduceMotion ? nil : .orbit, value: fill)
             .modifier(HabitActions(habit: habit, edit: edit, slipped: slipped, todayCount: isToday && !habit.isAvoid ? todayCount : 0))
             .modifier(MutationErrorModifier(error: $error))
@@ -768,7 +790,8 @@ struct CategoryGroup<Content: View>: View {
             }
             if expanded {
                 Divider().padding(.leading, 56)
-                // Its tasks drop in from under the header and simply fade when it closes.
+                // Its tasks slide down from under the header (the card clips them, so they unroll like a
+                // dropdown) and slide back up as it closes. Reduce Motion keeps a plain fade.
                 VStack(spacing: 0) {
                     content
                     if adding, let listID {
@@ -784,7 +807,10 @@ struct CategoryGroup<Content: View>: View {
                             .accessibilityIdentifier("category-add-receipt").transition(.opacity)
                     }
                 }.padding(.leading, 12)
-                    .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: -8)), removal: .opacity))
+                    .transition(reduceMotion ? .opacity : .asymmetric(
+                        insertion: .move(edge: .top).combined(with: .opacity),
+                        removal: .move(edge: .top).combined(with: .opacity)))
+                    .zIndex(-1)
             }
         }
         .environment(\.groupedRows, true)

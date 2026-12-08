@@ -135,6 +135,34 @@ const OrbitRewardsData = {
       "detail": "2,000 things done",
       "metric": "completions",
       "goal": 2000
+    },
+    {
+      "id": "on-a-roll",
+      "title": "On a roll",
+      "detail": "Keep a daily habit going 7 days in a row",
+      "metric": "habitStreak",
+      "goal": 7
+    },
+    {
+      "id": "habit-formed",
+      "title": "Habit formed",
+      "detail": "Keep a daily habit going 21 days in a row",
+      "metric": "habitStreak",
+      "goal": 21
+    },
+    {
+      "id": "unbroken-month",
+      "title": "Unbroken month",
+      "detail": "Keep a daily habit going 30 days in a row",
+      "metric": "habitStreak",
+      "goal": 30
+    },
+    {
+      "id": "hundred-day-streak",
+      "title": "Hundred-day streak",
+      "detail": "Keep a daily habit going 100 days in a row",
+      "metric": "habitStreak",
+      "goal": 100
     }
   ]
 };
