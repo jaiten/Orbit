@@ -442,30 +442,47 @@ function renderToday(tasks, allHabits) {
   const done = (includeTasks ? complete.length : 0) + habitsDone,
     total = (includeTasks ? relevant.length : 0) + habits.length;
   const eyebrow = longDate(day);
+  // Category dropdowns sit inside the first to-do card, under its tasks, rather than in cards of their own.
+  const groupsHTML = groupCards(groups, relevant);
+  const cardGroups = (
+    todaySort === "time"
+      ? [
+          { name: "On the agenda", note: "Time blocks", items: timed },
+          { name: "To-dos", note: "", items: untimed },
+        ]
+      : OrbitPlanner.todayGroups(loose, todaySort, {
+          categories: orderedLists("tasks"),
+          rules: somedayRules(),
+          tags: (title) => [...OrbitSomedayRules.tagRanges(title)].map((range) => range.tag),
+        }).map(({ name, items }) => ({ name: name || "To-dos", note: String(items.length), items }))
+  ).filter((group) => group.items.length);
+  // They join the To-dos card (or "No @tag" / "No category" when sorted that way), else the first card.
+  const groupsHome = Math.max(
+    0,
+    cardGroups.findIndex((group) => ["To-dos", "No @tag", "No category"].includes(group.name)),
+  );
+  const taskCards = cardGroups
+    .map(({ name, note, items }, index) => {
+      // Sorted by @rule or category, each section folds down to its heading.
+      const foldable = ["rule", "category"].includes(todaySort);
+      const fold = `today:${todaySort}:${name}`;
+      const folded = foldable && foldedGroups.has(fold);
+      const toggle = foldable ? foldButton(fold, name) : "";
+      return `<section class="card today-task-card ${folded ? "folded" : ""}">${
+        index
+          ? `<div class="section-label"><h2>${esc(name)}</h2><span>${esc(note)}</span>${toggle}</div>`
+          : `<div class="section-label"><h2>${esc(name)}</h2><div class="today-sort">${macPicker("today-sort", "Sort Today", OrbitPlanner.TODAY_SORTS, todaySort)}</div>${toggle}</div>`
+      }${checklist(items)}${index === groupsHome ? groupsHTML : ""}</section>`;
+    })
+    .join("");
   const agenda = `      ${focusBanner()}
       ${conflictBanner()}
-      ${(todaySort === "time"
-        ? [
-            { name: "On the agenda", note: "Time blocks", items: timed },
-            { name: "To-dos", note: "", items: untimed },
-          ]
-        : OrbitPlanner.todayGroups(loose, todaySort, {
-            categories: orderedLists("tasks"),
-            rules: somedayRules(),
-            tags: (title) => [...OrbitSomedayRules.tagRanges(title)].map((range) => range.tag),
-          }).map(({ name, items }) => ({ name: name || "To-dos", note: String(items.length), items }))
-      )
-        .filter((group) => group.items.length)
-        .map(
-          ({ name, note, items }, index) =>
-            `<section class="card today-task-card">${
-              index
-                ? sectionLabel(esc(name), note)
-                : `<div class="section-label"><h2>${esc(name)}</h2><div class="today-sort">${macPicker("today-sort", "Sort Today", OrbitPlanner.TODAY_SORTS, todaySort)}</div></div>`
-            }${checklist(items)}</section>`,
-        )
-        .join("")}
-      ${groupCards(groups, relevant)}
+      ${
+        taskCards ||
+        (groupsHTML
+          ? `<section class="card today-task-card"><div class="section-label"><h2>To-dos</h2><div class="today-sort">${macPicker("today-sort", "Sort Today", OrbitPlanner.TODAY_SORTS, todaySort)}</div></div>${groupsHTML}</section>`
+          : "")
+      }
       ${
         open.length
           ? ""

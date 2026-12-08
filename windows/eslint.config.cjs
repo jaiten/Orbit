@@ -148,6 +148,8 @@ const shared = Object.fromEntries(
     "calendarTaskColorChoices",
     "calendarTaskColorChoice",
     "openSettingsSection",
+    "foldedGroups",
+    "foldButton",
     "SETTINGS_PAGES",
     "settingsSection",
     "releaseTodayHeights",

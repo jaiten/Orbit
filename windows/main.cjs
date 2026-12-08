@@ -472,9 +472,27 @@ app.whenReady().then(async () => {
     if (!overlayTitleBar || !hex(color) || !hex(symbolColor) || window.isDestroyed()) return;
     window.setTitleBarOverlay({ color, symbolColor, height: TITLE_BAR_HEIGHT });
   });
-  handle("copy", async (text) => {
+  // Copies text, or text with a task's images: plain text and the first image for apps that take one,
+  // and HTML holding the text and every image for apps that paste rich content (mail, documents).
+  handle("copy", async (value) => {
+    const { text, photos = [] } = typeof value === "string" ? { text: value } : value || {};
     if (typeof text !== "string" || text.length > 200000) throw Error("Invalid text");
-    await clipboard.writeText(text);
+    if (!Array.isArray(photos) || photos.length > 12 || photos.some((id) => typeof id !== "string"))
+      throw Error("Invalid images");
+    if (!photos.length) return clipboard.writeText(text);
+    const images = await Promise.all(photos.map((id) => notePhotos.read(id, client)));
+    const escape = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const html =
+      (text ? `<p>${escape(text).replace(/\n/g, "<br>")}</p>` : "") +
+      images.map((bytes) => `<p><img src="data:image/jpeg;base64,${bytes.toString("base64")}"></p>`).join("");
+    const png = nativeImage.createFromBuffer(images[0]).toPNG();
+    await clipboard.write([
+      new ClipboardItem({
+        "text/plain": new Blob([text], { type: "text/plain" }),
+        "text/html": new Blob([html], { type: "text/html" }),
+        "image/png": new Blob([png], { type: "image/png" }),
+      }),
+    ]);
   });
   handle("add-note-photo", (data) => {
     const bytes = Buffer.from(data);

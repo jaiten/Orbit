@@ -61,7 +61,12 @@ async function copySelected() {
   try {
     const sealed = [...selectedRows].some((key) => key.startsWith("note:") && OrbitLocks.isSealed(selectionItem(key)));
     if (sealed && !(await OrbitLocks.unlock())) return;
-    await api.copy(selectionText());
+    // Selected tasks' pasted images come along with the text.
+    const photos = [...selectedRows]
+      .filter((key) => key.startsWith("task:"))
+      .flatMap((key) => (selectionItem(key)?.isNote ? [] : selectionItem(key)?.photos || []).map((photo) => photo.id))
+      .slice(0, 12);
+    await api.copy(photos.length ? { text: selectionText(), photos } : selectionText());
     showSelectionNotice(`Copied ${selectedRows.size} item${selectedRows.size === 1 ? "" : "s"}`);
   } catch (error) {
     showNotice(error.message);

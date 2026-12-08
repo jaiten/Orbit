@@ -507,6 +507,16 @@ const remove = (folder) => {
     await p.getByRole("button", { name: "Copy photo", exact: true }).click();
     if (!(await app.evaluate(({ clipboard }) => clipboard.has("image/png"))))
       throw Error("Photo was not copied to the native clipboard");
+    // Copying a task with an image puts its text and the image on the clipboard together.
+    await p.evaluate(async () => {
+      const photo = (await window.orbit.read()).records.find((r) => r.payload.title === "Garden plan").payload
+        .photos[0];
+      await window.orbit.copy({ text: "Garden plan", photos: [photo.id] });
+    });
+    if ((await app.evaluate(({ clipboard }) => clipboard.readText())) !== "Garden plan")
+      throw Error("Task text was not copied with its image");
+    if (!(await app.evaluate(({ clipboard }) => clipboard.has("image/png"))))
+      throw Error("Task image was not copied with its text");
     await p.getByRole("textbox", { name: "Note text" }).focus();
     await p.keyboard.press("ControlOrMeta+v");
     await p.waitForFunction(async () =>

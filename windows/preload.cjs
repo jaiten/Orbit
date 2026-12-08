@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer, webFrame } = require("electron");
 contextBridge.exposeInMainWorld("orbit", {
   isMac: process.platform === "darwin",
   dictate: () => ipcRenderer.invoke("dictate"),
-  copy: (text) => ipcRenderer.invoke("copy", text),
+  copy: (value) => ipcRenderer.invoke("copy", value),
   addToCalendar: (service, task) => ipcRenderer.invoke("add-to-calendar", { service, task }),
   openMap: (location) => ipcRenderer.invoke("open-map", { location }),
   openLink: (url) => ipcRenderer.invoke("open-link", url),

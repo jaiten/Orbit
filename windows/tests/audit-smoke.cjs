@@ -446,7 +446,7 @@ const path = require("node:path");
     const chores = p.locator(".today-group", { hasText: "Chores" });
     await chores.locator("summary", { hasText: "0 of 2 done" }).waitFor();
     assert.equal(await chores.evaluate((d) => d.open), false);
-    assert.equal(await p.locator('.today-task-card [data-row-menu="task:sort-a"]').count(), 0);
+    assert.equal(await p.locator('.today-task-card > .check-list [data-row-menu="task:sort-a"]').count(), 0);
     await chores.locator("summary").click();
     await chores.getByRole("checkbox", { name: /Water plants/ }).click();
     await chores.locator("summary", { hasText: "1 of 2 done" }).waitFor();

@@ -688,3 +688,126 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
   position: sticky;
   z-index: 21;
 }
+
+/* Category dropdowns inside the To-dos card: rows of the card, divided by a hairline, not cards of their own. */
+.today-board .today-task-card > .today-group {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.today-board .today-task-card > .today-group:last-child {
+  border-radius: 0 0 var(--radius-card, 14px) var(--radius-card, 14px);
+}
+
+/* With quick add hidden until you type, the undo toast, shortcut hint and selection bar drop to the bottom
+   edge where the bar would be, and step back up while it shows. */
+:root[data-capture-hidden="true"]
+  body:not(
+    :has(.capture-dock:is(:focus-within, :hover)),
+    :has(#inline-task-input:not(:placeholder-shown)),
+    :has(.capture-dock .capture-photos:not([hidden]))
+  ) {
+  .undo-toast {
+    bottom: 22px;
+  }
+  #shortcut-hint {
+    bottom: 14px;
+  }
+  .selection-bar {
+    bottom: 22px;
+  }
+}
+
+/* Board columns are narrow: an in-progress task's Timer and Add to Today go on a line of their own under the
+   title (while hovered or focused) instead of squeezing the title to nothing. */
+.board-col .task-row .row-line {
+  flex-wrap: wrap;
+}
+.board-col .task-row .row-main {
+  flex: 1 1 calc(100% - 82px);
+}
+.board-col .task-row .row-line > .progress-options {
+  order: 1;
+}
+.board-col .task-row .row-line > :is(.timer-action, .today-action) {
+  order: 2;
+  margin-bottom: 8px;
+}
+.board-col .task-row .row-line > :is(.timer-action, .today-action) {
+  margin-left: 44px;
+}
+
+.board-col .task-row:not(:hover, :has(:focus-visible)) .today-action {
+  display: none;
+}
+
+/* Pasted images sit inside the bottom bar's box: along its top while it is a task bar, and at the bottom of the
+   card once the text turns it into a note (the same element, moved by order, so typing never re-renders it). */
+.inline-capture .add-field:has(.capture-photos:not([hidden])) {
+  flex-wrap: wrap;
+}
+.inline-capture .add-field > .capture-photos {
+  order: -1;
+  flex: 1 0 100%;
+  margin: 8px 0 0 12px;
+}
+.inline-capture.note-form .add-field > .capture-photos {
+  order: 99;
+  margin: 0 0 14px;
+}
+.inline-capture .capture-photo {
+  flex: none;
+  width: 52px;
+}
+
+/* Fold a board column or a Today section down to its heading; the chevron turns to say it is folded. */
+.fold-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+.fold-button:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+.fold-button .ui-icon {
+  width: 16px;
+  height: 16px;
+  transition: rotate 160ms ease;
+}
+.fold-button[aria-expanded="false"] .ui-icon {
+  rotate: -90deg;
+}
+.section-label:has(> .fold-button) {
+  align-items: center;
+}
+.section-label > .fold-button {
+  order: 9;
+}
+.board-col.folded > :is(.check-list, .board-done, .board-add, .board-bar),
+.today-task-card.folded > :is(.check-list, .today-group) {
+  display: none;
+}
+.board-col.folded {
+  padding-bottom: 10px;
+}
+.section-label:has(> .fold-button) {
+  justify-content: flex-start;
+  gap: 6px;
+}
+.section-label:has(> .fold-button) > h2 {
+  margin-right: auto;
+}

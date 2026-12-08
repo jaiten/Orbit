@@ -554,6 +554,23 @@ function tick(done, pop = false) {
   return `<span class="tick ${done ? "done" : ""} ${pop && done ? "pop" : ""}" aria-hidden="true"><i></i><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`;
 }
 /** Section heading with a tiny uppercase note on the right ("Time blocks"). */
+/**
+ * Folded sections: a board column, or a Today section sorted by @rule or category, can be folded down to its
+ * heading (the chevron beside its count) and opened again when you get to it. Remembered on this device.
+ */
+const foldedGroups = new Set(JSON.parse(localStorage.getItem("foldedGroups") || "[]"));
+function foldButton(key, name) {
+  const folded = foldedGroups.has(key);
+  return `<button type="button" class="fold-button" data-fold="${esc(key)}" aria-expanded="${!folded}" aria-label="${folded ? "Show" : "Hide"} ${esc(name)}" title="${folded ? "Show" : "Hide"} ${esc(name)}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button>`;
+}
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-fold]");
+  if (!button) return;
+  const key = button.dataset.fold;
+  if (!foldedGroups.delete(key)) foldedGroups.add(key);
+  localStorage.setItem("foldedGroups", JSON.stringify([...foldedGroups]));
+  render();
+});
 function sectionLabel(title, note = "") {
   return `<div class="section-label"><h2>${title}</h2>${note ? `<span>${note}</span>` : ""}</div>`;
 }
@@ -570,8 +587,8 @@ function addField(placeholder = "Add a task, like gym tomorrow 6pm") {
         <button type="button" class="icon-button" id="inline-dictate" aria-label="Dictate task" title="${isMac ? "Use macOS Dictation" : "Voice typing (Win+H)"}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button
         ><button type="button" class="icon-button" data-quick-add aria-label="Task options" title="Date, time and section"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></button
         ><button type="submit" class="icon-button capture-submit" aria-label="Add a task" title="Add (Enter)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
-      </span>
-    </div><div class="capture-photos" data-capture-photos ${capturePhotos.length ? "" : "hidden"}>${capturePhotoStrip()}</div><div class="chip-row inline-chip" aria-live="polite"><p id="inline-preview" class="chip" hidden></p></div>
+      </span><div class="capture-photos" data-capture-photos ${capturePhotos.length ? "" : "hidden"}>${capturePhotoStrip()}</div>
+    </div><div class="chip-row inline-chip" aria-live="polite"><p id="inline-preview" class="chip" hidden></p></div>
     <div id="inline-overlap" hidden><p id="inline-overlap-text"></p><button type="button" id="inline-save-overlap">Add anyway</button></div>
     <p id="inline-receipt" class="secondary" role="status">${esc(recentReceipt())}</p>
   </form>`;
@@ -1346,10 +1363,16 @@ function openRowMenu(e) {
     );
     return;
   }
+  // A task's pasted images go to the clipboard with its text.
+  const photoIDs = kind === "task" ? (item.photos || []).map((photo) => photo.id) : [];
   const entries = [
     [
-      "Copy text",
-      async () => (kind !== "note" || !OrbitLocks.isSealed(item) || (await OrbitLocks.unlock())) && api.copy(text),
+      photoIDs.length ? `Copy text and ${photoIDs.length === 1 ? "image" : "images"}` : "Copy text",
+      async () =>
+        (kind !== "note" || !OrbitLocks.isSealed(item) || (await OrbitLocks.unlock())) &&
+        (await api
+          .copy(photoIDs.length ? { text, photos: photoIDs } : text)
+          .catch((error) => showNotice(error.message))),
     ],
   ];
   entries.push([selectedRows.has(`${kind}:${id}`) ? "Deselect item" : "Select item", () => selectRow(kind, id)]);

@@ -4,7 +4,10 @@ let taskScope = "all",
   taskSort = OrbitPlanner.TASK_SORTS.some(([key]) => key === localStorage.getItem("taskSort"))
     ? localStorage.getItem("taskSort")
     : "date",
-  taskSearch = "";
+  taskSearch = "",
+  // Only tasks with this @tag (empty: every task). Kept between launches.
+  taskRule = localStorage.getItem("taskRule") || "";
+const titleTags = (title) => [...OrbitSomedayRules.tagRanges(title || "")].map((range) => range.tag);
 function renderTasks(tasks) {
   const current = today(),
     week = OrbitHabits.weekStartKey(current, weekStart),
@@ -13,6 +16,7 @@ function renderTasks(tasks) {
     const date = taskDate(task);
     return (
       (!selectedList || task.listID === selectedList) &&
+      (!taskRule || titleTags(task.title).includes(taskRule)) &&
       `${task.title} ${task.notes || ""}`.toLowerCase().includes(taskSearch.toLowerCase()) &&
       (taskScope === "all" ||
         (taskScope === "today" && date === current && task.listID !== SOMEDAY) ||
@@ -60,7 +64,8 @@ function renderTasks(tasks) {
     // A category counts finished tasks too ("1 of 2 done"); once all are done it stays, saying so.
     const count = all.length ? `${done} of ${all.length} done` : String(items.length);
     const empty = !items.length && all.length ? `<p class="board-done">All done.</p>` : "";
-    return `<section class="board-col ${color}" data-board-col="${esc(id)}">${sectionLabel(`<span class="list-dot ${color}" aria-hidden="true"></span>${esc(name)}`, count)}${checklist(items)}${empty}${bar}${add}</section>`;
+    const fold = "tasks:" + id;
+    return `<section class="board-col ${color} ${foldedGroups.has(fold) ? "folded" : ""}" data-board-col="${esc(id)}"><div class="section-label"><h2><span class="list-dot ${color}" aria-hidden="true"></span>${esc(name)}</h2><span>${count}</span>${foldButton(fold, name)}</div>${checklist(items)}${empty}${bar}${add}</section>`;
   };
   // A category whose tasks are all done keeps its column (full bar, "All done."), after the busy ones.
   const finished =
@@ -102,6 +107,7 @@ function renderTasks(tasks) {
       taskScope,
     )}
     ${macPicker("task-category", "Task category", [["", "All categories"], ...orderedLists().map((list) => [list.id, list.name]), ...taskGroupLists().map((group) => [group.id, group.name]), [SOMEDAY, "Someday"]], selectedList || "")}
+    ${ruleFilter(tasks)}
     ${macPicker(
       "task-sort",
       "Sort tasks",
@@ -109,6 +115,20 @@ function renderTasks(tasks) {
       taskSort,
     )}<button class="quiet-control" data-new-list>New category</button></div>
     ${groups || '<p class="empty">No tasks in this view.</p>'}<div class="capture-dock">${addField()}</div></div>`;
+}
+/** Filter by @rule: every @tag in your tasks (ruled tags first), shown once there is one. */
+function ruleFilter(tasks) {
+  const ruled = [...new Set(somedayRules().map((rule) => rule.tag))];
+  const found = new Set(tasks.filter((task) => !task.isNote).flatMap((task) => titleTags(task.title)));
+  const tags = [...ruled.filter((tag) => found.has(tag)), ...[...found].filter((tag) => !ruled.includes(tag)).sort()];
+  if (taskRule && !tags.includes(taskRule)) tags.push(taskRule);
+  if (!tags.length) return "";
+  return macPicker(
+    "task-rule",
+    "Filter by @rule",
+    [["", "All @rules"], ...tags.map((tag) => [tag, "@" + tag])],
+    taskRule,
+  );
 }
 function bindTasks() {
   if (!$("#task-scope")) return;
@@ -131,6 +151,11 @@ function bindTasks() {
     },
     "task-category": (value) => {
       selectedList = value || null;
+      render();
+    },
+    "task-rule": (value) => {
+      taskRule = value;
+      localStorage.setItem("taskRule", value);
       render();
     },
     "task-sort": (value) => {

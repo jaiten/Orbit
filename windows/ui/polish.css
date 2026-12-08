@@ -784,7 +784,12 @@ body[data-view="today"] .today-layout {
     translate 0.18s ease;
 }
 :root[data-capture-hidden="true"]
-  .capture-dock:not(:focus-within, :hover, :has(#inline-task-input:not(:placeholder-shown))) {
+  .capture-dock:not(
+    :focus-within,
+    :hover,
+    :has(#inline-task-input:not(:placeholder-shown)),
+    :has(.capture-photos:not([hidden]))
+  ) {
   opacity: 0;
   translate: 0 12px;
 }

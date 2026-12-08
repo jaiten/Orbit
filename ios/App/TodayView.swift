@@ -35,6 +35,8 @@ struct TodayView: View {
     private var sort: String { todaySort == "category" ? "time" : todaySort }
     private var sorts: [(id: String, name: String)] { PlannerLogic.todaySorts.filter { $0.id != "category" } }
     @AppStorage(CategoryExpansion.key) private var expandedCategories = ""
+    /// Sections folded down to their heading (sorted by @rule or category), one "sort:name" per line.
+    @AppStorage("foldedTodayGroups") private var foldedGroups = ""
     @State private var error: String?
     @AppStorage("showOverallProgress") private var showOverall = false
     @State private var day = PlannerLogic.todayDate
@@ -165,6 +167,13 @@ struct TodayView: View {
         return base + " Next up: “" + task.title + "” " + when
     }
 
+    /// Folds or opens a Today section ("sort:name"), remembered on this device.
+    private func toggleFold(_ key: String) {
+        var keys = foldedGroups.split(separator: "\n").map(String.init)
+        if let index = keys.firstIndex(of: key) { keys.remove(at: index) } else { keys.append(key) }
+        foldedGroups = keys.joined(separator: "\n")
+    }
+
     /// The daily heading stays above the plan.
     private var header: some View {
         PageHeader(eyebrow: DateText.long(day), title: "Today",
@@ -197,8 +206,31 @@ struct TodayView: View {
                     Text(emptyDayText(today)).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.vertical, 8).transition(.opacity)
                 }
                 ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-                    if let name = group.name { SectionLabel(title: name, note: "\(group.items.count)").padding(.top, 4) }
-                    checklist(group.items.map { TodayItem(task: $0) }, counts: today.counts)
+                    if let name = group.name {
+                        // A named section (an @rule or a category) folds down to its heading until you get to it.
+                        let key = sort + ":" + name
+                        let folded = foldedGroups.split(separator: "\n").contains { $0 == key }
+                        Button {
+                            withAnimation(reduceMotion ? nil : .orbitFold) { toggleFold(key) }
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(name).font(.subheadline.weight(.semibold))
+                                Spacer()
+                                Text("\(group.items.count)").font(.footnote).foregroundStyle(.secondary)
+                                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                                    .rotationEffect(.degrees(folded ? -90 : 0))
+                            }
+                            .padding(.horizontal, 4).padding(.top, 4).frame(minHeight: 32).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(name + ", \(group.items.count)")
+                        .accessibilityValue(folded ? "Hidden" : "Shown")
+                        .accessibilityHint(folded ? "Shows these tasks" : "Hides these tasks")
+                        .accessibilityAddTraits(.isHeader)
+                        if !folded { checklist(group.items.map { TodayItem(task: $0) }, counts: today.counts).transition(.opacity) }
+                    } else {
+                        checklist(group.items.map { TodayItem(task: $0) }, counts: today.counts)
+                    }
                 }
                 ForEach(filed, id: \.id) { category in
                     let list = categories.first { $0.id == category.id }
