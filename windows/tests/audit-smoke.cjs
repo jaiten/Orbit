@@ -93,7 +93,6 @@ const path = require("node:path");
     await input.fill("");
     await p.locator('[data-page="settings"]').click();
     await p.locator('[data-settings-jump="quick-add-settings"]').click(); // Settings shows one section at a time
-    await p.locator("#open-capture-rules").click();
     await p.locator("#capture-shortcuts").fill("mtg = meeting with the team\nbad line\nMTG = team meeting");
     await p.locator("#capture-shortcuts").dispatchEvent("change");
     await p.waitForFunction(() =>
@@ -205,7 +204,7 @@ const path = require("node:path");
     await deepRow.locator(".rule-tag").click();
     await p.locator("#someday-rule-rows .rule-card.rule-focus").waitFor();
     assert.equal(await p.locator("#someday-rule-rows .rule-card.rule-focus [name='tag']").inputValue(), "remote");
-    assert.equal(await p.evaluate(() => page), "rules");
+    assert.deepEqual(await p.evaluate(() => [page, settingsSection]), ["settings", "quick-add-settings"]);
     // Right-click offers the same, for keyboard and menu users.
     await p.locator('[data-page="today"]').click();
     await deepRow.click({ button: "right" });
@@ -354,7 +353,6 @@ const path = require("node:path");
     assert.ok(Math.abs(timer.endsAt - timer.startedAt - 25 * 60000) < 1000);
     await p.locator('[data-page="settings"]').click();
     await p.locator('[data-settings-jump="quick-add-settings"]').click(); // Settings shows one section at a time
-    await p.locator("#open-capture-rules").click();
     assert.match(await p.locator("#start-timer").textContent(), /25 min/);
 
     // 9. A task's steps show under it on Today with ticks of their own; the last one finishes the task.

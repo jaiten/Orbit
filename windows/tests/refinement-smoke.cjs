@@ -122,24 +122,12 @@ const fs = require("node:fs");
   assert.ok(gearBox.x >= syncBox.x + syncBox.width && Math.abs(gearBox.y - syncBox.y) < 8);
   await p.locator('[data-page="settings"]').click();
   await p.locator('[data-settings-jump="milestone-settings"]').click(); // Settings shows one section at a time
-  // Milestones sit one level down: Settings shows a row that opens them; Back and Escape return.
+  // Milestones show every badge right in their section.
   {
-    const row = p.locator("#open-milestones");
-    assert.match(await row.innerText(), /Milestones[\s\S]*\d+ of \d+ badges/);
-    assert.equal(await p.locator("#milestones, .badge-card").count(), 0);
-    await row.click();
-    assert.equal(await p.locator("h1").innerText(), "Milestones");
+    assert.match(await p.locator("#milestones").innerText(), /things done on \d+ day/);
     assert.ok((await p.locator("#milestones .badge-card").count()) > 0);
-    assert.equal(
-      await p.locator('nav [data-page="settings"].selected, .sidebar-footer [data-page="settings"].selected').count(),
-      1,
-    );
-    await p.getByRole("button", { name: "Back to settings" }).click();
-    assert.equal(await p.locator("h1").innerText(), "Settings");
-    await row.click();
-    assert.equal(await p.locator("h1").innerText(), "Milestones");
-    await p.keyboard.press("Escape");
-    assert.equal(await p.locator("h1").innerText(), "Settings");
+    assert.equal(await p.locator("#milestone-settings").isVisible(), true);
+    assert.equal(await p.locator("#account-settings").isVisible(), false);
   }
   // Three accents to start with; teal waits for its badge.
   await p.locator('[data-settings-jump="appearance-settings"]').click();
@@ -167,7 +155,6 @@ const fs = require("node:fs");
   await p.locator('[data-appearance="dark"]').click();
   assert.equal(await p.locator("html").getAttribute("data-appearance"), "dark");
   await p.locator('[data-settings-jump="account-settings"]').click();
-  await p.getByRole("button", { name: "Account Sign in" }).click();
   await p.locator('#account input[name="email"]').fill("tester@example.com");
   await p.locator('#account input[name="password"]').press("Enter");
   assert.equal(await p.evaluate(() => window.authCalls.length), 0, "Enter still validates the form");
@@ -202,7 +189,6 @@ const fs = require("node:fs");
   await signInCode.waitFor({ state: "hidden" });
   await codeHint.waitFor({ state: "hidden" });
   assert.deepEqual(await p.evaluate(() => window.authCalls.at(-1)), { mode: "verify", email: "tester@example.com" });
-  await p.getByRole("button", { name: "Back to settings" }).click();
   assert.equal(await p.locator("h1").innerText(), "Settings");
   await p.locator('[data-page="today"]').click();
   // Today is always the current day: arrows do not move it and there are no day controls.

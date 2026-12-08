@@ -58,32 +58,21 @@ function learnedProgress(title, exceptID = null) {
   return OrbitPlanner.learnedProgress(title, history, captureRules().progressWords);
 }
 /** Settings row that opens Quick add rules, with a one-line summary of what is set. */
-function captureRulesRow() {
-  const tags = [...new Set(somedayRules().map((rule) => "@" + rule.tag))];
-  const count = Object.keys(captureRules().shortcuts || {}).length;
-  const parts = [
-    tags.length ? tags.slice(0, 3).join(", ") + (tags.length > 3 ? ` +${tags.length - 3}` : "") : "No @rules",
-    count ? `${count} abbreviation${count === 1 ? "" : "s"}` : "",
-  ].filter(Boolean);
-  return `<button class="card account-row" data-open-page="rules" id="open-capture-rules"><span>Quick add rules</span><span class="secondary">${esc(parts.join(", "))}</span></button>`;
-}
-
-/** Settings → Quick add rules: @rules, abbreviations and start & finish words, a page of their own. */
-function renderRulesPage() {
+/** Settings → Quick add: @rules, abbreviations and start & finish words, under the section's own toggles. */
+function rulesBody() {
   const rules = captureRules();
-  return `<button id="rules-back" class="account-back"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h13"/></svg>Back to settings</button><h1>Quick add rules</h1>
-  <section class="settings-block" id="capture-rules">
-    <h2>@rules</h2>
+  return `<div class="settings-sub" id="capture-rules">
+    <h3>@rules</h3>
     ${somedayRulesBlock()}
-  </section>
-  <section class="settings-block">
-    <h2>Abbreviations</h2>
+  </div>
+  <div class="settings-sub">
+    <h3>Abbreviations</h3>
     <label class="settings-stack" for="capture-shortcuts"><span>One per line</span>
       <textarea id="capture-shortcuts" rows="4" spellcheck="false" placeholder="mtg = meeting with the team&#10;gs = grocery shopping #errands&#10;standup = Standup weekdays 9:30am">${esc(shortcutLines(rules.shortcuts))}</textarea></label>
     <p class="secondary">In quick add, the word expands when you type a space after it, on this device and your iPhone. The text can use quick add words like #category, a day or a time.</p>
-  </section>
-  <section class="settings-block">
-    <h2>Start &amp; finish</h2>
+  </div>
+  <div class="settings-sub">
+    <h3>Start &amp; finish</h3>
     <label class="settings-stack" for="progress-rules"><span>Always track start &amp; finish for tasks with these words</span>
       <input id="progress-rules" placeholder="laundry, print, bake" spellcheck="false" value="${esc(rules.progressWords.join(", "))}" /></label>
     <div class="settings-field"><span>Timer when you start</span>${macPicker(
@@ -93,12 +82,11 @@ function renderRulesPage() {
       String(rules.startTimer),
     )}</div>
     <p class="secondary">Orbit also learns: after you track start &amp; finish on a task, similar tasks suggest it, and from the second time on they start with it. Turn it off on one to teach it otherwise. With a timer chosen, starting a task starts a focus timer for that long, here and on your iPhone.</p>
-  </section>`;
+  </div>`;
 }
 function bindCaptureRules() {
-  if ($("#rules-back")) $("#rules-back").onclick = () => void goTo("settings");
   // The @rule draft lives while Quick add rules is open, so a sync redraw keeps what you were typing.
-  if (page !== "rules") somedayDraft = null;
+  if (page !== "settings" || settingsSection !== "quick-add-settings") somedayDraft = null;
   bindSomedayRules();
   const shortcuts = $("#capture-shortcuts");
   if (shortcuts)
@@ -283,7 +271,8 @@ function openSomedayRule(tag) {
   closeRowMenu();
   somedayDraft = null;
   focusRuleTag = tag;
-  void goTo("rules");
+  openSettingsSection("quick-add-settings");
+  void goTo("settings");
 }
 function revealFocusedRule(list) {
   if (!focusRuleTag) return;

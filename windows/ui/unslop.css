@@ -659,3 +659,32 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
 .settings-nav button.selected:is(:hover, :focus, :active) {
   background: color-mix(in srgb, var(--ink, currentColor) 8%, transparent);
 }
+
+/* The app's version sits under the Settings section list. */
+.settings-nav .app-version {
+  margin: 14px 12px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--hair);
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .settings-nav .app-version {
+    flex-basis: 100%;
+    margin: 6px 12px 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+/* Sub-groups inside a section (Quick add's @rules, abbreviations, start & finish). */
+.settings-sub {
+  margin-top: 22px;
+}
+.settings-sub > h3:first-child {
+  margin-top: 0;
+}
+
+/* Windows' title strip is painted in the page colour; the notes list sits above it so its colour runs to the top. */
+:root[data-title-bar="overlay"] body[data-view="lists"] .notes-nav {
+  position: sticky;
+  z-index: 21;
+}

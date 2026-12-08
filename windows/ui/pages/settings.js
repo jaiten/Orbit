@@ -230,7 +230,7 @@ function renderSettings() {
   return `<header class="page-head"><div><div class="eyebrow">Preferences</div><h1>Settings</h1></div></header>
     <div class="settings-split"><nav class="settings-nav" id="settings-nav" aria-label="Settings sections"></nav><div class="settings-pane">
     <section class="settings-block" id="account-settings"><h2>Account</h2>
-      <button class="card account-row" data-open-page="account"><span>Account</span><span class="${state.email ? "secondary" : "account-sign-in"}">${esc(state.email || "Sign in")}</span></button>
+      ${accountBody()}
     </section>
     <section class="settings-block" id="appearance-settings"><h2>Appearance</h2>
       <div class="accent-options segmented" role="group" aria-label="Appearance">${choiceButtons("appearance", appearances, root.appearance)}</div>
@@ -282,8 +282,8 @@ function renderSettings() {
     </section>
     <section class="settings-block" id="quick-add-settings"><h2>Quick add</h2>
       <label class="toggle"><input type="checkbox" id="capture-hidden" ${root.captureHidden === "true" ? "checked" : ""} /> Hide quick add until I type</label>
-      ${captureRulesRow()}
       <div class="settings-field"><span>Quick add from anywhere</span><div id="global-shortcut-wrap"></div></div>
+      ${rulesBody()}
     </section>
     <section class="settings-block" id="calendar-preferences"><h2>Calendar</h2>
       <div class="settings-field"><span>Clock format</span>${macPicker(
@@ -332,7 +332,7 @@ function renderSettings() {
       <p class="secondary">Every keyboard shortcut in Orbit, in one list.</p>
     </section>
     <section class="settings-block" id="milestone-settings"><h2>Milestones</h2>
-      ${milestonesRow()}
+      ${milestonesBody()}
     </section>
     <section class="settings-block" id="data-settings"><h2>Data & Backup</h2>
       <button id="export-backup">Export Everything (JSON)</button><button id="export-csv">Export Tasks (CSV)</button
@@ -351,7 +351,6 @@ function renderSettings() {
       ${isMac ? '<button id="download-mac">Download latest for Mac</button>' : ""}
       <button id="check-updates">Check for updates</button><button id="install-update" hidden>Restart to update</button>
     </section>
-    <p class="secondary app-version">Orbit ${esc(state.version || "")} for ${isMac ? "Mac" : "Windows"}</p>
     </div></div>
   `;
 }
@@ -365,16 +364,18 @@ let settingsSection = "";
 function bindSettingsNav() {
   const nav = $("#settings-nav");
   if (!nav) return;
-  const blocks = [...document.querySelectorAll(".settings-pane .settings-block")].filter((block) =>
+  const blocks = [...document.querySelectorAll(".settings-pane > .settings-block")].filter((block) =>
     block.querySelector("h2"),
   );
   if (!blocks.length) return;
-  nav.innerHTML = blocks
-    .map(
-      (block) =>
-        `<button type="button" role="tab" data-settings-jump="${esc(block.id)}" aria-controls="${esc(block.id)}">${esc(block.querySelector("h2").textContent)}</button>`,
-    )
-    .join("");
+  nav.innerHTML =
+    blocks
+      .map(
+        (block) =>
+          `<button type="button" role="tab" data-settings-jump="${esc(block.id)}" aria-controls="${esc(block.id)}">${esc(block.querySelector("h2").textContent)}</button>`,
+      )
+      .join("") +
+    `<p class="secondary app-version">Orbit ${esc(state.version || "")} for ${isMac ? "Mac" : "Windows"}</p>`;
   nav.setAttribute("role", "tablist");
   nav.setAttribute("aria-orientation", "vertical");
   const show = (id, focus = false) => {
@@ -409,6 +410,8 @@ function bindSettingsNav() {
 }
 
 /** Opens Settings at a section by its block id (e.g. "quick-add-settings"), for links from elsewhere. */
+/** Old page names that now open a Settings section. */
+const SETTINGS_PAGES = { account: "account-settings", rules: "quick-add-settings", milestones: "milestone-settings" };
 function openSettingsSection(id) {
   settingsSection = id;
 }

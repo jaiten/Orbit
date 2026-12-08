@@ -36,18 +36,14 @@ function accountSection() {
   return `<form id="account"><label>Email<input name="email" type="email" autocomplete="email" value="${esc(accountEmail)}" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><div><button class="primary" type="submit" ${disabled}>Sign in</button><button type="button" id="forgot-password">Forgot password?</button><button type="button" id="signup" ${disabled}>Create account</button><button type="button" id="send-sign-in-code">Email me a sign-in code</button></div></form><form id="email-sign-in" hidden><p class="secondary">Check your email for a sign-in code.</p><label>Sign-in code<input name="code" autocomplete="one-time-code" inputmode="numeric" required maxlength="6"></label><button name="verify" class="primary">Sign in with code</button></form><details class="confirmation"><summary>Email confirmation</summary><form id="confirm-account"><label>Confirmation code (if provided)<input name="code" autocomplete="one-time-code" inputmode="numeric" required></label><button class="primary">Confirm account</button><button type="button" id="resend-code">Resend confirmation email</button></form><p class="secondary">Open the newest confirmation email and tap its link, then sign in above. If your email provides a code, enter it here.</p></details>${!state.configured ? '<p class="secondary">Backend setup is still in progress. Everything you add is saved locally.</p>' : ""}`;
 }
 
-function renderAccount() {
-  return `<button id="account-back" class="account-back"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h13"/></svg>Back to settings</button><h1>Account</h1>
-    <section class="settings-block">
-      <h2>Sync</h2>
-      <p id="sync-details">${esc(state.status)}</p>
+/** Settings → Account: sync status, then sign-in or the signed-in account's controls. */
+function accountBody() {
+  return `<p id="sync-details">${esc(state.status)}</p>
       <p class="secondary">Sign in with the same account on your iPhone to sync. Everything is saved on this device first.</p>
-      ${accountSection()}
-    </section>`;
+      ${accountSection()}`;
 }
 
 function bindAccount() {
-  if ($("#account-back")) $("#account-back").onclick = () => void goTo("settings");
   if ($("#change-password")) $("#change-password").onclick = () => openDialog($("#password-editor"));
   if ($("#forgot-password"))
     $("#forgot-password").onclick = () =>

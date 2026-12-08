@@ -21,15 +21,17 @@ function buildPageHTML() {
     history: () => renderHistoryIndex(habits),
     "habit-history": () => renderHabitHistory(habits),
     habits: () => renderHabits(habits),
-    account: renderAccount,
-    rules: renderRulesPage,
-    milestones: renderMilestonesPage,
     review: renderReview,
   };
   return (pages[page] || renderSettings)();
 }
 function render() {
   renderRevision++;
+  // Account, Quick add rules and Milestones live inside their Settings sections now.
+  if (SETTINGS_PAGES[page]) {
+    openSettingsSection(SETTINGS_PAGES[page]);
+    page = "settings";
+  }
   // Keep keyboard focus on the same item across re-renders (Space/Enter toggles it repeatedly).
   const focused = document.activeElement?.closest?.("[data-toggle], [data-habit-toggle]");
   const focusSelector = focused?.dataset.toggle
@@ -37,14 +39,15 @@ function render() {
     : focused?.dataset.habitToggle
       ? `[data-habit-toggle="${focused.dataset.habitToggle}"]`
       : null;
-  // Account and Review are reached from Settings and Today, History from Habits; their parent stays highlighted.
-  const navPage = ["account", "review", "rules", "milestones"].includes(page)
-    ? "settings"
-    : ["history", "habit-history"].includes(page)
-      ? "habits"
-      : page === "note"
-        ? "lists"
-        : page;
+  // Review is reached from Today, History from Habits; their parent stays highlighted.
+  const navPage =
+    page === "review"
+      ? "settings"
+      : ["history", "habit-history"].includes(page)
+        ? "habits"
+        : page === "note"
+          ? "lists"
+          : page;
   document.querySelectorAll("[data-page]").forEach((b) => b.classList.toggle("selected", b.dataset.page === navPage));
   // A new page cross-fades in; the same page re-forms with rows springing to their new places.
   const view =

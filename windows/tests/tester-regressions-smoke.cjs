@@ -53,7 +53,6 @@ const path = require("node:path");
       assert.equal(await p.locator("h1").innerText(), "Settings");
     }
     await p.locator('[data-settings-jump="account-settings"]').click();
-    await p.getByRole("button", { name: "Account Sign in" }).click();
     const signIn = p.locator('#account [type="submit"]');
     for (const button of [signIn, p.locator("#signup"), p.locator("#forgot-password")])
       assert.equal(await button.isDisabled(), true);
