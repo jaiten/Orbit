@@ -689,13 +689,8 @@ function taskRow(t) {
   // An open task with a due date says when it is due ("Due Fri"), in red once it has passed.
   const due = !t.completedAt && !t.isNote ? OrbitPlanner.deadlineLabel(t.deadline, today()) : null;
   const dueChip = due ? `<span class="due-chip due-${due.state}">${esc(due.text)}</span>` : "";
-  const onToday = OrbitPlanner.onDay(planItem(t), today());
   const id = esc(t.id),
     title = esc(t.title);
-  const addToToday =
-    page === "tasks" && !t.completedAt && !onToday
-      ? `<button class="pill today-action" data-today="${id}">Add to Today</button>`
-      : "";
   const tracking = !t.completedAt && t.progressTracking === true;
   const started = tracking && !!t.startedAt;
   const controlLabel = t.completedAt ? "Reopen" : tracking ? (started ? "Finish" : "Start") : "Complete";
@@ -729,7 +724,7 @@ function taskRow(t) {
     <div class="row-line">
       <button class="row-tick" role="checkbox" aria-label="${controlLabel} ${title}" aria-checked="${!!t.completedAt}" data-toggle="${id}">${control}</button
       ><div class="row-main"><button class="row-body" aria-label="Edit ${title}${rulesLabel}" data-rule-label="${rulesLabel}" data-edit="${id}"><span class="row-title">${taskTitleHTML(t.title)}</span>${dueChip}${detail ? `<span class="row-detail">${detail}</span>` : ""}</button
-      >${rowActions(id, title)}</div>${timer}${addToToday}${options}
+      >${rowActions(id, title)}</div>${timer}${options}
     </div>${stepRows(t)}
   </div>`;
 }
@@ -1143,7 +1138,7 @@ function bindTiles() {
   if (clickChecks)
     document.querySelectorAll(".task-row[data-row-menu]").forEach((row) => {
       row.onclick = (event) => {
-        // The row's own controls (tick, title, pencil, delete, timer, Add to Today) handle themselves.
+        // The row's own controls (tick, title, pencil, delete, timer) handle themselves.
         // (Read from the click's own path: the tick it landed on may have been redrawn since.)
         const own = "button, a, input, select, label, summary, [data-picker], .mac-picker";
         if (event.composedPath().some((el) => el instanceof Element && el.matches(own))) return;
@@ -1355,7 +1350,9 @@ function openRowMenu(e) {
     showMenu(
       [
         [`Copy ${selectedRows.size} items`, () => copySelected()],
+        ...selectionTaskEntries(tasks.filter((t) => t && !t.isNote)),
         ...(allTasks ? [[`Merge ${tasks.length} tasks into a group…`, () => openList(null, "tasks", tasks)]] : []),
+        ...selectionDeleteEntry(),
         ["Clear selection", () => (selectedRows.clear(), refreshSelection())],
       ],
       e.clientX || box.left + 24,
@@ -1400,15 +1397,17 @@ function openRowMenu(e) {
         null,
         timerOptions(item).map(([minutes, label]) => [label, () => startTimer(id, Number(minutes))]),
       ]);
-    // Do on…: choose another planned day or file the task in Someday.
+    // Do on…: Today, another day this week, or file the task in Someday.
     if (!item.completedAt) {
-      const days = [1, 2, 3, 4, 5, 6]
+      const days = [0, 1, 2, 3, 4, 5, 6]
         .map((n) => OrbitHabits.addDays(today(), n))
         .filter((day) => day !== taskDate(item))
         .map((day) => [
-          day === tomorrow()
-            ? "Tomorrow"
-            : new Date(day + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" }),
+          day === today()
+            ? "Today"
+            : day === tomorrow()
+              ? "Tomorrow"
+              : new Date(day + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" }),
           () => action(() => saveTasks([OrbitPlanner.moveToDay(item, day)])),
         ]);
       if (item.listID !== SOMEDAY)
@@ -1423,6 +1422,78 @@ function openRowMenu(e) {
   if (kind === "task" || kind === "note") entries.push(["Delete", () => action(() => put("tasks", item, true))]);
   const box = e.currentTarget.getBoundingClientRect();
   showMenu(entries, e.clientX || box.left + 24, e.clientY || box.bottom);
+}
+/**
+ * Right-click on a selection of several tasks: finish or reopen them, give them a day, file them in a
+ * category, or start them, all at once.
+ */
+function selectionTaskEntries(tasks) {
+  if (!tasks.length) return [];
+  const count = (n) => `${n} ${n === 1 ? "task" : "tasks"}`;
+  const open = tasks.filter((t) => !t.completedAt);
+  const save = (change) => {
+    const now = Date.now();
+    return action(() => saveTasks(tasks.map((t) => ({ ...change(t, now), updatedAt: now }))));
+  };
+  const entries = [];
+  if (open.length) entries.push([`Complete ${count(open.length)}`, () => action(() => completeTasks(open))]);
+  else entries.push([`Reopen ${count(tasks.length)}`, () => action(() => completeTasks(tasks))]);
+  if (open.length) {
+    const days = [0, 1, 2, 3, 4, 5, 6]
+      .map((n) => OrbitHabits.addDays(today(), n))
+      .map((day) => [
+        day === today()
+          ? "Today"
+          : day === tomorrow()
+            ? "Tomorrow"
+            : new Date(day + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" }),
+        () => action(() => saveTasks(open.map((t) => OrbitPlanner.moveToDay(t, day)))),
+      ]);
+    days.push(["Someday", () => action(() => saveTasks(open.map((t) => OrbitPlanner.moveToSomeday(t))))]);
+    entries.push(["Do on…", null, days]);
+    const categories = orderedLists("tasks").filter((list) => list.id !== SOMEDAY);
+    entries.push([
+      "Move to category…",
+      null,
+      [
+        ...categories.map((list) => [list.name, () => save((t) => ({ ...t, listID: list.id }))]),
+        ["No category", () => save((t) => ({ ...t, listID: t.listID === SOMEDAY ? SOMEDAY : null }))],
+      ],
+    ]);
+    const unstarted = open.filter((t) => !t.startedAt);
+    if (unstarted.length)
+      entries.push([
+        "Mark in progress",
+        () => action(() => saveTasks(unstarted.map((t) => OrbitPlanner.setProgress(t, true, true)))),
+      ]);
+  }
+  return entries;
+}
+/** Ticks (or reopens) several tasks in turn, as clicking each would. */
+async function completeTasks(tasks) {
+  for (const t of tasks) await toggle(t.id, true);
+}
+/** Deletes every selected task and note (habits stay: they keep their history). */
+function selectionDeleteEntry() {
+  const items = [...selectedRows]
+    .filter((key) => !key.startsWith("habit:"))
+    .map(selectionItem)
+    .filter(Boolean);
+  if (!items.length) return [];
+  return [
+    [
+      `Delete ${items.length} ${items.length === 1 ? "item" : "items"}`,
+      () =>
+        action(async () => {
+          // One change, so one Undo brings them all back.
+          await api.batch(
+            items.map((item) => ({ key: item._key || "tasks/" + item.id, payload: clean(item), deleted: true })),
+          );
+          selectedRows.clear();
+          refreshSelection();
+        }),
+    ],
+  ];
 }
 /**
  * A small menu at (x, y). An entry is [label, run] or [label, null, children]: a submenu that opens on

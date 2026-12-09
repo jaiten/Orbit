@@ -430,10 +430,14 @@ const remove = (folder) => {
     await earlier.waitFor({ state: "detached" });
     await p.locator(`[data-list="00000000-0000-4000-8000-000000000001"]`).click();
     await p.getByRole("heading", { name: "Someday", exact: true }).waitFor();
-    // Add to Today appears when the row is hovered.
+    // Rows have no hover "Add to Today"; right-click → Do on… → Today moves it.
     const somedayRow = p.locator(".task-row").filter({ hasText: "Renew passport" });
     await somedayRow.hover();
-    await somedayRow.getByRole("button", { name: "Add to Today", exact: true }).click();
+    if (await somedayRow.getByRole("button", { name: "Add to Today", exact: true }).count())
+      throw Error("Task rows still offer Add to Today on hover");
+    await somedayRow.getByRole("checkbox", { name: "Complete Renew passport" }).click({ button: "right" });
+    await p.getByRole("menuitem", { name: "Do on…", exact: true }).click();
+    await p.getByRole("menuitem", { name: "Today", exact: true }).click();
     await p.locator('[data-page="today"]').click();
     await p.getByRole("checkbox", { name: "Complete Renew passport", exact: true }).waitFor();
     const someday = await p.evaluate(async () =>

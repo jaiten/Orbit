@@ -811,3 +811,14 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
 .section-label:has(> .fold-button) > h2 {
   margin-right: auto;
 }
+
+/* Calendar's day list: a long task stays at two lines with "…", so the whole day's list fits in view.
+   Opening the task shows all of it. */
+.cal-day .task-row .row-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
