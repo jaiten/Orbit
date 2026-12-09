@@ -717,6 +717,8 @@ struct CategoryGroup<Content: View>: View {
     var listID: UUID? = nil
     /// The day a task added with + gets, unless its text names one: today on Today, none on Tasks.
     var defaultDay: DefaultDay = .today
+    /// A row inside another card (Today's to-dos): no card of its own, just its content clipped.
+    var embedded = false
     @ViewBuilder var content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var adding = false
@@ -814,8 +816,7 @@ struct CategoryGroup<Content: View>: View {
             }
         }
         .environment(\.groupedRows, true)
-        .orbitSurface(radius: CGFloat(DesignTokens.radiusRow))
-        .clipShape(RoundedRectangle(cornerRadius: CGFloat(DesignTokens.radiusRow), style: .continuous))
+        .modifier(CategoryCard(embedded: embedded))
     }
     private func show(_ message: String) {
         UIAccessibility.post(notification: .announcement, argument: message)
@@ -823,6 +824,19 @@ struct CategoryGroup<Content: View>: View {
         Task {
             try? await Task.sleep(for: .seconds(3))
             if receipt == message { withAnimation(reduceMotion ? nil : .orbit) { receipt = nil } }
+        }
+    }
+}
+
+/// A category's own card, or none when it sits inside another card (clipped either way, so its tasks unroll).
+private struct CategoryCard: ViewModifier {
+    let embedded: Bool
+    func body(content: Content) -> some View {
+        if embedded {
+            content.clipped()
+        } else {
+            content.orbitSurface(radius: CGFloat(DesignTokens.radiusRow))
+                .clipShape(RoundedRectangle(cornerRadius: CGFloat(DesignTokens.radiusRow), style: .continuous))
         }
     }
 }

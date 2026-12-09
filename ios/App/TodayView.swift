@@ -205,7 +205,15 @@ struct TodayView: View {
                 if open.isEmpty {
                     Text(emptyDayText(today)).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.vertical, 8).transition(.opacity)
                 }
-                ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                // Category dropdowns are rows of the to-do card (the plain list, or "No @tag" when sorted by
+                // @rule), not cards of their own.
+                let home = max(0, groups.firstIndex { $0.name == nil || $0.name == "No @tag" } ?? 0)
+                if groups.isEmpty && !filed.isEmpty {
+                    todoCard([], counts: today.counts, filed: filed, categories: categories)
+                }
+                ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
+                    let rows = group.items.map { TodayItem(task: $0) }
+                    let withCategories = index == home ? filed : []
                     if let name = group.name {
                         // A named section (an @rule or a category) folds down to its heading until you get to it.
                         let key = sort + ":" + name
@@ -227,30 +235,12 @@ struct TodayView: View {
                         .accessibilityValue(folded ? "Hidden" : "Shown")
                         .accessibilityHint(folded ? "Shows these tasks" : "Hides these tasks")
                         .accessibilityAddTraits(.isHeader)
-                        if !folded { checklist(group.items.map { TodayItem(task: $0) }, counts: today.counts).transition(.opacity) }
+                        if !folded {
+                            todoCard(rows, counts: today.counts, filed: withCategories, categories: categories).transition(.opacity)
+                        }
                     } else {
-                        checklist(group.items.map { TodayItem(task: $0) }, counts: today.counts)
+                        todoCard(rows, counts: today.counts, filed: withCategories, categories: categories)
                     }
-                }
-                ForEach(filed, id: \.id) { category in
-                    let list = categories.first { $0.id == category.id }
-                    CategoryGroup(name: category.name, done: category.done, started: category.started, total: category.total,
-                                  color: list.map { DayTheme.color($0.color) } ?? accent.fill,
-                                  expanded: CategoryExpansion.binding($expandedCategories, id: category.id),
-                                  listID: category.id, defaultDay: .today) {
-                        if category.open.isEmpty {
-                            Text("All done for today.").font(.subheadline).foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 12)
-                        }
-                        ForEach(Array(category.open.enumerated()), id: \.element.id) { index, task in
-                            VStack(spacing: 0) {
-                                if index > 0 { Divider().padding(.leading, 44) }
-                                TaskRow(task: task, tapChecks: true) { editing = task }.equatable()
-                            }.transition(.orbitRow)
-                        }
-                    }
-                    .animation(reduceMotion ? nil : .orbitFold, value: category.open.map(\.id))
-                    .transition(.opacity)
                 }
             }
         case "routine":
@@ -351,6 +341,47 @@ struct TodayView: View {
         .accessibilityLabel("Sort Today")
         .accessibilityValue(sorts.first { $0.id == sort }?.name ?? "By time")
         .accessibilityIdentifier("today-sort")
+    }
+
+    /// Today's to-do card: its tasks, then each category as a dropdown row of the same card.
+    @ViewBuilder private func todoCard(_ items: [TodayItem], counts: [UUID: [String: Int]],
+                                       filed: [(id: UUID, name: String, open: [PlannerTask], done: Int, started: Int, total: Int)], categories: [TaskList]) -> some View {
+        if filed.isEmpty {
+            checklist(items, counts: counts)
+        } else {
+            GroupedRows {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    VStack(spacing: 0) {
+                        if index > 0 { Divider().padding(.leading, 56) }
+                        itemView(item, counts: counts)
+                    }.transition(.orbitRow)
+                }
+                ForEach(Array(filed.enumerated()), id: \.element.id) { index, category in
+                    let list = categories.first { $0.id == category.id }
+                    VStack(spacing: 0) {
+                        if index > 0 || !items.isEmpty { Divider() }
+                        CategoryGroup(name: category.name, done: category.done, started: category.started, total: category.total,
+                                      color: list.map { DayTheme.color($0.color) } ?? accent.fill,
+                                      expanded: CategoryExpansion.binding($expandedCategories, id: category.id),
+                                      listID: category.id, defaultDay: .today, embedded: true) {
+                            if category.open.isEmpty {
+                                Text("All done for today.").font(.subheadline).foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 12)
+                            }
+                            ForEach(Array(category.open.enumerated()), id: \.element.id) { index, task in
+                                VStack(spacing: 0) {
+                                    if index > 0 { Divider().padding(.leading, 44) }
+                                    TaskRow(task: task, tapChecks: true) { editing = task }.equatable()
+                                }.transition(.orbitRow)
+                            }
+                        }
+                        .animation(reduceMotion ? nil : .orbitFold, value: category.open.map(\.id))
+                    }.transition(.opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : .orbitFold, value: items.map(\.id))
+            .transition(.opacity)
+        }
     }
 
     private func checklistSection(_ title: String, note: String = "", items: [TodayItem], counts: [UUID: [String: Int]], empty: String) -> some View {
