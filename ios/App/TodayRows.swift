@@ -18,6 +18,21 @@ extension EnvironmentValues {
     }
 }
 
+/// Rows laid straight on the page (the Tasks list): the page colour behind them, hairlines between, no card.
+private struct FlatRowsKey: EnvironmentKey { static let defaultValue = false }
+/// Rows that say "Today" before a time for a task on today (the Tasks list, where days are mixed).
+private struct ListDatesKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var flatRows: Bool {
+        get { self[FlatRowsKey.self] }
+        set { self[FlatRowsKey.self] = newValue }
+    }
+    var listDates: Bool {
+        get { self[ListDatesKey.self] }
+        set { self[ListDatesKey.self] = newValue }
+    }
+}
+
 /// Rows drawn as board tiles (the Habits page): tick on top, title and detail under it, the last seven days at
 /// the foot, the whole tile tinted in the item's colour.
 private struct BoardTileKey: EnvironmentKey { static let defaultValue = false }
@@ -126,6 +141,8 @@ struct CheckTile: View {
     @Environment(\.orbitAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.groupedRows) private var grouped
+    @Environment(\.flatRows) private var flat
+    @Environment(\.colorScheme) private var scheme
     @AppStorage("compactRows") private var compactRows = false
     @Environment(\.dynamicTypeSize) private var typeSize
     private var rowHeight: CGFloat { compactRows && !typeSize.isAccessibilitySize ? 44 : (grouped ? 50 : 56) }
@@ -150,7 +167,7 @@ struct CheckTile: View {
                 .background { RowHighlight(pressed: pressed) }
                 .background(color.opacity(tint))
                 // Opaque even inside a grouped card, so a row slides and lifts as one solid piece.
-                .background(Color.orbitSurface)
+                .background(flat ? DayTheme.canvas(scheme) : Color.orbitSurface)
         }
         .overlay(shape.strokeBorder(color.opacity(progress == 2 && !grouped ? 0.4 : 0), lineWidth: 1))
         .modifier(RowChrome(enabled: !grouped, shape: shape))
@@ -440,6 +457,7 @@ struct TaskRow: View {
     @Environment(\.orbitAccent) private var accent
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.listDates) private var listDates
     let task: PlannerTask
     var completionDate: Date = .now
     var tapChecks = false
@@ -492,6 +510,7 @@ struct TaskRow: View {
         var parts: [String] = []
         // A task planned for a later day says which day, so Upcoming isn't a list of bare times.
         if task.completedAt == nil, let day = TodayRules.item(task).day, day > PlannerLogic.today { parts.append(Self.dayLabel(day)) }
+        else if listDates, task.completedAt == nil, TodayRules.item(task).day == PlannerLogic.today { parts.append("Today") }
         if task.hasTime, let date = task.dueDate { parts.append(date.formatted(date: .omitted, time: .shortened)) }
         if !task.subtasks.isEmpty { parts.append("\(task.subtasks.filter(\.completed).count)/\(task.subtasks.count) steps") }
         let rule = task.nextOccurrenceID == nil ? RepeatRules.label(rule: task.repeats, every: task.repeatEvery) : ""
@@ -782,6 +801,9 @@ struct CategoryGroup<Content: View>: View {
     var embedded = false
     /// With it, touching and holding the header offers Ungroup: the tasks stay, out of the category.
     var ungroup: (() -> Void)? = nil
+    /// The Tasks list's look: a plain header on the page (a dot in the category's colour, its name, how many are
+    /// open), the whole header folding it, and its rows straight on the page with hairlines between.
+    var flat = false
     @State private var confirmingUngroup = false
     @ViewBuilder var content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -802,6 +824,59 @@ struct CategoryGroup<Content: View>: View {
     }
     private func toggle() { withAnimation(reduceMotion ? nil : .orbitFold) { expanded.toggle(); if !expanded { adding = false } } }
     var body: some View {
+        if flat { flatBody } else { cardBody }
+    }
+    private var open: Int { total - done }
+    private var flatBody: some View {
+        VStack(spacing: 0) {
+            Button(action: toggle) {
+                HStack(spacing: 10) {
+                    Circle().fill(color).frame(width: 10, height: 10)
+                    Text(name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(total == 0 ? "" : open == 0 ? "Done" : "\(open)")
+                        .font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
+                    Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(expanded ? 0 : -90))
+                }.padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+                .sensoryFeedback(.selection, trigger: expanded)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(name)
+                .accessibilityValue(accessibilityValue)
+                .accessibilityHint(expanded ? "Hides its tasks" : "Shows its tasks")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("category-group")
+                .modifier(headerMenu)
+            if expanded {
+                VStack(spacing: 0) {
+                    content
+                    if adding, let listID {
+                        if total > 0 { Divider().padding(.leading, 44) }
+                        CategoryAddRow(name: name, listID: listID, defaultDay: defaultDay, color: color, close: {
+                            withAnimation(reduceMotion ? nil : .orbitFold) { adding = false }
+                        }, report: show).transition(.opacity)
+                    }
+                    if let receipt {
+                        Label { Text(receipt).foregroundStyle(.secondary) } icon: { Image(systemName: "checkmark").foregroundStyle(color) }
+                            .font(.footnote.weight(.medium))
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 10)
+                            .accessibilityIdentifier("category-add-receipt").transition(.opacity)
+                    }
+                }.transition(.opacity).zIndex(-1)
+            }
+        }
+        .environment(\.groupedRows, true)
+        .environment(\.flatRows, true)
+        .clipped()
+    }
+    private var headerMenu: CategoryHeaderMenu {
+        CategoryHeaderMenu(name: name, canAdd: listID != nil, ungroup: ungroup, confirming: $confirmingUngroup) {
+            withAnimation(reduceMotion ? nil : .orbitFold) { expanded = true; adding = true }
+        }
+    }
+    private var cardBody: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Button(action: toggle) {
@@ -908,6 +983,27 @@ struct CategoryGroup<Content: View>: View {
 }
 
 /// A category's own card, or none when it sits inside another card (clipped either way, so its tasks unroll).
+/// Touch and hold a category header: add a task to it, or ungroup it (its tasks stay, out of the category).
+struct CategoryHeaderMenu: ViewModifier {
+    let name: String
+    let canAdd: Bool
+    let ungroup: (() -> Void)?
+    @Binding var confirming: Bool
+    let add: () -> Void
+    func body(content: Content) -> some View {
+        content
+            .contextMenu {
+                if canAdd { Button("Add a Task", systemImage: "plus", action: add) }
+                if ungroup != nil { Button("Ungroup", systemImage: "rectangle.stack.badge.minus") { confirming = true } }
+            }
+            .confirmationDialog("Ungroup \(name)?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Ungroup") { ungroup?() }
+            } message: {
+                Text("Its tasks stay where they are, out of \(name), and the category is removed.")
+            }
+    }
+}
+
 private struct CategoryCard: ViewModifier {
     let embedded: Bool
     func body(content: Content) -> some View {

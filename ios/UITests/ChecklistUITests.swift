@@ -203,6 +203,33 @@ final class ChecklistUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.exists)
     }
 
+    func testVoiceCaptureTurnsSpeechIntoTasks() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        // The words play as if heard; the screen is the real one.
+        app.launchArguments = ["--ui-testing", "--keep-capture-open", "-voiceTranscript",
+                               "Um I need to do laundry tonight then call the dentist tomorrow at 9 am"]
+        app.launch()
+        let mic = app.buttons["voice-capture"]
+        XCTAssertTrue(mic.waitForExistence(timeout: 15)); mic.tap()
+        XCTAssertTrue(app.staticTexts["Listening…"].waitForExistence(timeout: 5))
+        let cards = app.descendants(matching: .any).matching(identifier: "voice-card")
+        let two = NSPredicate(format: "count == 2")
+        expectation(for: two, evaluatedWith: cards); waitForExpectations(timeout: 10)
+        XCTAssertTrue(cards.element(boundBy: 0).label.contains("Do laundry"), cards.element(boundBy: 0).label)
+        XCTAssertTrue(cards.element(boundBy: 1).label.contains("Call the dentist"), cards.element(boundBy: 1).label)
+        XCTAssertTrue(cards.element(boundBy: 1).label.contains("Tomorrow"), cards.element(boundBy: 1).label)
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "Voice capture"; shot.lifetime = .keepAlways; add(shot)
+        app.buttons["voice-pause"].tap()
+        XCTAssertTrue(app.staticTexts["Paused"].waitForExistence(timeout: 5))
+        app.buttons["voice-done"].tap()
+        XCTAssertTrue(app.buttons["Complete Do laundry"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["voice-done"].exists)
+        selectTab("Tasks", in: app)
+        XCTAssertTrue(app.staticTexts["Call the dentist"].waitForExistence(timeout: 5))
+        let tasks = XCTAttachment(screenshot: app.screenshot()); tasks.name = "Tasks list"; tasks.lifetime = .keepAlways; add(tasks)
+    }
+
     func testDoOnCanMoveTaskToSomeday() {
         continueAfterFailure = false
         let app = XCUIApplication()

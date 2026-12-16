@@ -17,7 +17,12 @@ const remove = (folder) => {
   const options = {
     executablePath: packagedApp || require("electron"),
     args: packagedApp ? [] : [path.resolve(__dirname, "..")],
-    env: { ...process.env, ORBIT_TEST_DATA: folder },
+    // Voice capture plays these words as if heard (voice.cjs); the panel and saving are the real ones.
+    env: {
+      ...process.env,
+      ORBIT_TEST_DATA: folder,
+      ORBIT_VOICE_SCRIPT: "Um I need to water the plants then email Sam tomorrow at 9 am",
+    },
   };
   let app;
   try {
@@ -97,6 +102,26 @@ const remove = (folder) => {
       throw Error("Inline draft did not clear");
     await editOnToday("Inline walk");
     await p.getByRole("button", { name: "Delete", exact: true }).click();
+    // Voice capture: each thing said becomes a card; the check adds them all, and Esc leaves without adding.
+    await p.getByRole("button", { name: "Speak tasks", exact: true }).click();
+    const voice = p.getByRole("dialog", { name: "Voice capture" });
+    await voice.locator("[data-voice-card]").nth(1).waitFor();
+    if ((await voice.locator("[data-voice-card]").count()) !== 2) throw Error("Voice capture didn't make two tasks");
+    await voice
+      .locator("[data-voice-card]", { hasText: "Email Sam" })
+      .getByText(/Tomorrow/)
+      .waitFor();
+    await voice.getByRole("button", { name: "Add 2 tasks", exact: true }).click();
+    await voice.waitFor({ state: "hidden" });
+    await p.getByRole("checkbox", { name: "Complete Water the plants", exact: true }).waitFor();
+    const emailed = await p.evaluate(async () =>
+      (await window.orbit.read()).records.find((r) => r.key.startsWith("tasks/") && r.payload.title === "Email Sam"),
+    );
+    if (!emailed?.payload.hasTime) throw Error("Voice capture lost the time on Email Sam");
+    await p.getByRole("button", { name: "Speak tasks", exact: true }).click();
+    await voice.locator("[data-voice-card]").first().waitFor();
+    await p.keyboard.press("Escape");
+    await voice.waitFor({ state: "hidden" });
     const weekly = "22222222-2222-4222-8222-222222222222";
     await p.evaluate(async (id) => {
       const now = new Date(),

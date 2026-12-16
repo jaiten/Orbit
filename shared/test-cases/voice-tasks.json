@@ -1,0 +1,71 @@
+{
+  "about": "Voice capture turns what was said into one or more tasks before quick add reads each one. Sentences, and joining words between tasks (then, also, and then, and also, plus, after that, next task, new task), start a new task. Openers like 'I need to' or 'remind me to' and fillers like 'um' are dropped, 'p.m.' becomes 'pm', and the first letter is capitalised. A category the person already has is picked up when named at the end ('in Work', 'for home', 'to my Errands list') or at the start ('For work, …'); 'to' and 'on' need 'list' or 'category' after the name. Mirrors ios/Shared/VoiceTasks.swift and windows/ui/voice-tasks.js.",
+  "cases": [
+    {
+      "name": "one task",
+      "transcript": "Do laundry today at 10 p.m.",
+      "categories": [],
+      "expect": [["Do laundry today at 10 pm", null]]
+    },
+    {
+      "name": "sentences are tasks",
+      "transcript": "Call the dentist tomorrow. Buy milk and eggs.",
+      "categories": [],
+      "expect": [["Call the dentist tomorrow", null], ["Buy milk and eggs", null]]
+    },
+    {
+      "name": "joining words split tasks but plain and does not",
+      "transcript": "pick up bread and butter then email Sam also book a haircut on Friday",
+      "categories": [],
+      "expect": [["Pick up bread and butter", null], ["Email Sam", null], ["Book a haircut on Friday", null]]
+    },
+    {
+      "name": "openers and fillers are dropped",
+      "transcript": "Um I need to fix the keyboard and then remind me to charge my toothbrush tonight",
+      "categories": [],
+      "expect": [["Fix the keyboard", null], ["Charge my toothbrush tonight", null]]
+    },
+    {
+      "name": "category named at the end",
+      "transcript": "Update portfolio in work. Do laundry for home tonight",
+      "categories": ["Work", "Home"],
+      "expect": [["Update portfolio", "Work"], ["Do laundry tonight", "Home"]]
+    },
+    {
+      "name": "category with list after it",
+      "transcript": "Add batteries to my errands list",
+      "categories": ["Errands"],
+      "expect": [["Add batteries", "Errands"]]
+    },
+    {
+      "name": "to without list is not a category",
+      "transcript": "Drive to work at 9",
+      "categories": ["Work"],
+      "expect": [["Drive to work at 9", null]]
+    },
+    {
+      "name": "category named first",
+      "transcript": "For work, send the invoice by Friday",
+      "categories": ["Work"],
+      "expect": [["Send the invoice by Friday", "Work"]]
+    },
+    {
+      "name": "unknown category stays in the title",
+      "transcript": "Plan trip for Japan",
+      "categories": ["Work"],
+      "expect": [["Plan trip for Japan", null]]
+    },
+    {
+      "name": "longest category name wins",
+      "transcript": "Water plants in home garden",
+      "categories": ["Home", "Home garden"],
+      "expect": [["Water plants", "Home garden"]]
+    },
+    {
+      "name": "empty pieces are dropped",
+      "transcript": "  Okay. So. Then buy stamps.  ",
+      "categories": [],
+      "expect": [["Buy stamps", null]]
+    }
+  ]
+}

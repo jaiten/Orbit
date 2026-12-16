@@ -847,3 +847,321 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
   line-clamp: none;
   overflow: visible;
 }
+
+/* Tasks: tabs on top for which tasks show, then one quiet list. Each section's header is a dot in its
+   category's colour, its name and how many are open; clicking the header folds it. Rows sit on the page with
+   hairlines between, no card. */
+.scope-tabs {
+  display: flex;
+  gap: 2px;
+  max-width: 460px;
+  margin: 4px 0 14px;
+  padding: 2px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.scope-tabs > button {
+  flex: 1;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+}
+.scope-tabs > button:hover {
+  color: var(--ink);
+}
+.scope-tabs > button[aria-selected="true"] {
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--list-bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+.scope-tabs > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 720px;
+}
+.list-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.list-section > .section-label {
+  margin: 0;
+  padding: 6px 4px 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+.list-section > .section-label:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.list-section > .section-label h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.list-section > .section-label .list-dot {
+  width: 10px;
+  height: 10px;
+}
+.list-section.plain > .section-label .list-dot {
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.list-section > .section-label > span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.list-section > .check-list {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+.list-section > .check-list > .row:first-child::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 44px;
+  right: 0;
+  height: 0.5px;
+  background: var(--hair);
+  pointer-events: none;
+}
+.list-section > .check-list > .row {
+  border-radius: 8px;
+}
+.list-section.folded > :is(.check-list, .board-done, .board-add) {
+  display: none;
+}
+.list-section > .board-add {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0 36px;
+  padding: 4px 6px;
+  font-size: 13px;
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+}
+.list-section > .board-add .ui-icon {
+  width: 14px;
+  height: 14px;
+}
+.list-section > .board-add:hover {
+  color: var(--ink);
+}
+.list-section > .board-done {
+  padding: 6px 44px;
+}
+
+/* Voice capture: a warm panel over the bottom of the page. Each task appears as a card while you talk, with
+   the category and day Orbit picked up; pause, the waveform and the check sit along the bottom. */
+.voice-panel {
+  position: fixed;
+  z-index: 40;
+  left: calc(var(--sidebar-width, 0px) + (100vw - var(--sidebar-width, 0px)) / 2);
+  bottom: 24px;
+  width: min(620px, calc(100vw - var(--sidebar-width, 0px) - 48px));
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  padding: 16px;
+  border-radius: 22px;
+  background: radial-gradient(circle at 70% 30%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 60%),
+    radial-gradient(circle at 12% 90%, color-mix(in srgb, var(--honey) 14%, transparent), transparent 55%),
+    light-dark(#fbf5f0, #2a2421);
+  box-shadow:
+    0 0 0 1px light-dark(#eadfd6, #3a322d),
+    0 18px 44px rgb(120 60 40 / 0.16);
+  animation: voice-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.voice-panel[hidden] {
+  display: none;
+}
+@keyframes voice-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+.voice-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(46vh, 380px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.voice-cards:empty {
+  display: none;
+}
+.voice-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 10px 12px 14px;
+  border-radius: 14px;
+  background: var(--list-bg);
+  box-shadow: 0 4px 14px rgb(120 60 40 / 0.08);
+  animation: voice-in 200ms ease-out;
+}
+.voice-card .voice-tick {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px dashed color-mix(in srgb, var(--muted) 70%, transparent);
+}
+.voice-card .voice-body {
+  flex: 1;
+  min-width: 0;
+}
+.voice-card .voice-title {
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.voice-card .voice-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.voice-card .voice-meta .list-dot {
+  width: 7px;
+  height: 7px;
+}
+.voice-card .voice-category {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.voice-card .voice-when {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-weight: 500;
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.voice-card .voice-drop {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+}
+.voice-card .voice-drop:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.voice-card .voice-drop .ui-icon {
+  width: 14px;
+  height: 14px;
+}
+.voice-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.voice-cards:not(:empty) + .voice-bar {
+  margin-top: 14px;
+}
+.voice-pause,
+.voice-done {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: none;
+}
+.voice-pause {
+  width: 40px;
+  height: 40px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.voice-pause .ui-icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+.voice-done {
+  width: 44px;
+  height: 44px;
+  color: #fff;
+  background: var(--accent-button);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.voice-done:disabled {
+  opacity: 0.4;
+  box-shadow: none;
+}
+.voice-done .ui-icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2.6;
+}
+.voice-pause:focus-visible,
+.voice-done:focus-visible,
+.voice-drop:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.voice-status {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.voice-status strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.voice-status span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.voice-wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+}
+.voice-wave > i {
+  width: 3px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: height 90ms ease-out;
+}
+.voice-panel.paused .voice-wave > i {
+  opacity: 0.25;
+}

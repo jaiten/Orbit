@@ -233,10 +233,10 @@ const fs = require("node:fs");
   await p.locator("#inline-task-input").press("Enter");
   await p.locator('[data-page="tasks"]').click();
   await p.getByRole("button", { name: "Complete Visit Japan", exact: true }).waitFor();
-  await p.getByRole("combobox", { name: "Show tasks" }).click();
-  assert.equal((await p.locator("#task-scope-options").innerText()).includes("✓"), false);
-  assert.equal(await p.locator("#task-scope-options [aria-selected=true]").innerText(), "All tasks");
-  await p.getByRole("option", { name: "Someday", exact: true }).click();
+  // Tabs on top pick which tasks show.
+  assert.equal(await p.getByRole("tab", { selected: true }).innerText(), "All");
+  await p.getByRole("tab", { name: "Someday", exact: true }).click();
+  assert.equal(await p.getByRole("tab", { selected: true }).innerText(), "Someday");
   await p.getByRole("button", { name: "Complete Visit Japan", exact: true }).waitFor();
   const taskRow = p.locator(".task-row").filter({ hasText: "Visit Japan" });
   await taskRow.hover();

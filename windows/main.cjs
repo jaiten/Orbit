@@ -47,6 +47,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { pathToFileURL } = require("node:url");
 const { Store } = require("./store.cjs");
+const { VoiceListener } = require("./voice.cjs");
 const { Sync } = require("./sync.cjs");
 const { TodayLayoutSync } = require("./today-layout.cjs");
 const { runMigrations } = require("./migrations.cjs");
@@ -426,6 +427,12 @@ app.whenReady().then(async () => {
       updateOptions.onChange(updates.snapshot());
     };
   }
+  // Voice capture: one listener for the window, its reports sent straight to the page.
+  const voice = new VoiceListener({
+    send: (message) => !window.isDestroyed() && window.webContents.send("voice", message),
+  });
+  window.on("closed", () => voice.stop());
+  handle("voice", (command) => (command === "start" ? voice.start() : voice.command(command)));
   handle("dictate", async () => {
     if (!isWindows) throw Error("Use your system dictation shortcut in the task field.");
     if (!window.isFocused()) throw Error("Focus Orbit before starting voice typing.");

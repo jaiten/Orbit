@@ -226,26 +226,23 @@ struct TasksView: View {
     @AppStorage("compactRows") private var compactRows = false
     @Query(sort: \PlannerTask.sortOrder) private var tasks: [PlannerTask]
     @Query(sort: \TaskList.sortOrder) private var lists: [TaskList]
-    @State private var scope = "All tasks"
+    @State private var scope = "All"
+    @State private var searching = false
+    @FocusState private var searchFocused: Bool
     @State private var search = ""
     @State private var editing: PlannerTask?
     @State private var managing = false
     @State private var showCompleted = false
     @State private var collapsedCategories: Set<String> = []
-    /// A category tile tapped on the board: the list below shows only that category. Tap it again for all.
-    @State private var focusCategory: UUID?
     @AppStorage(CategoryExpansion.key) private var expandedCategories = ""
     @Environment(\.orbitAccent) private var accent
     private var visible: [PlannerTask] {
         let today = PlannerLogic.today
-        let interval = Calendar.current.dateInterval(of: .weekOfYear, for: PlannerLogic.todayDate)!
-        let start = PlannerLogic.dayKey(interval.start), end = PlannerLogic.dayKey(interval.end)
         return tasks.filter { task in
             guard !task.note, search.isEmpty || task.title.localizedCaseInsensitiveContains(search) || task.notes.localizedCaseInsensitiveContains(search) else { return false }
             switch scope {
             case "Today": return task.listID != TodayRules.somedayID && (task.day == today || (task.completedAt == nil && (task.day ?? "9999") < today))
-            case "This week": return task.listID != TodayRules.somedayID && (task.day ?? "") >= start && (task.day ?? "9999") < end
-            case "Future": return task.listID != TodayRules.somedayID && (task.day ?? "") > today
+            case "Upcoming": return task.listID != TodayRules.somedayID && (task.day ?? "") > today
             case "Someday": return task.day == nil || task.listID == TodayRules.somedayID
             default: return true
             }
@@ -259,43 +256,34 @@ struct TasksView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     PageHeader(eyebrow: "", title: "Tasks") {
-                        Button { managing = true } label: { Label("Categories", systemImage: "folder").font(.body).frame(minHeight: 44).fixedSize(horizontal: true, vertical: false) }
-                    }
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("Search tasks", text: $search).textInputAutocapitalization(.never)
-                    }.padding(.horizontal, 14).frame(minHeight: 44).orbitSurface(radius: CGFloat(DesignTokens.radiusInput))
-                    // A plain menu in the text colour, like Today's "By time": the accent stays for today.
-                    Menu {
-                        Picker("Show tasks", selection: $scope) {
-                            ForEach(["All tasks", "Today", "This week", "Future", "Someday"], id: \.self) { Text($0) }
-                        }
-                    } label: {
                         HStack(spacing: 4) {
-                            Text(scope)
-                            Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Color.secondary)
-                        }.font(.subheadline.weight(.medium)).foregroundStyle(Color.primary)
-                            .padding(.horizontal, 12).frame(minHeight: 36)
-                            .orbitSurface(radius: 10)
-                    }.tint(.primary).accessibilityLabel("Show tasks").accessibilityValue(scope)
+                            Button {
+                                withAnimation(reduceMotion ? nil : .orbitFold) { searching.toggle() }
+                                if searching { searchFocused = true } else { search = "" }
+                            } label: {
+                                Image(systemName: searching ? "xmark" : "magnifyingglass").font(.body.weight(.medium))
+                                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                            }.accessibilityLabel(searching ? "Close search" : "Search tasks")
+                            Button { managing = true } label: {
+                                Image(systemName: "folder").font(.body.weight(.medium)).frame(width: 44, height: 44).contentShape(Rectangle())
+                            }.accessibilityLabel("Categories")
+                        }.foregroundStyle(.primary)
+                    }
+                    // Tabs on top: which tasks the page shows. The accent stays for today, so they are plain.
+                    Picker("Show tasks", selection: $scope) {
+                        ForEach(["All", "Today", "Upcoming", "Someday"], id: \.self) { Text($0) }
+                    }.pickerStyle(.segmented).accessibilityIdentifier("tasks-scope")
+                    if searching {
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                            TextField("Search tasks", text: $search).textInputAutocapitalization(.never).focused($searchFocused)
+                        }.padding(.horizontal, 14).frame(minHeight: 44).orbitSurface(radius: CGFloat(DesignTokens.radiusInput))
+                            .transition(.opacity)
+                    }
                     if visible.isEmpty { ContentUnavailableView("No tasks in this view", systemImage: "checklist") }
                     let allGroups = PlannerLogic.categoryGroups(visible, categories: categories.map { ($0.id, $0.name) },
-                                                                includeEmpty: scope == "All tasks" && search.isEmpty)
-                    // The board: a tinted tile per category with a ring for how much is done. Tiles pick which category
-                    // to show, so with only one there is nothing to pick and the tile would repeat the list below.
-                    if allGroups.count > 1 && search.isEmpty {
-                        LazyVGrid(columns: HabitsView.boardColumns(typeSize), spacing: 12) {
-                            ForEach(allGroups, id: \.id) { group in
-                                let list = categories.first { $0.id == group.id }
-                                CategoryTile(name: group.name, open: group.open.count, done: group.done, total: group.total,
-                                             color: list.map { DayTheme.color($0.color) } ?? accent.fill,
-                                             selected: focusCategory == group.id) {
-                                    withAnimation(reduceMotion ? nil : .orbitFold) { focusCategory = focusCategory == group.id ? nil : group.id }
-                                }
-                            }
-                        }
-                    }
-                    let focused = search.isEmpty ? focusCategory.flatMap { id in allGroups.contains { $0.id == id } ? id : nil } : nil
+                                                                includeEmpty: scope == "All" && search.isEmpty)
+                    let focused: UUID? = nil
                     let open = visible.filter { $0.completedAt == nil && (focused == nil || $0.listID == focused) }
                     // Someday tasks whose @rule is on today are listed apart, above Someday.
                     let active = SomedayRules.activeTags(on: PlannerLogic.todayDate, rules: SomedayRules.rules, bridge: CalendarBridge.shared)
@@ -313,14 +301,14 @@ struct TasksView: View {
                                       color: list.map { DayTheme.color($0.color) } ?? accent.fill,
                                       expanded: search.isEmpty ? CategoryExpansion.binding($expandedCategories, id: group.id) : .constant(true),
                                       listID: group.id, defaultDay: captureDay,
-                                      ungroup: list.map { list in { try? Mutations.ungroup(list, context: context) } }) {
+                                      ungroup: list.map { list in { try? Mutations.ungroup(list, context: context) } }, flat: true) {
                             if group.open.isEmpty && group.total > 0 {
                                 Text("All done.").font(.subheadline).foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 12)
                             }
                             ForEach(Array(group.open.enumerated()), id: \.element.id) { index, task in
                                 VStack(spacing: 0) {
-                                    if index > 0 { Divider().padding(.leading, 44) }
+                                    Divider().padding(.leading, 46)
                                     TaskRow(task: task) { editing = task }.equatable()
                                 }.transition(.orbitRow)
                             }
@@ -337,6 +325,7 @@ struct TasksView: View {
                 .padding(.horizontal, CGFloat(DesignTokens.screenPadding)).padding(.bottom, CGFloat(DesignTokens.spaceSection))
                 .frame(maxWidth: 760).frame(maxWidth: .infinity)
             }
+            .environment(\.listDates, true)
             .captureDock(scheme) { InlineCapture(defaultDay: captureDay) }
             .background(DayTheme.canvas(scheme))
             .navigationTitle("Tasks").toolbar(.hidden, for: .navigationBar)
@@ -347,7 +336,7 @@ struct TasksView: View {
     private var categories: [TaskList] { lists.filter(\.isUserCategory) }
     /// The day new tasks get on this page: none for All tasks and Someday, tomorrow for Future, else today.
     private var captureDay: DefaultDay {
-        scope == "Someday" || scope == "All tasks" ? .undated : scope == "Future" ? .day(HabitRules.addDays(PlannerLogic.today, 1)) : .today
+        scope == "Someday" || scope == "All" ? .undated : scope == "Upcoming" ? .day(HabitRules.addDays(PlannerLogic.today, 1)) : .today
     }
     /// Tasks filed in a category that no longer exists (or in a note section) count as uncategorized,
     /// so nothing disappears from this page.
@@ -369,18 +358,20 @@ struct TasksView: View {
         }.padding(.top, CGFloat(DesignTokens.spaceS))
             .animation(reduceMotion ? nil : .orbitFold, value: items.map(\.id))
     }
+    /// Showing today, Someday, Today and Upcoming: the same plain header as a category (no colour of its own).
     @ViewBuilder private func category(_ name: String, id: String, items: [PlannerTask]) -> some View {
         if !items.isEmpty {
-            DisclosureGroup(isExpanded: Binding(get: { !collapsedCategories.contains(id) || !search.isEmpty }, set: { expanded in
-                if expanded { collapsedCategories.remove(id) } else { collapsedCategories.insert(id) }
-            })) {
-                rows(items)
-            } label: {
-                HStack(spacing: 6) {
-                    Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                    Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-                }.accessibilityElement(children: .combine)
-            }.tint(.secondary)
+            CategoryGroup(name: name, done: 0, total: items.count, color: Color.secondary.opacity(0.45),
+                          expanded: Binding(get: { !collapsedCategories.contains(id) || !search.isEmpty }, set: { expanded in
+                              if expanded { collapsedCategories.remove(id) } else { collapsedCategories.insert(id) }
+                          }), flat: true) {
+                ForEach(items) { task in
+                    VStack(spacing: 0) {
+                        Divider().padding(.leading, 46)
+                        TaskRow(task: task) { editing = task }.equatable()
+                    }.transition(.orbitRow)
+                }
+            }.animation(reduceMotion ? nil : .orbitFold, value: items.map(\.id))
         }
     }
 }

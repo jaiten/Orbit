@@ -176,7 +176,9 @@ struct InlineCapture: View {
                                      placeholder: notesOnly ? "Write a note" : habitsOnly ? "Add a habit" : "Add a task, like gym tomorrow 6pm",
                                      minimumHeight: noteCard ? 110 : 44, maximumLines: noteCard ? 10 : 6, allowsNewlines: noteCard,
                                      textStyle: noteCard ? .body : .title3) { save() }
-                    DictationButton(text: $text).frame(height: lineHeight)
+                    // Notes take dictation into the text; tasks and habits open voice capture, which reads each one.
+                    if notesOnly || noteCard { DictationButton(text: $text).frame(height: lineHeight) }
+                    else { VoiceButton(defaultDay: defaultDay, listID: listID).frame(height: lineHeight) }
                     if !notesOnly && !noteCard {
                         Button { options = true } label: { Image(systemName: "calendar").font(.system(size: 20)).foregroundStyle(Color(DesignTokens.muted)).frame(width: 44, height: lineHeight) }
                             .accessibilityLabel("Task options").accessibilityHint("Choose a date or list before adding")

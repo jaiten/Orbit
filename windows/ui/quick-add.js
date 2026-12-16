@@ -508,6 +508,8 @@ function bindInlineCapture() {
   };
   preview();
   $("#inline-dictate").onclick = async () => {
+    // Tasks and habits: voice capture, which reads each thing said. A note being written: system dictation.
+    if (!OrbitNotes.isNote(input.value)) return openVoice();
     input.focus();
     if (isMac) {
       showNotice("Press the microphone key or your macOS Dictation shortcut, then review your draft.");

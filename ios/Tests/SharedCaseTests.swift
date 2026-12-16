@@ -51,6 +51,14 @@ final class SharedCaseTests: XCTestCase {
         }
     }
 
+    func testVoiceTaskCases() throws {
+        for row in try Self.cases("voice-tasks") {
+            let spoken = VoiceTasks.split(row["transcript"] as! String, categories: row["categories"] as! [String])
+            let expect = (row["expect"] as! [[Any]]).map { VoiceTasks.Spoken(text: $0[0] as! String, category: $0[1] as? String) }
+            XCTAssertEqual(spoken, expect, row["name"] as! String)
+        }
+    }
+
     func testCategorySuggestionCases() throws {
         for row in try Self.cases("category-suggestions") {
             let history = (row["history"] as! [[Any]]).map { (title: $0[0] as! String, category: $0[1] as? String) }

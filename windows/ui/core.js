@@ -623,7 +623,7 @@ function addField(placeholder = "Add a task, like gym tomorrow 6pm") {
   return `<form id="inline-add-form" class="inline-capture ${asNote ? "note-form" : ""}">
     <div class="add-field">${captureNoteHead(asNote)}<textarea id="inline-task-input" aria-label="New task" placeholder="${esc(placeholder)}" maxlength="5000" autocomplete="off" spellcheck="true" rows="1">${esc(inlineDraft)}</textarea>
       <span class="capture-tools">
-        <button type="button" class="icon-button" id="inline-dictate" aria-label="Dictate task" title="${isMac ? "Use macOS Dictation" : "Voice typing (Win+H)"}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button
+        <button type="button" class="icon-button" id="inline-dictate" aria-label="Speak tasks" title="Speak tasks"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button
         ><button type="button" class="icon-button" data-quick-add aria-label="Task options" title="Date, time and section"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></button
         ><button type="submit" class="icon-button capture-submit" aria-label="Add a task" title="Add (Enter)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </span><div class="capture-photos" data-capture-photos ${capturePhotos.length ? "" : "hidden"}>${capturePhotoStrip()}</div>

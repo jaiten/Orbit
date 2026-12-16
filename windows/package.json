@@ -97,7 +97,9 @@
               "orbit"
             ]
           }
-        ]
+        ],
+        "NSMicrophoneUsageDescription": "Orbit listens while voice capture is open, to turn what you say into tasks.",
+        "NSSpeechRecognitionUsageDescription": "Orbit turns what you say into tasks. Recognition stays on your Mac where it can."
       }
     }
   }

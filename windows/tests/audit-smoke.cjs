@@ -461,7 +461,7 @@ const path = require("node:path");
     assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("openTaskGroups")).length), 1);
     // The Tasks page shows it as a category column, like any other.
     await p.locator('[data-page="tasks"]').click();
-    const tasksGroup = p.locator("#content .board-col", { hasText: "Chores" });
+    const tasksGroup = p.locator("#content .list-section", { hasText: "Chores" });
     await tasksGroup.locator('[data-row-menu="task:sort-b"]').waitFor();
     await p.locator('[data-page="today"]').click();
     // + on a group adds tasks straight into it; the field stays for the next one and Escape puts it away.

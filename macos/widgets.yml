@@ -29,9 +29,25 @@ targets:
     sources:
       - WidgetBridge
       - Widgets/Exchange.swift
+  OrbitSpeech:
+    type: tool
+    platform: macOS
+    sources:
+      - Speech
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.orbit.planner.speech
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+    info:
+      path: .build/SpeechInfo.plist
+      properties:
+        CFBundleIdentifier: com.orbit.planner.speech
+        NSMicrophoneUsageDescription: Orbit listens while voice capture is open, to turn what you say into tasks.
+        NSSpeechRecognitionUsageDescription: Orbit turns what you say into tasks. Recognition stays on your Mac where it can.
 schemes:
   OrbitMacWidgets:
     build:
       targets:
         OrbitWidgets: all
         OrbitWidgetBridge: all
+        OrbitSpeech: all

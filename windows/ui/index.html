@@ -138,6 +138,22 @@
           ><button id="clear-selection">Done</button>
         </div>
         <div id="shortcut-hint" role="status" hidden></div>
+        <section id="voice-panel" class="voice-panel" role="dialog" aria-label="Voice capture" hidden>
+          <ul id="voice-cards" class="voice-cards" aria-live="polite"></ul>
+          <div class="voice-bar">
+            <button type="button" id="voice-pause" class="voice-pause" aria-label="Pause">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12" /></svg>
+            </button>
+            <div class="voice-status">
+              <strong id="voice-heading">Listening…</strong>
+              <span id="voice-hint">Say everything you need to get done. Esc to cancel.</span>
+            </div>
+            <div id="voice-wave" class="voice-wave" aria-hidden="true"></div>
+            <button type="button" id="voice-done" class="voice-done" aria-label="Add tasks" disabled>
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7" /></svg>
+            </button>
+          </div>
+        </section>
       </div>
     </main>
     <dialog id="quick-add-dialog" class="quick-add-dialog">
@@ -409,6 +425,7 @@
     <script src="core.js"></script>
     <script src="someday-rules.js"></script>
     <script src="capture-rules.js"></script>
+    <script src="voice-tasks.js"></script>
     <script src="notes-password.js"></script>
     <script src="locks.js"></script>
     <script src="rewards-ui.js"></script>
@@ -427,6 +444,7 @@
     <script src="dialogs.js"></script>
     <script src="date-picker.js"></script>
     <script src="quick-add.js"></script>
+    <script src="voice.js"></script>
     <script src="onboarding.js"></script>
     <script src="nav-order.js"></script>
     <script src="shortcuts.js"></script>
