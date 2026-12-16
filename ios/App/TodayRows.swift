@@ -131,11 +131,13 @@ struct CheckTile: View {
     private var rowHeight: CGFloat { compactRows && !typeSize.isAccessibilitySize ? 44 : (grouped ? 50 : 56) }
     /// A finger is down on the title; the whole row shows it, as rows do in iOS lists.
     @State private var pressed = false
-    /// A long title cut off at two lines shows "More" under it, which opens it in place (no editor).
+    /// A long title cut off at two lines opens in place (no editor) on its first tap; VoiceOver reads it whole.
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var expanded = false
     @State private var fullTitleHeight: CGFloat = 0
     @State private var shownTitleHeight: CGFloat = 0
     private var titleCut: Bool { fullTitleHeight > shownTitleHeight + 1 }
+    private var foldsTitle: Bool { !boardTile && !typeSize.isAccessibilitySize }
     private var radius: CGFloat { boardTile ? 18 : grouped ? 0 : DayTheme.rowRadius }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
     /// Rows stay neutral; only a task in progress carries a tint of its colour. Board tiles are tinted throughout.
@@ -192,17 +194,17 @@ struct CheckTile: View {
                     .accessibilityHint(tapChecks ? "Checks it off. Swipe right or touch and hold to edit." : "")
                     .accessibilityValue(subtitle).accessibilityIdentifier("checklist-title")
                     .modifier(RuleTagActions(tags: ruleTags, open: openRule))
-                    // A long title folds to two lines. A small chevron in the row's bottom-right corner (on top of
-                    // the row, taking no room, so the title never re-wraps around it) shows the rest.
-                    .overlay(alignment: .bottomTrailing) {
-                        if !boardTile && !typeSize.isAccessibilitySize && (expanded || titleCut) {
+                    // A long title folds to two lines; tapping it shows the rest. The chevron's whole column (the
+                    // row's full height at its right edge) folds it again, well away from the check circle.
+                    .overlay(alignment: .trailing) {
+                        if foldsTitle && (expanded || titleCut) {
                             Button {
                                 withAnimation(reduceMotion ? nil : .orbitFold) { expanded.toggle() }
                             } label: {
                                 Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
                                     .rotationEffect(.degrees(expanded ? 180 : 0)).foregroundStyle(.tertiary)
-                                    .frame(width: 30, height: 26, alignment: .bottomTrailing)
-                                    .padding(.trailing, 2).padding(.bottom, 6).contentShape(Rectangle())
+                                    .frame(width: 44, alignment: .bottomTrailing).padding(.trailing, 4).padding(.bottom, 12)
+                                    .frame(maxHeight: .infinity, alignment: .bottom).contentShape(Rectangle())
                             }.buttonStyle(.plain)
                                 .accessibilityLabel((expanded ? "Show less of " : "Show all of ") + title)
                                 .accessibilityIdentifier("title-more")
@@ -325,6 +327,11 @@ struct CheckTile: View {
     private var splitsDetail: Bool { accessory != nil && !typeSize.isAccessibilitySize }
     private func titleTap(_ swipe: SwipeRowState) {
         if swipe.takesTap() { return }
+        // A cut-off title opens up first, so reaching for the rest of it never checks it off or opens the editor.
+        if foldsTitle && titleCut && !expanded && !voiceOver {
+            withAnimation(reduceMotion ? nil : .orbitFold) { expanded = true }
+            return
+        }
         if tapChecks { if allowsToggle { toggle() } } else { edit() }
     }
 
