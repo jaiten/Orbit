@@ -264,7 +264,9 @@ const remove = (folder) => {
     // A repeating task from an older device becomes a habit with the same ID.
     const original = await p.evaluate(async () => {
       const s = await window.orbit.read();
-      return s.records.find((r) => r.key.startsWith("tasks/") && !r.deleted);
+      return s.records.find(
+        (r) => r.key.startsWith("tasks/") && !r.deleted && r.payload.title === "Read for twenty minutes",
+      );
     });
     await p.evaluate(async (r) => {
       await window.orbit.put(r.key, { ...r.payload, recurrenceRule: "FREQ=DAILY" });
