@@ -192,6 +192,22 @@ struct CheckTile: View {
                     .accessibilityHint(tapChecks ? "Checks it off. Swipe right or touch and hold to edit." : "")
                     .accessibilityValue(subtitle).accessibilityIdentifier("checklist-title")
                     .modifier(RuleTagActions(tags: ruleTags, open: openRule))
+                    // A long title folds to two lines. A small chevron in the row's bottom-right corner (on top of
+                    // the row, taking no room, so the title never re-wraps around it) shows the rest.
+                    .overlay(alignment: .bottomTrailing) {
+                        if !boardTile && !typeSize.isAccessibilitySize && (expanded || titleCut) {
+                            Button {
+                                withAnimation(reduceMotion ? nil : .orbitFold) { expanded.toggle() }
+                            } label: {
+                                Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
+                                    .rotationEffect(.degrees(expanded ? 180 : 0)).foregroundStyle(.tertiary)
+                                    .frame(width: 30, height: 26, alignment: .bottomTrailing)
+                                    .padding(.trailing, 2).padding(.bottom, 6).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                                .accessibilityLabel((expanded ? "Show less of " : "Show all of ") + title)
+                                .accessibilityIdentifier("title-more")
+                        }
+                    }
                 if !progressOptions.isEmpty {
                     Menu {
                         ForEach(progressOptions, id: \.title) { option in Button(option.title, action: option.action) }
@@ -213,16 +229,6 @@ struct CheckTile: View {
                         }.buttonStyle(RowPress(pressed: $pressed)).accessibilityHidden(true)
                     }
                 }
-            }
-            if !boardTile && !typeSize.isAccessibilitySize && (expanded || titleCut) {
-                Button {
-                    withAnimation(reduceMotion ? nil : .orbitFold) { expanded.toggle() }
-                } label: {
-                    Text(expanded ? "Less" : "More").font(.footnote.weight(.semibold)).foregroundStyle(accent.text)
-                        .padding(.vertical, 4).padding(.trailing, 12).contentShape(Rectangle())
-                }.buttonStyle(.plain).padding(.leading, 46).padding(.top, -6).padding(.bottom, 4)
-                    .accessibilityLabel((expanded ? "Show less of " : "Show all of ") + title)
-                    .accessibilityIdentifier("title-more")
             }
             if !moves.isEmpty {
                 ViewThatFits(in: .horizontal) {
