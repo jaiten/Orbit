@@ -40,12 +40,10 @@ function renderTasks(tasks) {
       ? OrbitPlanner.ruleGroups(sorted, somedayRules(), (title) =>
           [...OrbitSomedayRules.tagRanges(title)].map((range) => range.tag),
         )
-      : OrbitPlanner.taskGroups(entries, [...orderedLists("tasks"), ...taskGroupLists()], current).map((group) => ({
+      : OrbitPlanner.taskGroups(entries, orderedLists("tasks"), current).map((group) => ({
           ...group,
           items: group.items.map((entry) => entry.task),
         }));
-  // Merged groups show as on Today: one row with a progress ring that opens to show their tasks.
-  const taskGroupsByID = new Map(taskGroupLists().map((group) => [group.id, group]));
   // A board: each group is a column tinted in its category's colour, with a bar for how much of it is done.
   // The bar comes after the list in the markup (CSS shows it under the heading) so the list keeps its heading as
   // its previous sibling, which names it for the row animations (motion.js rowGroup).
@@ -81,11 +79,7 @@ function renderTasks(tasks) {
   const columns = [...grouped, ...finished]
     .filter(({ id }) => id !== "completed")
     .sort((a, b) => (a.id === "someday") - (b.id === "someday"))
-    .map(({ id, name, items: tasks }) =>
-      taskGroupsByID.has(id)
-        ? `<section class="board-col board-group">${groupCards([taskGroupsByID.get(id)], sorted)}</section>`
-        : column(id, name, tasks),
-    )
+    .map(({ id, name, items: tasks }) => column(id, name, tasks))
     .join("");
   const completed = grouped.find(({ id }) => id === "completed");
   const groups =
@@ -106,7 +100,7 @@ function renderTasks(tasks) {
       ],
       taskScope,
     )}
-    ${macPicker("task-category", "Task category", [["", "All categories"], ...orderedLists().map((list) => [list.id, list.name]), ...taskGroupLists().map((group) => [group.id, group.name]), [SOMEDAY, "Someday"]], selectedList || "")}
+    ${macPicker("task-category", "Task category", [["", "All categories"], ...orderedLists().map((list) => [list.id, list.name]), [SOMEDAY, "Someday"]], selectedList || "")}
     ${ruleFilter(tasks)}
     ${macPicker(
       "task-sort",

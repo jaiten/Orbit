@@ -53,7 +53,7 @@ final class SharedCaseTests: XCTestCase {
 
     func testCategorySuggestionCases() throws {
         for row in try Self.cases("category-suggestions") {
-            let history = (row["history"] as! [[String]]).map { (title: $0[0], category: $0[1]) }
+            let history = (row["history"] as! [[Any]]).map { (title: $0[0] as! String, category: $0[1] as? String) }
             XCTAssertEqual(CategorySuggestion.suggest(row["title"] as! String, history: history), row["expect"] as? String, row["name"] as! String)
         }
     }

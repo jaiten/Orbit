@@ -36,7 +36,7 @@ const path = require("node:path");
           else data.records[i] = record;
         },
         batch: async (changes) => {
-          for (const { key, payload } of changes) await window.orbit.put(key, payload);
+          for (const { key, payload, deleted } of changes) await window.orbit.put(key, payload, deleted);
         },
       };
     });
@@ -424,8 +424,8 @@ const path = require("node:path");
     await p.waitForFunction(() => rows("calendars").find((c) => c.id === "work")?.shown === false);
     await p.locator("#calendar-dropdown[open] summary", { hasText: /\d+ of \d+ shown/ }).waitFor();
 
-    // 12. Selecting tasks and right-clicking one merges them into a group, asking for its name. The group is
-    // a dropdown on Today whose ring shows progress, and it stays out of the sidebar's task categories.
+    // 12. Selecting tasks and right-clicking one merges them into a category, asking for its name. Like every
+    // category it is a dropdown on Today whose ring shows progress, and it is in the sidebar's task categories.
     await p.locator('[data-page="today"]').click();
     for (const id of ["sort-a", "sort-b"]) {
       await p.locator(`[data-row-menu="task:${id}"]`).click({ button: "right" });
@@ -433,16 +433,16 @@ const path = require("node:path");
     }
     await p.locator("#selection-count", { hasText: "2 selected" }).waitFor();
     await p.locator('[data-row-menu="task:sort-b"]').click({ button: "right" });
-    await p.getByRole("menuitem", { name: "Merge 2 tasks into a group…" }).click();
-    await p.locator("#list-editor-title", { hasText: "Merge 2 Tasks into a Group" }).waitFor();
+    await p.getByRole("menuitem", { name: "Merge 2 tasks into a category…" }).click();
+    await p.locator("#list-editor-title", { hasText: "Merge 2 Tasks into a Category" }).waitFor();
     await p.locator("#list-form [name=name]").fill("Chores");
     await p.locator("#list-form button.primary", { hasText: "Merge" }).click();
     await p.waitForFunction(() => {
-      const chores = rows("lists").find((l) => l.name === "Chores" && l.kind === "group");
+      const chores = rows("lists").find((l) => l.name === "Chores" && l.kind === "tasks");
       return chores && ["sort-a", "sort-b"].every((id) => rows("tasks").find((t) => t.id === id)?.listID === chores.id);
     });
     assert.equal(await p.locator("#selection-bar").isHidden(), true);
-    assert.equal(await p.locator("#sidebar-lists", { hasText: "Chores" }).count(), 0);
+    await p.locator("#sidebar-lists", { hasText: "Chores" }).waitFor();
     const chores = p.locator(".today-group", { hasText: "Chores" });
     await chores.locator("summary", { hasText: "0 of 2 done" }).waitFor();
     assert.equal(await chores.evaluate((d) => d.open), false);
@@ -459,11 +459,9 @@ const path = require("node:path");
     await chores.locator("summary", { hasText: "1 of 2 done, 1 in progress" }).waitFor();
     assert.equal(await chores.locator(".group-ring-fill").getAttribute("stroke-dasharray"), "75 100");
     assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("openTaskGroups")).length), 1);
-    // The Tasks page shows the group the same way, and its filter lists it.
+    // The Tasks page shows it as a category column, like any other.
     await p.locator('[data-page="tasks"]').click();
-    const tasksGroup = p.locator("#content .today-group", { hasText: "Chores" });
-    await tasksGroup.locator("summary", { hasText: "1 of 2 done, 1 in progress" }).waitFor();
-    assert.equal(await tasksGroup.evaluate((d) => d.open), true, "open on Today, so open here too");
+    const tasksGroup = p.locator("#content .board-col", { hasText: "Chores" });
     await tasksGroup.locator('[data-row-menu="task:sort-b"]').waitFor();
     await p.locator('[data-page="today"]').click();
     // + on a group adds tasks straight into it; the field stays for the next one and Escape puts it away.
@@ -487,6 +485,22 @@ const path = require("node:path");
     await chores.locator("summary", { hasText: "1 of 3 done" }).waitFor();
     await p.keyboard.press("Escape");
     assert.equal(await chores.locator(".group-add-form").count(), 0);
+    // Right-click a task in it: Remove from Chores takes it out, and Move to category… puts it back.
+    await chores.locator('[data-row-menu="task:sort-b"]').click({ button: "right" });
+    await p.getByRole("menuitem", { name: "Remove from Chores" }).click();
+    await p.waitForFunction(() => rows("tasks").find((t) => t.id === "sort-b")?.listID == null);
+    await p.locator('[data-row-menu="task:sort-b"]').first().click({ button: "right" });
+    await p.getByRole("menuitem", { name: "Move to category…" }).hover();
+    await p.getByRole("menuitem", { name: "Chores", exact: true }).click();
+    await p.waitForFunction(() => rows("tasks").find((t) => t.id === "sort-b")?.listID);
+    // Right-click its heading: Ungroup keeps the tasks, out of it, and removes the category.
+    await chores.locator(":scope > summary").click({ button: "right" });
+    await p.getByRole("menuitem", { name: "Ungroup" }).click();
+    await p.waitForFunction(
+      () =>
+        !rows("lists").some((l) => l.name === "Chores") && rows("tasks").find((t) => t.id === "sort-b")?.listID == null,
+    );
+    assert.equal(await p.locator(".today-group", { hasText: "Chores" }).count(), 0);
     // Long sidebar names stay on one line, cut off with "…".
     await p.evaluate(async () => {
       await window.orbit.put("lists/long", {
@@ -504,7 +518,7 @@ const path = require("node:path");
     assert.ok((await longName.boundingBox()).height < 24);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps, Today sort, calendar dropdown, merge into group, adding to a group with +, one-line sidebar names",
+      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps, Today sort, calendar dropdown, merge into a category, adding to it with +, remove from it and ungroup, one-line sidebar names",
     );
   } finally {
     await browser.close();

@@ -223,6 +223,8 @@ const remove = (folder) => {
       .getByRole("checkbox", { name: "Log Morning walk", exact: true })
       .getByText("0 of 1", { exact: true })
       .waitFor();
+    // Filed in Personal, it sits in that category's dropdown on Today.
+    await p.locator(".today-group", { hasText: "Personal" }).evaluate((group) => (group.open = true));
     await editOnToday("Read for twenty minutes");
     await p.getByRole("button", { name: "Make it a habit", exact: true }).click();
     // A queued scroll from layout must not close the newly opened context menu.

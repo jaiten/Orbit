@@ -118,6 +118,10 @@ struct CheckTile: View {
     var weekLevels: [Double] = []
     /// On a board tile: the habit's streak ("5 days in a row"), shown as a flame chip from 2 up.
     var streak: (count: Int, unit: String)? = nil
+    /// While rows are selected (RowSelection): whether this one is, and how a tap picks or drops it. Nil
+    /// means nothing is selected, and taps do what they always do.
+    var selected: Bool? = nil
+    var select: () -> Void = {}
     @Environment(\.boardTile) private var boardTile
     @Environment(\.orbitAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -127,6 +131,11 @@ struct CheckTile: View {
     private var rowHeight: CGFloat { compactRows && !typeSize.isAccessibilitySize ? 44 : (grouped ? 50 : 56) }
     /// A finger is down on the title; the whole row shows it, as rows do in iOS lists.
     @State private var pressed = false
+    /// A long title cut off at two lines shows "More" under it, which opens it in place (no editor).
+    @State private var expanded = false
+    @State private var fullTitleHeight: CGFloat = 0
+    @State private var shownTitleHeight: CGFloat = 0
+    private var titleCut: Bool { fullTitleHeight > shownTitleHeight + 1 }
     private var radius: CGFloat { boardTile ? 18 : grouped ? 0 : DayTheme.rowRadius }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
     /// Rows stay neutral; only a task in progress carries a tint of its colour. Board tiles are tinted throughout.
@@ -143,6 +152,23 @@ struct CheckTile: View {
         }
         .overlay(shape.strokeBorder(color.opacity(progress == 2 && !grouped ? 0.4 : 0), lineWidth: 1))
         .modifier(RowChrome(enabled: !grouped, shape: shape))
+        // Selecting: a tap anywhere on the row picks or drops it, and a ring or tick at the leading edge says which.
+        .overlay {
+            if let selected {
+                Button(action: select) {
+                    ZStack(alignment: boardTile ? .topLeading : .leading) {
+                        color.opacity(selected ? 0.10 : 0)
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 22, weight: .regular))
+                            .foregroundStyle(selected ? AnyShapeStyle(accent.fill) : AnyShapeStyle(.tertiary))
+                            .background(Circle().fill(Color.orbitSurface).padding(2))
+                            .padding(boardTile ? 12 : 0).padding(.leading, boardTile ? 0 : 12)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityLabel(title).accessibilityValue(selected ? "Selected" : "Not selected")
+                    .accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier("row-select")
+            }
+        }
         // Touch and hold lifts the row as a card of its own, with the text exactly where it was.
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: boardTile ? 18 : DayTheme.rowRadius, style: .continuous))
         .animation(reduceMotion ? nil : .orbit, value: progress)
@@ -187,6 +213,16 @@ struct CheckTile: View {
                         }.buttonStyle(RowPress(pressed: $pressed)).accessibilityHidden(true)
                     }
                 }
+            }
+            if !boardTile && !typeSize.isAccessibilitySize && (expanded || titleCut) {
+                Button {
+                    withAnimation(reduceMotion ? nil : .orbitFold) { expanded.toggle() }
+                } label: {
+                    Text(expanded ? "Less" : "More").font(.footnote.weight(.semibold)).foregroundStyle(accent.text)
+                        .padding(.vertical, 4).padding(.trailing, 12).contentShape(Rectangle())
+                }.buttonStyle(.plain).padding(.leading, 46).padding(.top, -6).padding(.bottom, 4)
+                    .accessibilityLabel((expanded ? "Show less of " : "Show all of ") + title)
+                    .accessibilityIdentifier("title-more")
             }
             if !moves.isEmpty {
                 ViewThatFits(in: .horizontal) {
@@ -339,7 +375,13 @@ struct CheckTile: View {
     private var titleText: some View {
         titleContent.font(.body).foregroundStyle(struck ?? done ? .secondary : .primary)
             .strikethrough(struck ?? done, color: .secondary)
-            .lineLimit(typeSize.isAccessibilitySize ? nil : 2).fixedSize(horizontal: false, vertical: true)
+            .lineLimit(typeSize.isAccessibilitySize || expanded ? nil : 2).fixedSize(horizontal: false, vertical: true)
+            // The whole title measured at the same width, hidden: taller than what shows means it is cut off.
+            .background(alignment: .topLeading) {
+                titleContent.font(.body).fixedSize(horizontal: false, vertical: true).hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullTitleHeight = $0 }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownTitleHeight = $0 }
             .animation(reduceMotion ? nil : .orbit, value: struck ?? done)
             .tint(accent.text)
             .environment(\.openURL, OpenURLAction { url in
@@ -466,11 +508,14 @@ struct TaskRow: View {
         // relationships then (subtasks) traps in SwiftData, so draw nothing.
         if task.isDeleted || task.modelContext == nil { EmptyView() } else { row }
     }
+    @ObservedObject private var selection = RowSelection.shared
     private var row: some View {
         CheckTile(title: task.title, subtitle: subtitle, done: done, color: accent.fill,
                   completionLabel: completionLabel,
                   toggle: toggle, edit: edit, remove: remove, moves: moves, icon: ItemIcons.suggested(for: task.title), progress: progress, progressOptions: progressOptions, badge: dueBadge, tapChecks: tapChecks,
-                  ruleTags: ruleTags, openRule: { RuleLink.shared.open($0) }, steps: steps)
+                  ruleTags: ruleTags, openRule: { RuleLink.shared.open($0) }, steps: steps,
+                  selected: selection.active ? selection.tasks.contains(task.id) : nil,
+                  select: { withAnimation(.orbit) { selection.toggle(task: task.id) } })
             .modifier(TaskActions(task: task, edit: edit, ruleTags: ruleTags)).modifier(MutationErrorModifier(error: $error))
             .sensoryFeedback(.impact(weight: .light), trigger: feedback)
             .sensoryFeedback(.impact(weight: .medium), trigger: startedFeedback)
@@ -544,6 +589,7 @@ struct TaskRow: View {
 }
 
 struct HabitRow: View {
+    @ObservedObject private var selection = RowSelection.shared
     @Environment(\.modelContext) private var context
     @Environment(\.boardTile) private var boardTile
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -627,7 +673,9 @@ struct HabitRow: View {
         CheckTile(title: habit.title, subtitle: PlannerLogic.detail(habit, counts: counts, at: date), done: checked, color: DayTheme.color(habit.color),
                   completionLabel: (checked ? "Undo " : "Log ") + habit.title,
                   toggle: toggle, edit: edit, remove: remove, met: finished, icon: slipped ? "xmark.circle" : ItemIcons.symbol(habit.icon, title: habit.title), iconTint: DayTheme.color(habit.color), allowsToggle: canLog, accessory: accessory, struck: finished, tapChecks: tapChecks, fill: fill,
-                  weekLevels: boardTile ? weekLevels : [], streak: boardTile ? streak : nil)
+                  weekLevels: boardTile ? weekLevels : [], streak: boardTile ? streak : nil,
+                  selected: selection.active ? selection.habits.contains(habit.id) : nil,
+                  select: { withAnimation(.orbit) { selection.toggle(habit: habit.id) } })
             .animation(reduceMotion ? nil : .orbit, value: fill)
             .modifier(HabitActions(habit: habit, edit: edit, slipped: slipped, todayCount: isToday && !habit.isAvoid ? todayCount : 0))
             .modifier(MutationErrorModifier(error: $error))
@@ -719,6 +767,9 @@ struct CategoryGroup<Content: View>: View {
     var defaultDay: DefaultDay = .today
     /// A row inside another card (Today's to-dos): no card of its own, just its content clipped.
     var embedded = false
+    /// With it, touching and holding the header offers Ungroup: the tasks stay, out of the category.
+    var ungroup: (() -> Void)? = nil
+    @State private var confirmingUngroup = false
     @ViewBuilder var content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var adding = false
@@ -773,6 +824,21 @@ struct CategoryGroup<Content: View>: View {
                     .accessibilityHint(expanded ? "Hides its tasks" : "Shows its tasks")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityIdentifier("category-group")
+                    .contextMenu {
+                        if listID != nil {
+                            Button("Add a Task", systemImage: "plus") {
+                                withAnimation(reduceMotion ? nil : .orbitFold) { expanded = true; adding = true }
+                            }
+                        }
+                        if ungroup != nil {
+                            Button("Ungroup", systemImage: "rectangle.stack.badge.minus") { confirmingUngroup = true }
+                        }
+                    }
+                    .confirmationDialog("Ungroup \(name)?", isPresented: $confirmingUngroup, titleVisibility: .visible) {
+                        Button("Ungroup") { ungroup?() }
+                    } message: {
+                        Text("Its tasks stay where they are, out of \(name), and the category is removed.")
+                    }
                 if listID != nil {
                     // Opens the category with a field at the bottom, ready to type.
                     Button {

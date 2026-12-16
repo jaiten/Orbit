@@ -80,6 +80,7 @@ function render() {
     if (page === "settings") void checkForUpdates();
   }
   applyFills();
+  markLongTitles();
   refreshMacWidgets();
   if (keptScroll && (scrollY !== keptScroll.y || scrollX !== keptScroll.x)) window.scrollTo(keptScroll.x, keptScroll.y);
   if (before) settleRows(before);

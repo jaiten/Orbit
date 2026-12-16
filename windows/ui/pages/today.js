@@ -411,6 +411,23 @@ function bindGroupCards() {
         if (field && document.activeElement !== field && !field.value.trim()) close();
       }, 150);
   });
+  // Right-click a category's dropdown: rename it, or ungroup it (its tasks stay, out of it).
+  document.querySelectorAll("[data-merged-group] > summary").forEach(
+    (summary) =>
+      (summary.oncontextmenu = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const id = summary.parentElement.dataset.mergedGroup;
+        showMenu(
+          [
+            ["Add a task", () => summary.querySelector("[data-group-add]")?.click()],
+            ["Ungroup", () => ungroupCategory(id)],
+          ],
+          e.clientX,
+          e.clientY,
+        );
+      }),
+  );
   document.querySelectorAll("[data-merged-group]").forEach(
     (group) =>
       (group.ontoggle = () => {

@@ -239,9 +239,10 @@ function suggestedCategory(result, listID = quickContext.listID) {
   if (result.kind !== "task" || result.someday || result.list || listID || !result.title) return null;
   const categories = taskCategories();
   const known = new Set(categories.map((c) => c.id));
+  // Tasks with no category count too, so a word they share as often never files the task.
   const history = rows("tasks")
-    .filter((t) => !t.isNote && known.has(t.listID))
-    .map((t) => ({ title: t.title, category: t.listID }));
+    .filter((t) => !t.isNote && !t.deleted && (!t.listID || known.has(t.listID)))
+    .map((t) => ({ title: t.title, category: known.has(t.listID) ? t.listID : null }));
   const id = OrbitPlanner.suggestCategory(result.title, history);
   return categories.find((c) => c.id === id) || null;
 }

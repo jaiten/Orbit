@@ -17,6 +17,7 @@ struct TaskActions: ViewModifier {
         // A short menu, so the lifted row hardly moves: the everyday actions first, the rest in two groups.
         content.contextMenu {
             if let edit { Button("Edit", systemImage: "pencil", action: edit) }
+            Button("Select", systemImage: "checkmark.circle") { withAnimation(.orbit) { RowSelection.shared.toggle(task: task.id) } }
             ForEach(ruleTags, id: \.self) { tag in
                 Button("Open @\(tag) Rule", systemImage: "at") { RuleLink.shared.open(tag) }
             }
@@ -32,7 +33,7 @@ struct TaskActions: ViewModifier {
                 }
             }
             if !task.note {
-                Menu("Add to Category", systemImage: "folder") {
+                Menu("Move to Category", systemImage: "folder") {
                     CategoryMenuItems(task: task, pick: { list in
                         move {
                             try Mutations.file([task], in: list?.id, context: context)
@@ -90,11 +91,12 @@ struct TaskActions: ViewModifier {
     }
     /// Tomorrow and the five days after it, leaving out the day the task is already on.
     private var laterDays: [Date] {
-        (1...6).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: PlannerLogic.todayDate) }
+        (0...6).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: PlannerLogic.todayDate) }
             .filter { PlannerLogic.dayKey($0) != task.day }
     }
     private func dayName(_ day: Date) -> String {
-        Calendar.current.isDate(day, inSameDayAs: Calendar.current.date(byAdding: .day, value: 1, to: PlannerLogic.todayDate) ?? .distantPast)
+        if Calendar.current.isDate(day, inSameDayAs: PlannerLogic.todayDate) { return "Today" }
+        return Calendar.current.isDate(day, inSameDayAs: Calendar.current.date(byAdding: .day, value: 1, to: PlannerLogic.todayDate) ?? .distantPast)
             ? "Tomorrow" : day.formatted(.dateTime.weekday(.wide))
     }
     /// A timer means the task is under way.
@@ -136,6 +138,7 @@ struct HabitActions: ViewModifier {
     @State private var error: String?
     func body(content: Content) -> some View {
         content.contextMenu {
+            Button("Select", systemImage: "checkmark.circle") { withAnimation(.orbit) { RowSelection.shared.toggle(habit: habit.id) } }
             if habit.isAvoid {
                 if slipped { Button("Take Back Today's Slip", systemImage: "arrow.uturn.backward") { mark(false) } }
                 else { Button("I Slipped Today", systemImage: "xmark.circle") { mark(true) } }
@@ -173,7 +176,7 @@ struct HabitActions: ViewModifier {
     }
 }
 
-/// The categories in a task's Add to Category menu, read only when the menu opens (not for every row).
+/// The categories in a task's Move to Category menu, read only when the menu opens (not for every row).
 private struct CategoryMenuItems: View {
     @Query(sort: \TaskList.sortOrder) private var lists: [TaskList]
     let task: PlannerTask

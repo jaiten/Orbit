@@ -213,6 +213,13 @@ struct RootView: View {
         .onPreferenceChange(CaptureDockHeight.self) { captureDockHeight = $0 }
         // The toast stays quiet for routine edits; shake can undo the latest local mutation.
         .overlay(alignment: .bottom) { undoToast }
+        // While rows are selected, their actions float above the capture bar.
+        .overlay(alignment: .bottom) {
+            SelectionBar()
+                .padding(.bottom, ([OrbitTab.today, .habits, .tasks, .notes].contains(selectedTab) ? captureDockHeight : 0) + (keyboardVisible ? 8 : 58))
+                .animation(reduceMotion ? nil : .orbit, value: RowSelection.shared.active)
+        }
+        .onChange(of: selectedTab) { _, _ in RowSelection.shared.clear() }
         .overlay(alignment: .top) { CelebrationToast().padding(.top, 8) }
         .overlay { ConfettiOverlay() }
         .onReceive(NotificationCenter.default.publisher(for: .orbitShake)) { _ in

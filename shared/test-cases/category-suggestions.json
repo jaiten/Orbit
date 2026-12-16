@@ -1,18 +1,165 @@
 {
-  "about": "A new task with no category takes the category of earlier tasks with similar titles: words of 3+ letters (minus common words, with a trailing s dropped) are compared, each category scores the words its tasks share, and the top score wins unless it ties.",
+  "about": "A new task with no category takes the category of earlier tasks with similar titles: words of 3+ letters (minus common words, with a trailing s dropped) are compared and each category scores the words its tasks share. Tasks with no category (null) score too but only compete. The top category wins only with a score of 2 or more and a clear lead, so one shared word never files a task.",
   "cases": [
     {
       "name": "shared word",
       "title": "buy bread",
-      "history": [["Buy milk", "Groceries"], ["Buy eggs", "Groceries"], ["Email Sam about the report", "Work"]],
+      "history": [
+        [
+          "Buy milk",
+          "Groceries"
+        ],
+        [
+          "Buy eggs",
+          "Groceries"
+        ],
+        [
+          "Email Sam about the report",
+          "Work"
+        ]
+      ],
       "expect": "Groceries"
     },
-    { "name": "other category", "title": "Finish the report", "history": [["Buy milk", "Groceries"], ["Email Sam about the report", "Work"]], "expect": "Work" },
-    { "name": "no shared words", "title": "Walk the dog", "history": [["Buy milk", "Groceries"]], "expect": null },
-    { "name": "a tie suggests nothing", "title": "call plumber", "history": [["Call mom", "Family"], ["Call bank", "Errands"]], "expect": null },
-    { "name": "plural and case", "title": "Renew LIBRARY book", "history": [["Return library books", "Errands"]], "expect": "Errands" },
-    { "name": "common words never match", "title": "the plan for this week", "history": [["Read the news for work", "Work"]], "expect": null },
-    { "name": "more shared words win", "title": "dentist appointment friday", "history": [["dentist checkup", "Health"], ["book dentist appointment", "Errands"], ["friday drinks", "Social"]], "expect": "Errands" },
-    { "name": "no history", "title": "anything", "history": [], "expect": null }
+    {
+      "name": "other category",
+      "title": "Finish the report",
+      "history": [
+        [
+          "Buy milk",
+          "Groceries"
+        ],
+        [
+          "Email Sam about the report",
+          "Work"
+        ],
+        [
+          "Print the report",
+          "Work"
+        ]
+      ],
+      "expect": "Work"
+    },
+    {
+      "name": "no shared words",
+      "title": "Walk the dog",
+      "history": [
+        [
+          "Buy milk",
+          "Groceries"
+        ]
+      ],
+      "expect": null
+    },
+    {
+      "name": "a tie suggests nothing",
+      "title": "call plumber",
+      "history": [
+        [
+          "Call mom",
+          "Family"
+        ],
+        [
+          "Call bank",
+          "Errands"
+        ]
+      ],
+      "expect": null
+    },
+    {
+      "name": "plural and case",
+      "title": "Renew LIBRARY book",
+      "history": [
+        [
+          "Return library books",
+          "Errands"
+        ]
+      ],
+      "expect": "Errands"
+    },
+    {
+      "name": "common words never match",
+      "title": "the plan for this week",
+      "history": [
+        [
+          "Read the news for work",
+          "Work"
+        ]
+      ],
+      "expect": null
+    },
+    {
+      "name": "more shared words win",
+      "title": "dentist appointment friday",
+      "history": [
+        [
+          "dentist checkup",
+          "Health"
+        ],
+        [
+          "book dentist appointment",
+          "Errands"
+        ],
+        [
+          "friday drinks",
+          "Social"
+        ]
+      ],
+      "expect": "Errands"
+    },
+    {
+      "name": "no history",
+      "title": "anything",
+      "history": [],
+      "expect": null
+    },
+    {
+      "name": "one shared word is not enough",
+      "title": "put in new batteries for garbage can",
+      "history": [
+        [
+          "throw out garbage",
+          "Mums"
+        ],
+        [
+          "Fix keyboard",
+          "Mums"
+        ]
+      ],
+      "expect": null
+    },
+    {
+      "name": "uncategorised tasks compete",
+      "title": "buy bread",
+      "history": [
+        [
+          "Buy milk",
+          "Groceries"
+        ],
+        [
+          "Buy eggs",
+          "Groceries"
+        ],
+        [
+          "Buy a gift",
+          null
+        ],
+        [
+          "Buy socks",
+          null
+        ]
+      ],
+      "expect": null
+    },
+    {
+      "name": "uncategorised tasks never win",
+      "title": "water plants",
+      "history": [
+        [
+          "water the plants",
+          null
+        ]
+      ],
+      "expect": null
+    }
   ]
 }

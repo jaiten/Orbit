@@ -209,6 +209,7 @@ struct DayWidgetView: View {
     var body: some Widget {
         OrbitWidget()
         HabitConsistencyWidget()
+        RemindersWidget()
         FocusLiveActivity()
     }
 }

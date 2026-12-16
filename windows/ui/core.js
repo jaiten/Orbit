@@ -558,6 +558,45 @@ function tick(done, pop = false) {
  * Folded sections: a board column, or a Today section sorted by @rule or category, can be folded down to its
  * heading (the chevron beside its count) and opened again when you get to it. Remembered on this device.
  */
+/**
+ * Long task titles cut off at two lines get a small "More" button that shows the whole title in place, without
+ * opening the editor; "Less" cuts it again. Kept until the app closes.
+ */
+const expandedTasks = new Set();
+function markLongTitles() {
+  document.querySelectorAll("#content .task-row").forEach((row) => {
+    const id = row.dataset.rowMenu?.replace("task:", "");
+    const title = row.querySelector(".row-title");
+    if (!id || !title || row.querySelector(".row-more")) return;
+    const open = expandedTasks.has(id);
+    if (!open && title.scrollHeight <= title.clientHeight + 2) return;
+    row.classList.toggle("expanded", open);
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "row-more";
+    more.dataset.expandTask = id;
+    more.setAttribute("aria-expanded", String(open));
+    more.textContent = open ? "Less" : "More";
+    more.setAttribute("aria-label", (open ? "Show less of " : "Show all of ") + title.textContent);
+    row.querySelector(".row-body")?.after(more);
+  });
+}
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-expand-task]");
+  if (!button) return;
+  event.stopPropagation();
+  const id = button.dataset.expandTask;
+  if (!expandedTasks.delete(id)) expandedTasks.add(id);
+  const row = button.closest(".task-row");
+  const open = expandedTasks.has(id);
+  row.classList.toggle("expanded", open);
+  button.textContent = open ? "Less" : "More";
+  button.setAttribute("aria-expanded", String(open));
+  button.setAttribute(
+    "aria-label",
+    (open ? "Show less of " : "Show all of ") + row.querySelector(".row-title").textContent,
+  );
+});
 const foldedGroups = new Set(JSON.parse(localStorage.getItem("foldedGroups") || "[]"));
 function foldButton(key, name) {
   const folded = foldedGroups.has(key);
@@ -622,12 +661,11 @@ function boxGrid(levels, color, label, weeks = 12, dayLabels = []) {
   return `<div class="box-grid fill-${color}" role="img" aria-label="${esc(label)}: ${done} of ${levels.length} days over the last ${weeks} weeks">${cells}</div>`;
 }
 
-/** The task categories the user made, for filing and moving tasks (Someday is separate). */
-/** Tasks merged from a selection: shown as a dropdown on Today, never as a sidebar category. */
-const taskGroupLists = () =>
-  rows("lists")
-    .filter((l) => l.kind === "group")
-    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+/**
+ * Task categories: one kind, whether made in the sidebar, with #name in quick add or by merging tasks. Each
+ * is a dropdown on Today and a column on Tasks (Someday is separate).
+ */
+const taskGroupLists = () => orderedLists("tasks");
 const taskCategories = () => rows("lists").filter((l) => l.id !== SOMEDAY && l.kind !== "notes");
 const categoryOptions = () => taskCategories().map((l) => [l.id, l.name]);
 function rowActions(id, title, habit = false) {
@@ -1351,7 +1389,7 @@ function openRowMenu(e) {
       [
         [`Copy ${selectedRows.size} items`, () => copySelected()],
         ...selectionTaskEntries(tasks.filter((t) => t && !t.isNote)),
-        ...(allTasks ? [[`Merge ${tasks.length} tasks into a group…`, () => openList(null, "tasks", tasks)]] : []),
+        ...(allTasks ? [[`Merge ${tasks.length} tasks into a category…`, () => openList(null, "tasks", tasks)]] : []),
         ...selectionDeleteEntry(),
         ["Clear selection", () => (selectedRows.clear(), refreshSelection())],
       ],
@@ -1415,6 +1453,7 @@ function openRowMenu(e) {
       entries.push(["Do on…", null, days]);
     }
     if (item.localDate || (item.hasTime && item.dueDate)) entries.push(calendarEntry(item));
+    entries.push(...categoryEntries([item]));
     for (const tag of titleRuleTags(item.title)) entries.push([`Open @${tag} rule`, () => openSomedayRule(tag)]);
     entries.push(["Make it a habit", () => action(() => moveItem("tasks", item))]);
     entries.push(["Make it a Note", () => action(() => put("tasks", taskToNote(item)))]);
@@ -1424,6 +1463,44 @@ function openRowMenu(e) {
   showMenu(entries, e.clientX || box.left + 24, e.clientY || box.bottom);
 }
 /**
+ * Move to category… (any category but the one they are all in) and, for tasks in one, Remove from category,
+ * which leaves them where they were otherwise (day, Someday). One undo step either way.
+ */
+function categoryEntries(tasks) {
+  const now = Date.now();
+  const save = (listID) => () =>
+    action(() =>
+      saveTasks(
+        tasks.map((t) => ({ ...t, listID: listID ?? (t.listID === SOMEDAY ? SOMEDAY : null), updatedAt: now })),
+      ),
+    );
+  const filed = tasks.filter((t) => t.listID && t.listID !== SOMEDAY);
+  const same =
+    filed.length === tasks.length && filed.every((t) => t.listID === filed[0].listID) ? filed[0].listID : null;
+  const targets = orderedLists("tasks").filter((list) => list.id !== same);
+  const entries = [];
+  if (targets.length) entries.push(["Move to category…", null, targets.map((list) => [list.name, save(list.id)])]);
+  if (filed.length) {
+    const name = same ? rows("lists").find((l) => l.id === same)?.name : "";
+    entries.push([name ? `Remove from ${name}` : "Remove from category", save(null)]);
+  }
+  return entries;
+}
+/** Ungroup: the category's tasks stay where they are, out of it, and the category goes. One undo step. */
+async function ungroupCategory(id) {
+  const list = rows("lists").find((l) => l.id === id);
+  if (!list) return;
+  const now = Date.now();
+  const members = rows("tasks").filter((t) => t.listID === id);
+  await action(async () => {
+    await api.batch([
+      ...members.map((t) => ({ key: "tasks/" + t.id, payload: { ...t, listID: null, updatedAt: now } })),
+      { key: "lists/" + id, payload: { ...list, updatedAt: now }, deleted: true },
+    ]);
+    showNotice(`Ungrouped ${list.name}`, { dismissAfter: 2500 });
+  });
+}
+/**
  * Right-click on a selection of several tasks: finish or reopen them, give them a day, file them in a
  * category, or start them, all at once.
  */
@@ -1431,10 +1508,6 @@ function selectionTaskEntries(tasks) {
   if (!tasks.length) return [];
   const count = (n) => `${n} ${n === 1 ? "task" : "tasks"}`;
   const open = tasks.filter((t) => !t.completedAt);
-  const save = (change) => {
-    const now = Date.now();
-    return action(() => saveTasks(tasks.map((t) => ({ ...change(t, now), updatedAt: now }))));
-  };
   const entries = [];
   if (open.length) entries.push([`Complete ${count(open.length)}`, () => action(() => completeTasks(open))]);
   else entries.push([`Reopen ${count(tasks.length)}`, () => action(() => completeTasks(tasks))]);
@@ -1451,15 +1524,7 @@ function selectionTaskEntries(tasks) {
       ]);
     days.push(["Someday", () => action(() => saveTasks(open.map((t) => OrbitPlanner.moveToSomeday(t))))]);
     entries.push(["Do on…", null, days]);
-    const categories = orderedLists("tasks").filter((list) => list.id !== SOMEDAY);
-    entries.push([
-      "Move to category…",
-      null,
-      [
-        ...categories.map((list) => [list.name, () => save((t) => ({ ...t, listID: list.id }))]),
-        ["No category", () => save((t) => ({ ...t, listID: t.listID === SOMEDAY ? SOMEDAY : null }))],
-      ],
-    ]);
+    entries.push(...categoryEntries(open));
     const unstarted = open.filter((t) => !t.startedAt);
     if (unstarted.length)
       entries.push([

@@ -71,7 +71,7 @@ final class ChecklistUITests: XCTestCase {
         grouped.name = "Today sorted by @rule"; grouped.lifetime = .keepAlways; add(grouped)
     }
 
-    /// Touch and hold a task, Add to Category → New Category…, name it; the category is a dropdown whose ring shows progress.
+    /// Touch and hold a task, Move to Category → New Category…, name it; the category is a dropdown whose ring shows progress.
     func testHoldToAddTasksToACategoryDropdown() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -85,7 +85,7 @@ final class ChecklistUITests: XCTestCase {
         app.buttons["Dismiss keyboard"].tap()
 
         app.buttons["Wrap gifts"].press(forDuration: 1.2)
-        let addMenu = app.buttons["Add to Category"]
+        let addMenu = app.buttons["Move to Category"]
         XCTAssertTrue(addMenu.waitForExistence(timeout: 5)); addMenu.tap()
         let new = app.buttons["New Category…"]
         XCTAssertTrue(new.waitForExistence(timeout: 5)); new.tap()
@@ -150,7 +150,7 @@ final class ChecklistUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
 
         app.buttons["Pack bags"].press(forDuration: 1.2)
-        let addMenu = app.buttons["Add to Category"]
+        let addMenu = app.buttons["Move to Category"]
         XCTAssertTrue(addMenu.waitForExistence(timeout: 5)); addMenu.tap()
         let new = app.buttons["New Category…"]
         XCTAssertTrue(new.waitForExistence(timeout: 5)); new.tap()

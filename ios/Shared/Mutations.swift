@@ -31,8 +31,8 @@ import WidgetKit
     }
 
     /// Files tasks in the category with this name (ignoring case), making it when there is none, as
-    /// "Merge into a group" does on Mac and Windows. A new one is a group (kind "group"): a dropdown on
-    /// Today that Mac and Windows keep out of the sidebar. Returns the category's id.
+    /// "Merge into a category" does on Mac and Windows. Categories are one kind however they are made: a
+    /// dropdown on Today and a list on Tasks. Returns the category's id.
     @discardableResult
     static func fileInCategory(_ tasks: [PlannerTask], named name: String, in context: ModelContext) throws -> UUID {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -41,13 +41,22 @@ import WidgetKit
         if let existing = lists.first(where: { $0.isUserCategory && $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }) {
             list = existing
         } else {
-            list = TaskList(name: trimmed, sortOrder: lists.count, kind: "group"); context.insert(list)
+            list = TaskList(name: trimmed, sortOrder: lists.count, kind: "tasks"); context.insert(list)
         }
         try file(tasks, in: list.id, context: context)
         return list.id
     }
 
     /// Moves tasks into a category, or out of every category with nil. A task leaving Someday keeps its day.
+    /// Ungroup: the category's tasks stay where they are, out of it, and the category goes.
+    static func ungroup(_ list: TaskList, context: ModelContext) throws {
+        let id = list.id
+        let members = try context.fetch(FetchDescriptor<PlannerTask>(predicate: #Predicate { $0.listID == id }))
+        for task in members { task.listID = nil; task.updatedAt = .now }
+        context.delete(list)
+        try save(context)
+    }
+
     static func file(_ tasks: [PlannerTask], in listID: UUID?, context: ModelContext) throws {
         for task in tasks { task.listID = listID; task.updatedAt = .now }
         try save(context)

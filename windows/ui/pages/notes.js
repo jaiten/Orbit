@@ -848,7 +848,7 @@ function openList(id, kind = page === "tasks" ? "tasks" : "notes", tasks = null)
       : editingList
         ? "Edit Category"
         : "New Category";
-  if (mergingTasks) $("#list-editor-title").textContent = `Merge ${mergingTasks.length} Tasks into a Group`;
+  if (mergingTasks) $("#list-editor-title").textContent = `Merge ${mergingTasks.length} Tasks into a Category`;
   $("#list-form button.primary").textContent = mergingTasks ? "Merge" : "Save";
   openDialog($("#list-editor"));
   f.elements.name.focus();
@@ -894,7 +894,7 @@ async function mergeIntoCategory(name, color) {
       ? null
       : {
           key: "lists/" + id,
-          payload: { id, name, color, kind: "group", sortOrder: rows("lists").length, updatedAt: Date.now() },
+          payload: { id, name, color, kind: "tasks", sortOrder: rows("lists").length, updatedAt: Date.now() },
         };
     const now = Date.now();
     await saveTasks(
@@ -979,9 +979,15 @@ for (const [selector, remove] of [
     });
 
 function orderedLists(kind = "tasks") {
-  return rows("lists")
-    .filter((list) => list.id !== SOMEDAY && (!list.kind || list.kind === kind))
-    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+  return (
+    rows("lists")
+      // Merged groups (kind "group", from older versions) are task categories like any other.
+      .filter(
+        (list) =>
+          list.id !== SOMEDAY && (!list.kind || list.kind === kind || (kind === "tasks" && list.kind === "group")),
+      )
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+  );
 }
 
 function bindNotePhotos() {

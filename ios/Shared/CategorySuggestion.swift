@@ -18,18 +18,21 @@ enum CategorySuggestion {
         return result
     }
 
-    /// Each category scores the words its tasks share with `title`; the top score wins unless it ties.
-    static func suggest<Category: Hashable>(_ title: String, history: [(title: String, category: Category)]) -> Category? {
+    /// Each category scores the words its tasks share with `title`; tasks with no category (nil) score too,
+    /// and only compete. The top category wins only with a score of 2 or more (two similar tasks, or two
+    /// shared words) and a clear lead over every other, so one shared word never files a task on its own.
+    static func suggest<Category: Hashable>(_ title: String, history: [(title: String, category: Category?)]) -> Category? {
         let wanted = words(title)
         guard !wanted.isEmpty else { return nil }
-        var scores: [Category: Int] = [:]
+        var scores: [Category?: Int] = [:]
         for item in history {
             let shared = words(item.title).intersection(wanted).count
             if shared > 0 { scores[item.category, default: 0] += shared }
         }
         let ranked = scores.sorted { $0.value > $1.value }
-        guard let best = ranked.first, ranked.count == 1 || best.value > ranked[1].value else { return nil }
-        return best.key
+        guard let best = ranked.first, let category = best.key, best.value >= 2,
+              ranked.count == 1 || best.value > ranked[1].value else { return nil }
+        return category
     }
 }
 
@@ -41,9 +44,11 @@ enum CategorySuggestion {
         let categories = lists.filter(\.isUserCategory)
         guard !categories.isEmpty, let tasks = try? context.fetch(FetchDescriptor<PlannerTask>()) else { return nil }
         let ids = Set(categories.map(\.id))
-        let history = tasks.compactMap { task -> (title: String, category: UUID)? in
-            guard !task.note, let id = task.listID, ids.contains(id) else { return nil }
-            return (task.title, id)
+        // Tasks with no category count too, so a word they share as often never files the task.
+        let history = tasks.compactMap { task -> (title: String, category: UUID?)? in
+            guard !task.note else { return nil }
+            if let id = task.listID { return ids.contains(id) ? (task.title, id) : nil }
+            return (task.title, nil)
         }
         guard let id = suggest(result.title, history: history) else { return nil }
         return categories.first { $0.id == id }

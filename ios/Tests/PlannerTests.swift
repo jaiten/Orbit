@@ -484,7 +484,7 @@ import UIKit
         // The same name in another case files into the same category instead of making a second one.
         XCTAssertEqual(try Mutations.fileInCategory([milk], named: "christmas", in: context), id)
         let lists = try context.fetch(FetchDescriptor<TaskList>())
-        XCTAssertEqual(lists.map(\.name), ["Christmas"]); XCTAssertEqual(lists.first?.kind, "group")
+        XCTAssertEqual(lists.map(\.name), ["Christmas"]); XCTAssertEqual(lists.first?.kind, "tasks")
         try Mutations.file([milk], in: nil, context: context)
         XCTAssertNil(milk.listID)
         wrap.completedAt = .now

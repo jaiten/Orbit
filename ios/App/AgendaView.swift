@@ -219,6 +219,7 @@ struct AgendaSheet: View {
 /// Tasks: Someday first, then tasks without a category by day (Today, including earlier days, then Upcoming), then each
 /// category. Groups and completed items can stay folded away. Rows match Today's spacing.
 struct TasksView: View {
+    @Environment(\.modelContext) private var context
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -311,7 +312,8 @@ struct TasksView: View {
                         CategoryGroup(name: group.name, done: group.done, started: group.started, total: group.total,
                                       color: list.map { DayTheme.color($0.color) } ?? accent.fill,
                                       expanded: search.isEmpty ? CategoryExpansion.binding($expandedCategories, id: group.id) : .constant(true),
-                                      listID: group.id, defaultDay: captureDay) {
+                                      listID: group.id, defaultDay: captureDay,
+                                      ungroup: list.map { list in { try? Mutations.ungroup(list, context: context) } }) {
                             if group.open.isEmpty && group.total > 0 {
                                 Text("All done.").font(.subheadline).foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 12)

@@ -213,8 +213,11 @@
     );
   }
   /**
-   * The category of earlier tasks with similar titles: each category scores the words its tasks share
-   * with `title`; the top score wins unless it ties. `history` is [{ title, category }].
+   * The category of earlier tasks with similar titles. Each category scores the words its tasks share with
+   * `title`; tasks with no category (category null) score too, and only compete. The top category files the
+   * task only with a score of 2 or more (two similar tasks, or two shared words) and a clear lead over every
+   * other, uncategorised tasks included, so one shared word ("garbage") never files a task on its own.
+   * `history` is [{ title, category }].
    */
   function suggestCategory(title, history) {
     const wanted = categoryWords(title);
@@ -222,10 +225,11 @@
     const scores = new Map();
     for (const item of history) {
       const shared = [...categoryWords(item.title)].filter((w) => wanted.has(w)).length;
-      if (shared) scores.set(item.category, (scores.get(item.category) || 0) + shared);
+      if (shared) scores.set(item.category ?? null, (scores.get(item.category ?? null) || 0) + shared);
     }
     const ranked = [...scores].sort((a, b) => b[1] - a[1]);
-    return ranked.length && (ranked.length === 1 || ranked[0][1] > ranked[1][1]) ? ranked[0][0] : null;
+    if (!ranked.length || ranked[0][0] === null || ranked[0][1] < 2) return null;
+    return ranked.length === 1 || ranked[0][1] > ranked[1][1] ? ranked[0][0] : null;
   }
   /**
    * Learned start & finish: whether earlier tasks with similar titles were tracked. One similar task that
