@@ -2,12 +2,19 @@
 //   progressWords: words that always turn on start & finish for a new task with one of them in its title.
 //   startTimer: minutes of focus timer that start by themselves when you start a start & finish task (0: off).
 //   noteWords: a capture with more words than this becomes a note (0: only with a line break).
+//   taskReminder: when a task at a time reminds: minutes before it (0: at the time), or -1 for never.
 //   shortcuts: abbreviations quick add expands, [{ abbr, text }] (OrbitPlanning.expand).
 // The same screen holds the Someday visibility rules (someday-rules.js), synced as their own record.
 // iPhone: ios/Shared/CaptureRules.swift.
 const CAPTURE_RULES_ID = "00000000-0000-4000-8000-000000000003";
 /** Lengths offered for the automatic timer (iPhone: CaptureRules.startTimerChoices). */
 const START_TIMER_CHOICES = [15, 25, 30, 45, 60, 90];
+const TASK_REMINDER_CHOICES = [
+  [-1, "Off"],
+  [0, "At the time"],
+  [10, "10 minutes before"],
+  [30, "30 minutes before"],
+];
 function captureRules() {
   const record = rows("preferences").find((p) => p.id === CAPTURE_RULES_ID) || {};
   return {
@@ -16,6 +23,7 @@ function captureRules() {
       ? record.shortcuts.filter((s) => typeof s?.abbr === "string" && typeof s?.text === "string" && s.abbr && s.text)
       : [],
     startTimer: START_TIMER_CHOICES.includes(record.startTimer) ? record.startTimer : 0,
+    taskReminder: TASK_REMINDER_CHOICES.some(([value]) => value === record.taskReminder) ? record.taskReminder : 0,
     noteWords: OrbitNotes.WORD_CHOICES.includes(record.noteWords) ? record.noteWords : OrbitNotes.WORD_LIMIT,
   };
 }

@@ -51,6 +51,14 @@ actor NotificationScheduler {
                 Reminder(id: "orbit.task.\(task.id).\(index)", title: task.title, body: "Reminder", date: date)
             }
         }
+        // A task at a time reminds then (or a little before: Settings → Reminders), unless it has reminders of its
+        // own. Worked out here rather than stored, so moving the task moves it. The desktop app does the same.
+        let before = CaptureRules.taskReminder
+        for task in tasks where before >= 0 && task.completedAt == nil && !task.note && task.listID != TodayRules.somedayID && task.hasTime && task.reminders.isEmpty {
+            guard let due = task.dueDate else { continue }
+            result.append(Reminder(id: "orbit.time.\(task.id)", title: task.title, body: before == 0 ? "Now" : "In \(before) minutes",
+                                   date: due.addingTimeInterval(TimeInterval(-before * 60))))
+        }
         // "Remind me the day before" a due date: 9 AM local time the day before.
         for task in tasks where task.completedAt == nil && !task.note && task.remindDue == true {
             guard let due = task.deadline, let start = QuickAdd.start(of: due, time: 9 * 60),

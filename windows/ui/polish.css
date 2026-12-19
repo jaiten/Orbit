@@ -571,7 +571,7 @@ body[data-view="settings"] .settings-block {
   font-size: 15px;
   font-weight: 600;
 }
-.schedule-header .day-tile.selected strong {
+.schedule-header .day-tile.today strong {
   background: var(--accent-button);
   color: var(--on-accent);
 }
@@ -3748,4 +3748,55 @@ body[data-view="tasks"] .today-group {
   .group-add-form {
     animation: none;
   }
+}
+
+/* Tasks without a time, in Calendar's Any time row. */
+.schedule-all-day .anytime-task {
+  display: flex;
+  flex: none;
+  align-items: center;
+  color: var(--ink);
+}
+.anytime-task button,
+.anytime-more {
+  height: 22px;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-size: 12px;
+}
+.anytime-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0 2px 0 5px;
+}
+.anytime-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px 0 2px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.anytime-more {
+  flex: none;
+  padding: 0 6px;
+  color: var(--muted);
+  text-align: left;
+}
+.anytime-more:hover {
+  color: var(--ink);
+}
+.search-others {
+  margin-bottom: 24px;
+}
+.search-others .check-list > .row {
+  grid-column: 1 / -1;
+}
+#unsaved-dialog {
+  width: min(380px, calc(100vw - 48px));
 }

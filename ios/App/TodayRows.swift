@@ -850,21 +850,7 @@ struct CategoryGroup<Content: View>: View {
                 .accessibilityIdentifier("category-group")
                 .modifier(headerMenu)
             if expanded {
-                VStack(spacing: 0) {
-                    content
-                    if adding, let listID {
-                        if total > 0 { Divider().padding(.leading, 44) }
-                        CategoryAddRow(name: name, listID: listID, defaultDay: defaultDay, color: color, close: {
-                            withAnimation(reduceMotion ? nil : .orbitFold) { adding = false }
-                        }, report: show).transition(.opacity)
-                    }
-                    if let receipt {
-                        Label { Text(receipt).foregroundStyle(.secondary) } icon: { Image(systemName: "checkmark").foregroundStyle(color) }
-                            .font(.footnote.weight(.medium))
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 10)
-                            .accessibilityIdentifier("category-add-receipt").transition(.opacity)
-                    }
-                }.transition(.opacity).zIndex(-1)
+                VStack(spacing: 0) { taskRows }.transition(.opacity).zIndex(-1)
             }
         }
         .environment(\.groupedRows, true)
@@ -876,27 +862,47 @@ struct CategoryGroup<Content: View>: View {
             withAnimation(reduceMotion ? nil : .orbitFold) { expanded = true; adding = true }
         }
     }
+    // In pieces: as one expression this took the compiler seconds.
+    private var progressRing: some View {
+        ZStack {
+            if total > 0 && done == total { OrbitTick(done: true, color: color) }
+            else {
+                // A ring with the number of tasks left inside: progress, never a box to tick.
+                Circle().strokeBorder(color.opacity(0.22), lineWidth: 2.5)
+                Circle().trim(from: 0, to: fraction)
+                    .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90)).padding(1.25)
+                if total > 0 {
+                    Text("\(total - done)").font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(color).contentTransition(.numericText())
+                }
+            }
+        }.frame(width: 28, height: 28)
+            .frame(width: 46, height: 56)
+            .animation(reduceMotion ? nil : .orbitFold, value: fraction)
+    }
+    /// Its tasks, the field + opens, and where a task just added went.
+    @ViewBuilder private var taskRows: some View {
+        content
+        if adding, let listID {
+            if total > 0 { Divider().padding(.leading, 44) }
+            CategoryAddRow(name: name, listID: listID, defaultDay: defaultDay, color: color, close: {
+                withAnimation(reduceMotion ? nil : .orbitFold) { adding = false }
+            }, report: show).transition(.opacity)
+        }
+        if let receipt {
+            Label { Text(receipt).foregroundStyle(.secondary) } icon: { Image(systemName: "checkmark").foregroundStyle(color) }
+                .font(.footnote.weight(.medium))
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 10)
+                .accessibilityIdentifier("category-add-receipt").transition(.opacity)
+        }
+    }
     private var cardBody: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Button(action: toggle) {
                     HStack(spacing: 0) {
-                        ZStack {
-                            if total > 0 && done == total { OrbitTick(done: true, color: color) }
-                            else {
-                                // A ring with the number of tasks left inside: progress, never a box to tick.
-                                Circle().strokeBorder(color.opacity(0.22), lineWidth: 2.5)
-                                Circle().trim(from: 0, to: fraction)
-                                    .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                                    .rotationEffect(.degrees(-90)).padding(1.25)
-                                if total > 0 {
-                                    Text("\(total - done)").font(.system(size: 12, weight: .semibold)).monospacedDigit()
-                                        .foregroundStyle(color).contentTransition(.numericText())
-                                }
-                            }
-                        }.frame(width: 28, height: 28)
-                            .frame(width: 46, height: 56)
-                            .animation(reduceMotion ? nil : .orbitFold, value: fraction)
+                        progressRing
                         VStack(alignment: .leading, spacing: 1) {
                             Text(name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
                             Text(status)
@@ -912,21 +918,7 @@ struct CategoryGroup<Content: View>: View {
                     .accessibilityHint(expanded ? "Hides its tasks" : "Shows its tasks")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityIdentifier("category-group")
-                    .contextMenu {
-                        if listID != nil {
-                            Button("Add a Task", systemImage: "plus") {
-                                withAnimation(reduceMotion ? nil : .orbitFold) { expanded = true; adding = true }
-                            }
-                        }
-                        if ungroup != nil {
-                            Button("Ungroup", systemImage: "rectangle.stack.badge.minus") { confirmingUngroup = true }
-                        }
-                    }
-                    .confirmationDialog("Ungroup \(name)?", isPresented: $confirmingUngroup, titleVisibility: .visible) {
-                        Button("Ungroup") { ungroup?() }
-                    } message: {
-                        Text("Its tasks stay where they are, out of \(name), and the category is removed.")
-                    }
+                    .modifier(headerMenu)
                 if listID != nil {
                     // Opens the category with a field at the bottom, ready to type.
                     Button {
@@ -948,21 +940,7 @@ struct CategoryGroup<Content: View>: View {
                 Divider().padding(.leading, 56)
                 // Its tasks slide down from under the header (the card clips them, so they unroll like a
                 // dropdown) and slide back up as it closes. Reduce Motion keeps a plain fade.
-                VStack(spacing: 0) {
-                    content
-                    if adding, let listID {
-                        if total > 0 { Divider().padding(.leading, 44) }
-                        CategoryAddRow(name: name, listID: listID, defaultDay: defaultDay, color: color, close: {
-                            withAnimation(reduceMotion ? nil : .orbitFold) { adding = false }
-                        }, report: show).transition(.opacity)
-                    }
-                    if let receipt {
-                        Label { Text(receipt).foregroundStyle(.secondary) } icon: { Image(systemName: "checkmark").foregroundStyle(color) }
-                            .font(.footnote.weight(.medium))
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 10)
-                            .accessibilityIdentifier("category-add-receipt").transition(.opacity)
-                    }
-                }.padding(.leading, 12)
+                VStack(spacing: 0) { taskRows }.padding(.leading, 12)
                     .transition(reduceMotion ? .opacity : .asymmetric(
                         insertion: .move(edge: .top).combined(with: .opacity),
                         removal: .move(edge: .top).combined(with: .opacity)))

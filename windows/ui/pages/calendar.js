@@ -257,6 +257,11 @@ function renderCalendar(tasks) {
       : ""
   }<div class="check-list">${open.map(taskRow).join("") || (eventsOn(calendarDay).length ? "" : '<p class="empty">Nothing planned. Type to add a task.</p>')}</div>${calendarCompleted(completed)}</aside></div><div class="capture-dock">${addField(calendarDay === current ? "Add to today" : "Add to " + heading)}</div></div>`;
 }
+/** The most rows a day shows in the week's Any time. */
+const ANYTIME_MOST = 5;
+/** A task without a time, in Any time: tick it, click it to edit, or drag it to another day or onto a time. */
+const anytimeTask = (task) =>
+  `<div class="schedule-anytime anytime-task" draggable="true" data-drag-task="${esc(task.id)}" data-row-menu="task:${esc(task.id)}"${taskColorAttr(task)}><button class="anytime-check" role="checkbox" aria-checked="false" aria-label="Complete ${esc(task.title)}" data-toggle="${esc(task.id)}">${tick(false)}</button><button class="anytime-title" data-edit="${esc(task.id)}" aria-label="Edit ${esc(task.title)}" title="${esc(task.title)}">${esc(task.title)}</button></div>`;
 function renderSchedule(tasks) {
   const dayView = calendarView === "day";
   const start = dayView ? calendarDay : OrbitHabits.weekStartKey(calendarDay, calendarWeekStart);
@@ -274,23 +279,35 @@ function renderSchedule(tasks) {
   const headings = days
     .map(
       (key) =>
-        `<button class="day-tile ${key === calendarDay ? "selected" : ""}" data-day="${key}" aria-label="${localDay(key).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}"><span>${localDay(key).toLocaleDateString([], { weekday: "short" })}</span><strong>${localDay(key).getDate()}</strong></button>`,
+        `<button class="day-tile ${key === calendarDay ? "selected" : ""} ${key === today() ? "today" : ""}" data-day="${key}" aria-label="${localDay(key).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}"><span>${localDay(key).toLocaleDateString([], { weekday: "short" })}</span><strong>${localDay(key).getDate()}</strong></button>`,
     )
     .join("");
-  // Any time holds all-day calendar events only; tasks without a time stay on Today and in Tasks.
-  // It grows to fit the busiest day (22px labels, 2px apart, 4px padding above and below).
+  // Any time holds all-day calendar events and the day's open tasks without a time. A busy day in the week
+  // ends in "3 more", which opens that day with everything in it. It grows to fit the busiest day (22px labels, 2px apart, 4px padding above and below).
   const shared = calendarEvents();
-  const anytimeMost = Math.max(0, ...days.map((key) => OrbitCalendarEvents.allDayOn(shared, key).length));
+  const anytime = new Map(
+    days.map((key) => {
+      const chips = [
+        ...OrbitCalendarEvents.allDayOn(shared, key).map((event) => eventChip(event)),
+        ...open.filter((task) => taskDate(task) === key && !task.hasTime).map(anytimeTask),
+      ];
+      if (dayView || chips.length <= ANYTIME_MOST) return [key, chips];
+      const more = chips.length - ANYTIME_MOST + 1;
+      return [
+        key,
+        [
+          ...chips.slice(0, ANYTIME_MOST - 1),
+          `<button class="anytime-more" data-anytime-more="${key}">${more} more</button>`,
+        ],
+      ];
+    }),
+  );
+  const anytimeMost = Math.max(...days.map((key) => anytime.get(key).length));
   const anytimeHeight = Math.max(30, anytimeMost * 24 + 6);
   const untimed = days
     .map(
       (key) =>
-        `<div class="schedule-all-day-column" data-anytime-day="${key}"><button class="schedule-all-day-add" data-add-day="${key}" aria-label="Add an untimed task on ${key}">${chevron("M12 5v14M5 12h14")}</button>${OrbitCalendarEvents.allDayOn(
-          shared,
-          key,
-        )
-          .map((event) => eventChip(event))
-          .join("")}</div>`,
+        `<div class="schedule-all-day-column" data-anytime-day="${key}"><button class="schedule-all-day-add" data-add-day="${key}" aria-label="Add an untimed task on ${key}">${chevron("M12 5v14M5 12h14")}</button>${anytime.get(key).join("")}</div>`,
     )
     .join("");
   const axis = Array.from({ length: 24 }, (_, hour) => `<div>${hour ? calendarHour(hour) : ""}</div>`).join("");
@@ -427,22 +444,21 @@ function bindCalendar() {
       quickContext = { defaultDate: column.dataset.anytimeDay, listID: null };
       const records = quickRecords(result);
       finish();
-      void action(() => (records.habit ? api.batch(records.changes) : saveTasks([records.task], records.extra))).then(
-        () => {
-          // Any time lists all-day events only, so say where the new task went.
-          if (!records.habit && !records.task.hasTime)
-            showNotice(
-              `Added for ${localDay(column.dataset.anytimeDay).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}. It's on Today and in Tasks.`,
-              { dismissAfter: 3500 },
-            );
-        },
-      );
+      void action(() => (records.habit ? api.batch(records.changes) : saveTasks([records.task], records.extra)));
     };
     input.onblur = () => setTimeout(finish, 0);
   };
+  document.querySelectorAll("[data-anytime-more]").forEach((button) => {
+    button.onclick = () => {
+      calendarDay = button.dataset.anytimeMore;
+      calendarStart = monthOf(calendarDay);
+      calendarView = "day";
+      render();
+    };
+  });
   document.querySelectorAll("[data-anytime-day]").forEach((column) => {
     column.onclick = (event) => {
-      if (event.target.closest(".schedule-anytime, .anytime-input")) return;
+      if (event.target.closest(".schedule-anytime, .anytime-input, .anytime-more")) return;
       event.preventDefault();
       typeAnytime(column);
     };

@@ -833,10 +833,11 @@ const fs = require("node:fs");
   await p.getByRole("tab", { name: "Week", exact: true }).click();
   const dragSource = p.locator(".schedule-event", { hasText: "Drag calendar task" });
   assert.equal(await p.locator("#toggle-anytime").count(), 0);
-  // Any time holds all-day events only: tasks without a time are not listed there.
-  assert.equal(await p.locator(".schedule-all-day", { hasText: "Untimed calendar task" }).count(), 0);
+  // Any time lists the day's tasks without a time, or counts them in "3 more" on a busy day.
+  const untimed = p.locator(".anytime-task", { hasText: "Untimed calendar task" });
+  assert.equal((await untimed.count()) + (await p.locator(".anytime-more").count()) > 0, true);
   const anytimeHeight = await p.locator(".schedule-all-day").evaluate((row) => row.getBoundingClientRect().height);
-  assert.ok(anytimeHeight >= 28 && anytimeHeight <= 34, `Any time stays one compact row (${anytimeHeight}px)`);
+  assert.ok(anytimeHeight >= 28 && anytimeHeight <= 130, `Any time stays compact (${anytimeHeight}px)`);
   const targetSlot = p.locator('[data-time-slot$="T10:15"]').first();
   const expectedDay = (await targetSlot.getAttribute("data-time-slot")).slice(0, 10);
   await targetSlot.scrollIntoViewIfNeeded();
@@ -1152,7 +1153,7 @@ const fs = require("node:fs");
   await p.waitForFunction(async () =>
     (await window.orbit.read()).records.some((r) => r.payload.title === "Typed in any time" && r.payload.localDate),
   );
-  assert.equal(await p.locator(".schedule-all-day", { hasText: "Typed in any time" }).count(), 0);
+  await p.locator(".schedule-all-day", { hasText: "Typed in any time" }).waitFor();
   assert.equal(await p.locator("#calendar-completed").count(), 0, "Week view has no completed list below the grid");
   await p.locator('[data-scope="month"]').click();
   // Day starts at is one synced preferences record.

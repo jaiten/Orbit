@@ -23,7 +23,7 @@ struct ListsView: View {
                         if list.id == TodayRules.somedayID {
                             Label("Someday", systemImage: "moon.zzz").frame(minHeight: 44).deleteDisabled(true)
                         } else {
-                            ListNameRow(list: list).frame(minHeight: 44)
+                            ListNameRow(list: list, categoryMode: categoryMode, taken: { taken($0, except: list.id) }).frame(minHeight: 44)
                         }
                     }
                         .onMove(perform: moveLists)
@@ -66,8 +66,8 @@ struct ListsView: View {
                     }
                 }
                 .modifier(MutationErrorModifier(error: $error))
-                .confirmationDialog("Delete this section? Its notes and tasks are kept, without a section.", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
-                    Button("Delete section", role: .destructive) {
+                .confirmationDialog(categoryMode ? "Delete this category? Its tasks are kept, without a category." : "Delete this section? Its notes are kept, without a section.", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
+                    Button(categoryMode ? "Delete category" : "Delete section", role: .destructive) {
                         guard let list = pendingDelete else { return }
                         do {
                             let id = list.id
@@ -79,9 +79,15 @@ struct ListsView: View {
                 }
         }
     }
+    /// Whether another category (or section) here already has this name, ignoring case.
+    private func taken(_ name: String, except id: UUID?) -> Bool {
+        name.caseInsensitiveCompare("Someday") == .orderedSame
+            || editable.contains { $0.id != id && $0.name.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame }
+    }
     private func addGroup() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        if taken(trimmed, except: nil) { error = ListNameRow.takenMessage(trimmed, categoryMode: categoryMode); return }
         let list = TaskList(name: trimmed, sortOrder: (editable.map(\.sortOrder).max() ?? -1) + 1, kind: categoryMode ? "tasks" : "notes")
         if !categoryMode && lockNew { list.locked = true }
         context.insert(list)
@@ -99,22 +105,28 @@ struct ListNameRow: View {
     @Environment(\.orbitAccent) private var accent
     @Environment(\.modelContext) private var context
     let list: TaskList
+    var categoryMode = false
+    var taken: (String) -> Bool = { _ in false }
+    static func takenMessage(_ name: String, categoryMode: Bool) -> String {
+        "There is already a \(categoryMode ? "category" : "section") called \(name)."
+    }
     @State private var name = ""
     @FocusState private var naming: Bool
     @State private var error: String?
     var body: some View {
         HStack {
             Circle().fill(DayTheme.color(list.color)).frame(width: 10, height: 10)
-            TextField("Section name", text: $name).onSubmit(saveName)
+            TextField(categoryMode ? "Category name" : "Section name", text: $name).onSubmit(saveName)
             if name != list.name {
                 Button(action: saveName) { Image(systemName: "checkmark.circle") }
-                    .accessibilityLabel("Save section name")
+                    .accessibilityLabel(categoryMode ? "Save category name" : "Save section name")
             }
         }.onAppear { name = list.name }.modifier(MutationErrorModifier(error: $error))
     }
     private func saveName() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { name = list.name; return }
+        if taken(trimmed) { error = Self.takenMessage(trimmed, categoryMode: categoryMode); return }
         list.name = trimmed; list.updatedAt = .now
         do { try Mutations.save(context) } catch { self.error = error.localizedDescription }
     }

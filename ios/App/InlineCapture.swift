@@ -121,7 +121,7 @@ struct InlineCapture: View {
     @State private var receipt: String?
     private var result: QuickAddResult {
         var parsed = QuickAdd.parse(text, defaultDay: defaultDay)
-        if habitsOnly { parsed.kind = .habit; parsed.schedule = parsed.schedule ?? "DAILY" }
+        if habitsOnly { parsed.kind = .habit; parsed.schedule = parsed.schedule ?? (parsed.repeats == nil ? "DAILY" : "WEEKLY") }
         return parsed
     }
     private var isNote: Bool { notesOnly || NoteRules.isNote(text) || (!noteTitle.isEmpty && !text.isEmpty) }

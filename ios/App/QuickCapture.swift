@@ -40,7 +40,7 @@ struct QuickCapture: View {
     }
     private var result: QuickAddResult {
         var parsed = QuickAdd.parse(text, defaultDay: defaultDay)
-        if habitsOnly { parsed.kind = .habit; parsed.schedule = parsed.schedule ?? "DAILY" }
+        if habitsOnly { parsed.kind = .habit; parsed.schedule = parsed.schedule ?? (parsed.repeats == nil ? "DAILY" : "WEEKLY") }
         if editedDay && parsed.kind == .task { parsed.date = scheduled ? PlannerLogic.dayKey(selectedDay) : nil; parsed.someday = false }
         if editedTime { parsed.time = hasTime ? Calendar.current.component(.hour, from: time) * 60 + Calendar.current.component(.minute, from: time) : nil }
         return parsed

@@ -141,7 +141,7 @@ function fillCtrlHints() {
     notes: [
       ["Ctrl+N", "New note"],
       ["Ctrl+L", "Lock notes"],
-      ["Ctrl+F", "Search notes"],
+      ["Ctrl+F", "Search"],
     ],
     settings: [["Ctrl+Z", "Undo"]],
   }[notes ? "notes" : page] || [["Ctrl+N", "Quick add"]];

@@ -42,126 +42,173 @@ struct TaskEditor: View {
     @State private var conflicts: [String] = []
     @State private var confirmConflict = false
     @State private var calendarDraft: CalendarDraft?
+    /// What the form held when it opened, so closing can ask before losing changes.
+    @State private var original: Draft?
+    @State private var confirmDiscard = false
+    // The form in pieces: one long expression is slow to compile.
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("Title", text: $title, axis: .vertical).font(.title3).focused($titleFocused).accessibilityIdentifier("task-title-input")
-                    TextField("Notes", text: $notes, axis: .vertical).lineLimit(3...8)
-                    Picker("Category", selection: $listID) {
-                        Text("No category").tag(nil as UUID?)
-                        Text("Someday").tag(Optional(TodayRules.somedayID))
-                        ForEach(lists.filter(\.isUserCategory)) { Text($0.name).tag(Optional($0.id)) }
-                    }
+            form
+                .modifier(KeepChanges(changed: changed, asking: $confirmDiscard, canSave: canSave, save: save) { dismiss() })
+                .confirmationDialog("This time overlaps another plan", isPresented: $confirmConflict, titleVisibility: .visible) {
+                    Button("Save anyway", action: saveConfirmed)
+                    Button("Change time", role: .cancel) {}
+                } message: { Text(conflicts.joined(separator: ", ")) }
+                .confirmationDialog("Delete this task?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button("Delete task", role: .destructive) { guard let task else { return }; context.delete(task); persistAndClose() }
                 }
-                TaskPhotosSection(photos: $photos, loading: $loadingPhotos, error: $error)
-                Section("Steps") {
-                    ForEach($subtasks) { $item in
-                        HStack {
-                            // A round check like the rows on Today, not a switch.
-                            Button { item.completed.toggle() } label: {
-                                Image(systemName: item.completed ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3).foregroundStyle(item.completed ? AnyShapeStyle(accent.fill) : AnyShapeStyle(.tertiary))
-                                    .frame(width: 32, height: 32).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                                .accessibilityLabel(item.completed ? "Reopen \(item.title)" : "Complete \(item.title)")
-                                .sensoryFeedback(.selection, trigger: item.completed)
-                            TextField("Step", text: $item.title)
-                                .strikethrough(item.completed).foregroundStyle(item.completed ? .secondary : .primary)
-                        }
-                    }.onDelete { subtasks.remove(atOffsets: $0) }
-                    HStack {
-                        // Return adds the step and stays in the field for the next one.
-                        TextField("Add a step", text: $subtaskTitle)
-                            .focused($stepFocused).submitLabel(.next)
-                            .onSubmit { addStep(); stepFocused = true }
-                            .accessibilityIdentifier("add-step-input")
-                        Button { addStep() } label: { Image(systemName: "plus.circle.fill") }.accessibilityLabel("Add subtask")
-                    }
-                }
-                if listID != TodayRules.somedayID { Section { DisclosureGroup("Date & Time") {
-                    Toggle("Schedule a day", isOn: $scheduled)
-                    if scheduled {
-                        DatePicker("Day", selection: $date, displayedComponents: .date)
-                        Toggle("Time block", isOn: $hasTime)
-                            .onChange(of: hasTime) { _, timed in
-                                // Only a day without a time yet (stored at midnight); a loaded time block keeps its time.
-                                if timed, populated, date == Calendar.current.startOfDay(for: date) { date = Self.suggestedStart(on: date) }
-                            }
-                        if hasTime {
-                            DatePicker("Start", selection: $date, displayedComponents: .hourAndMinute)
-                                .datePickerStyle(.wheel)
-                        }
-                    }
-                }
-                }
-                }
-                Section {
-                    Picker("Repeat", selection: $repeatChoice) {
-                        ForEach(repeatOptions.indices, id: \.self) { index in
-                            Text(repeatOptions[index].label).tag(repeatOptions[index].value)
-                        }
-                    }
-                } footer: { if !repeatChoice.isEmpty { Text("Ticking it off adds the next one, with its day and due date moved forward.") } }
-                Section {
-                    Toggle("Due date", isOn: $hasDeadline.animation())
-                    if hasDeadline {
-                        DatePicker("Due", selection: $deadline, displayedComponents: .date)
-                        Toggle("Remind me the day before", isOn: $remindDue)
-                    }
-                } footer: { if hasDeadline { Text("When it needs to be done by. The day it's planned for stays the same.") } }
-                Section {
-                    Toggle("Track start & finish", isOn: $progressTracking)
-                } footer: { Text("Start shows this task as in progress. Finish marks it complete.") }
-                Section("Duration") {
-                    Stepper("\(duration) minutes", value: $duration, in: 5...1440, step: 5)
-                }
-                Section { DisclosureGroup("Priority & tags") {
-                    Picker("Priority", selection: $priority) {
-                        Text("None").tag(0); Text("Low").tag(1); Text("Medium").tag(2); Text("High").tag(3)
-                    }
-                    TextField("Tags, separated by commas", text: $tags)
-                }
-                }
-                Section { DisclosureGroup("Reminders") {
-                    ForEach(reminders.indices, id: \.self) { index in DatePicker("Reminder \(index + 1)", selection: $reminders[index]) }
-                        .onDelete { reminders.remove(atOffsets: $0) }
-                    Button("Add reminder", systemImage: "bell.badge") { reminders.append(max(date, Date.now.addingTimeInterval(3600))) }
-                } } footer: { Text((notificationsOff ? "Enable notifications in Settings. " : "") + "Swipe a reminder to remove it. Past reminders are saved but won’t fire.") }
-                .task {
-                    let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-                    notificationsOff = status == .denied
-                }
-                if let task {
-                    Section { DisclosureGroup("More actions") {
-                        Button("Send to calendar", systemImage: "calendar.badge.plus") { Task { do { calendarDraft = try await CalendarBridge.shared.draft(for: task) } catch { self.error = error.localizedDescription } } }
-                        Button("Start focus timer", systemImage: "timer") { Task { do { try await FocusSession.shared.start(task); dismiss() } catch { self.error = error.localizedDescription } } }
-                        Button("Make It a Habit", systemImage: "repeat") { do { try Conversions.toHabit(task, in: context); Task { try? await refreshReminders(context) }; dismiss() } catch { self.error = error.localizedDescription } }
-                    } }
-                }
-                if task != nil { Section { Button("Delete task", role: .destructive) { confirmDelete = true } } }
-            }
-            .orbitFormBackground()
-            // The title takes the keyboard on open; scrolling down the form puts it away so every section shows.
-            .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(task == nil ? "New Task" : "Edit Task").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(loadingPhotos > 0 || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
-            }
-            .sheet(item: $calendarDraft) { CalendarEventEditor(draft: $0).presentationDragIndicator(.visible) }
-            .confirmationDialog("This time overlaps another plan", isPresented: $confirmConflict, titleVisibility: .visible) {
-                Button("Save anyway", action: saveConfirmed)
-                Button("Change time", role: .cancel) {}
-            } message: { Text(conflicts.joined(separator: ", ")) }
-            .onAppear(perform: populate).modifier(MutationErrorModifier(error: $error))
-            // After the sheet has risen, so the keyboard doesn't fight its animation.
-            .task { try? await Task.sleep(for: .milliseconds(350)); titleFocused = true }
-            .confirmationDialog("Delete this task?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete task", role: .destructive) { guard let task else { return }; context.delete(task); persistAndClose() }
+        }
+    }
+    private var canSave: Bool { loadingPhotos == 0 && !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var form: some View {
+        Form {
+            detailsSection
+            TaskPhotosSection(photos: $photos, loading: $loadingPhotos, error: $error)
+            stepsSection
+            if listID != TodayRules.somedayID { daySection }
+            repeatSection
+            dueSection
+            optionSections
+            remindersSection
+            actionSections
+        }
+        .orbitFormBackground()
+        // The title takes the keyboard on open; scrolling down the form puts it away so every section shows.
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle(task == nil ? "New Task" : "Edit Task").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if changed { confirmDiscard = true } else { dismiss() } } }
+            ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(!canSave) }
+        }
+        .sheet(item: $calendarDraft) { CalendarEventEditor(draft: $0).presentationDragIndicator(.visible) }
+        .onAppear(perform: populate).modifier(MutationErrorModifier(error: $error))
+        // After the sheet has risen, so the keyboard doesn't fight its animation.
+        .task { try? await Task.sleep(for: .milliseconds(350)); titleFocused = true }
+    }
+    private var detailsSection: some View {
+        Section {
+            TextField("Title", text: $title, axis: .vertical).font(.title3).focused($titleFocused).accessibilityIdentifier("task-title-input")
+            TextField("Notes", text: $notes, axis: .vertical).lineLimit(3...8)
+            Picker("Category", selection: $listID) {
+                Text("No category").tag(nil as UUID?)
+                Text("Someday").tag(Optional(TodayRules.somedayID))
+                ForEach(lists.filter(\.isUserCategory)) { Text($0.name).tag(Optional($0.id)) }
             }
         }
     }
+    private var stepsSection: some View {
+        Section("Steps") {
+            ForEach($subtasks) { $item in
+                HStack {
+                    // A round check like the rows on Today, not a switch.
+                    Button { item.completed.toggle() } label: {
+                        Image(systemName: item.completed ? "checkmark.circle.fill" : "circle")
+                            .font(.title3).foregroundStyle(item.completed ? AnyShapeStyle(accent.fill) : AnyShapeStyle(.tertiary))
+                            .frame(width: 32, height: 32).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel(item.completed ? "Reopen \(item.title)" : "Complete \(item.title)")
+                        .sensoryFeedback(.selection, trigger: item.completed)
+                    TextField("Step", text: $item.title)
+                        .strikethrough(item.completed).foregroundStyle(item.completed ? .secondary : .primary)
+                }
+            }.onDelete { subtasks.remove(atOffsets: $0) }
+            HStack {
+                // Return adds the step and stays in the field for the next one.
+                TextField("Add a step", text: $subtaskTitle)
+                    .focused($stepFocused).submitLabel(.next)
+                    .onSubmit { addStep(); stepFocused = true }
+                    .accessibilityIdentifier("add-step-input")
+                Button { addStep() } label: { Image(systemName: "plus.circle.fill") }.accessibilityLabel("Add subtask")
+            }
+        }
+    }
+    private var daySection: some View {
+        Section { DisclosureGroup("Date & Time") {
+            Toggle("Schedule a day", isOn: $scheduled)
+            if scheduled {
+                DatePicker("Day", selection: $date, displayedComponents: .date)
+                Toggle("Time block", isOn: $hasTime)
+                    .onChange(of: hasTime) { _, timed in
+                        // Only a day without a time yet (stored at midnight); a loaded time block keeps its time.
+                        if timed, populated, date == Calendar.current.startOfDay(for: date) { date = Self.suggestedStart(on: date) }
+                    }
+                if hasTime {
+                    DatePicker("Start", selection: $date, displayedComponents: .hourAndMinute)
+                        .datePickerStyle(.wheel)
+                }
+            }
+        }
+        }
+    }
+    private var repeatSection: some View {
+        Section {
+            Picker("Repeat", selection: $repeatChoice) {
+                ForEach(repeatOptions.indices, id: \.self) { index in
+                    Text(repeatOptions[index].label).tag(repeatOptions[index].value)
+                }
+            }
+        } footer: { if !repeatChoice.isEmpty { Text("Ticking it off adds the next one, with its day and due date moved forward.") } }
+    }
+    private var dueSection: some View {
+        Section {
+            Toggle("Due date", isOn: $hasDeadline.animation())
+            if hasDeadline {
+                DatePicker("Due", selection: $deadline, displayedComponents: .date)
+                Toggle("Remind me the day before", isOn: $remindDue)
+            }
+        } footer: { if hasDeadline { Text("When it needs to be done by. The day it's planned for stays the same.") } }
+    }
+    @ViewBuilder private var optionSections: some View {
+        Section {
+            Toggle("Track start & finish", isOn: $progressTracking)
+        } footer: { Text("Start shows this task as in progress. Finish marks it complete.") }
+        Section("Duration") {
+            Stepper("\(duration) minutes", value: $duration, in: 5...1440, step: 5)
+        }
+        Section { DisclosureGroup("Priority & tags") {
+            Picker("Priority", selection: $priority) {
+                Text("None").tag(0); Text("Low").tag(1); Text("Medium").tag(2); Text("High").tag(3)
+            }
+            TextField("Tags, separated by commas", text: $tags)
+        }
+        }
+    }
+    private var remindersSection: some View {
+        Section { DisclosureGroup("Reminders") {
+            ForEach(reminders.indices, id: \.self) { index in DatePicker("Reminder \(index + 1)", selection: $reminders[index]) }
+                .onDelete { reminders.remove(atOffsets: $0) }
+            Button("Add reminder", systemImage: "bell.badge") { reminders.append(max(date, Date.now.addingTimeInterval(3600))) }
+        } } footer: { Text(remindersFooter) }
+        .task {
+            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            notificationsOff = status == .denied
+        }
+    }
+    private var remindersFooter: String {
+        (notificationsOff ? "Enable notifications in Settings. " : "") + "Without one, a task with a time reminds you then. Swipe a reminder to remove it."
+    }
+    @ViewBuilder private var actionSections: some View {
+        if let task {
+            Section { DisclosureGroup("More actions") {
+                Button("Send to calendar", systemImage: "calendar.badge.plus") { Task { do { calendarDraft = try await CalendarBridge.shared.draft(for: task) } catch { self.error = error.localizedDescription } } }
+                Button("Start focus timer", systemImage: "timer") { Task { do { try await FocusSession.shared.start(task); dismiss() } catch { self.error = error.localizedDescription } } }
+                Button("Make It a Habit", systemImage: "repeat") { do { try Conversions.toHabit(task, in: context); Task { try? await refreshReminders(context) }; dismiss() } catch { self.error = error.localizedDescription } }
+            } }
+        }
+        if task != nil { Section { Button("Delete task", role: .destructive) { confirmDelete = true } } }
+    }
+    /// Everything the form holds, to tell whether something was changed.
+    private struct Draft: Equatable {
+        var title: String, notes: String, listID: UUID?, scheduled: Bool, date: Date, hasTime: Bool, duration: Int, priority: Int
+        var repeatChoice: String, deadline: Date?, remindDue: Bool, tags: String, subtasks: [Subtask], step: String, reminders: [Date]
+        var photos: [String], progressTracking: Bool
+    }
+    private var draft: Draft {
+        Draft(title: title, notes: notes, listID: listID, scheduled: scheduled, date: date, hasTime: hasTime, duration: duration, priority: priority,
+              repeatChoice: repeatChoice, deadline: hasDeadline ? deadline : nil, remindDue: remindDue, tags: tags, subtasks: subtasks,
+              step: subtaskTitle.trimmingCharacters(in: .whitespacesAndNewlines), reminders: reminders, photos: photos.map(\.id), progressTracking: progressTracking)
+    }
+    private var changed: Bool { original.map { $0 != draft } ?? false }
     /// The choices, plus this task's own rule if the list doesn't offer it (every 3 months, from Windows).
     private var repeatOptions: [(value: String, label: String)] {
         let own = RepeatRules.choice(rule: task?.repeats, every: task?.repeatEvery)
@@ -183,6 +230,7 @@ struct TaskEditor: View {
     private func populate() {
         guard !populated else { return }
         populated = true
+        defer { original = draft }
         guard let task else { if let initialDate { scheduled = true; date = initialDate }; return }
         progressTracking = task.progressTracking == true
         (title, notes) = NoteRules.withoutRepeat(title: task.title, notes: task.notes); listID = task.listID; scheduled = task.dueDate != nil
@@ -194,6 +242,8 @@ struct TaskEditor: View {
         subtasks = task.subtasks; reminders = task.reminders; photos = task.photos
     }
     private func save() {
+        // A step typed but not added yet is part of the task.
+        addStep()
         do {
             conflicts = scheduled && hasTime ? CalendarBridge.shared.conflictTitles(start: date, duration: duration, excluding: task?.id, tasks: try context.fetch(FetchDescriptor<PlannerTask>())) : []
             if !conflicts.isEmpty { confirmConflict = true } else { saveConfirmed() }
@@ -226,10 +276,28 @@ struct TaskEditor: View {
     private func persistAndClose() {
         do { try Mutations.save(context)
             Task {
+                if scheduled && hasTime || !reminders.isEmpty { _ = await NotificationScheduler.shared.requestIfUndecided() }
                 do { try await refreshReminders(context); dismiss() }
                 catch { self.error = "Saved, but reminders could not update: \(error.localizedDescription)" }
             }
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// Closing an editor with something changed asks first: Cancel asks, and a swipe down doesn't close it.
+struct KeepChanges: ViewModifier {
+    let changed: Bool
+    @Binding var asking: Bool
+    var canSave = true
+    let save: () -> Void
+    let discard: () -> Void
+    func body(content: Content) -> some View {
+        content.interactiveDismissDisabled(changed)
+            .confirmationDialog("Save your changes?", isPresented: $asking, titleVisibility: .visible) {
+                if canSave { Button("Save", action: save) }
+                Button("Discard changes", role: .destructive, action: discard)
+                Button("Keep editing", role: .cancel) {}
+            }
     }
 }
 

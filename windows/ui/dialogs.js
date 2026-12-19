@@ -120,6 +120,7 @@ function openTask(id, date, draft = null, { expanded = false } = {}) {
       expanded || (index === 0 && ((!editing && page === "calendar") || !!source?.deadline || !!repeatChoice));
   });
   openDialog($("#editor"));
+  rememberForm($("#editor"));
   focusTitle($("#editor"));
 }
 
@@ -305,6 +306,7 @@ function openHabit(id, draft = null) {
   $("#delete-habit").hidden = !editingHabit;
   updateHabitKind();
   openDialog($("#habit-editor"));
+  rememberForm($("#habit-editor"));
   focusTitle($("#habit-editor"));
 }
 
@@ -314,7 +316,42 @@ async function moveItem(entity, source) {
   $("#habit-editor").close();
 }
 
-document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
+// Closing an editor with Esc, × or a click outside asks first when something in it was changed.
+/** Everything filled in on an editor's form, as one comparable text. */
+const formContents = (dialog) =>
+  JSON.stringify([
+    [...dialog.querySelector("form").elements]
+      .filter((field) => field.matches("input:not([type=file]), textarea, select"))
+      .map((field) => (field.type === "checkbox" ? field.checked : field.value)),
+    dialog.id === "editor" ? taskPhotoDraft.map((photo) => photo.id) : [],
+  ]);
+function rememberForm(dialog) {
+  dialog.dataset.contents = formContents(dialog);
+}
+function closeEditor(dialog) {
+  if (!["editor", "habit-editor"].includes(dialog.id) || formContents(dialog) === dialog.dataset.contents)
+    return dialog.close();
+  const ask = $("#unsaved-dialog");
+  $("#save-changes").onclick = () => {
+    ask.close();
+    dialog.querySelector("form").requestSubmit();
+  };
+  $("#discard-changes").onclick = () => {
+    ask.close();
+    dialog.close();
+  };
+  ask.showModal();
+  $("#save-changes").focus();
+}
+document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => closeEditor(b.closest("dialog"))));
+for (const id of ["editor", "habit-editor"])
+  $("#" + id).addEventListener("keydown", (event) => {
+    // An open picker, calendar or menu inside the editor takes Esc first.
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    if (event.currentTarget.querySelector(".mac-picker[open], #row-menu:not([hidden]), :popover-open")) return;
+    event.preventDefault();
+    closeEditor(event.currentTarget);
+  });
 
 $("#task-form").onsubmit = (e) => {
   e.preventDefault();
@@ -322,10 +359,10 @@ $("#task-form").onsubmit = (e) => {
   if (!f.elements.title.value.trim()) return;
   action(async () => {
     const t = editing || taskDraft || newTask("", null);
-    const due =
-      f.elements.listID.value !== SOMEDAY && f.elements.date.value && f.elements.time.value
-        ? new Date(`${f.elements.date.value}T${f.elements.time.value}`).getTime()
-        : null;
+    const someday = f.elements.listID.value === SOMEDAY;
+    // A time without a day means today.
+    const day = f.elements.date.value || (f.elements.time.value && !someday ? today() : "");
+    const due = !someday && day && f.elements.time.value ? new Date(`${day}T${f.elements.time.value}`).getTime() : null;
     if (due !== null) {
       const end = due + (Number(f.elements.duration.value) || 30) * 60000;
       const overlaps = rows("tasks").filter(
@@ -349,7 +386,7 @@ $("#task-form").onsubmit = (e) => {
       title: f.elements.title.value.trim(),
       notes: f.elements.notes.value,
       listID: f.elements.listID.value || null,
-      localDate: f.elements.date.value || null,
+      localDate: day || null,
       hasTime: due !== null,
       dueDate: due,
       progressTracking: f.elements.progressTracking.checked
@@ -627,7 +664,7 @@ document.querySelectorAll("dialog").forEach((dialog) => {
     outside = onBackdrop(event);
   });
   dialog.addEventListener("pointerup", (event) => {
-    if (outside && onBackdrop(event) && dialog.id !== "onboarding") dialog.close();
+    if (outside && onBackdrop(event) && dialog.id !== "onboarding") closeEditor(dialog);
     outside = false;
   });
 });

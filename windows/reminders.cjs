@@ -2,6 +2,7 @@
 const habits = require("./ui/habits.js");
 const planner = require("./ui/planner.js");
 const { SOMEDAY_LIST_ID } = planner;
+const CAPTURE_RULES_KEY = "preferences/00000000-0000-4000-8000-000000000003";
 
 const localKey = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -33,6 +34,19 @@ function upcoming(records, now = Date.now(), days = 2, { eveningMinutes = null }
       if (Number.isFinite(at)) result.push({ id: `task:${t.id}:${index}`, title: t.title, body: "Reminder", at });
     });
   }
+  // A task at a time reminds then (or a little before: Settings → Notifications), unless it has reminders of
+  // its own. Worked out here rather than stored, so moving the task moves it. iPhone does the same.
+  const before = live.find((r) => r.key === CAPTURE_RULES_KEY)?.payload.taskReminder ?? 0;
+  if (before >= 0)
+    for (const t of of("tasks")) {
+      if (t.completedAt || t.isNote || t.listID === SOMEDAY_LIST_ID || !t.hasTime || !Number.isFinite(t.dueDate))
+        continue;
+      if (t.reminders?.length) continue;
+      const at = t.dueDate - before * 60000;
+      // Changed after that moment (an earlier time typed in, say): it is already known about.
+      if ((t.updatedAt || 0) > at) continue;
+      result.push({ id: `time:${t.id}:${at}`, title: t.title, body: before ? `In ${before} minutes` : "Now", at });
+    }
   // "Remind me the day before" a due date: 9 AM local time the day before.
   for (const t of of("tasks")) {
     if (t.completedAt || t.isNote || t.remindDue !== true || !/^\d{4}-\d{2}-\d{2}$/.test(t.deadline || "")) continue;

@@ -314,6 +314,13 @@ function renderSettings() {
     </section>
     <section class="settings-block" id="desktop-settings"><h2>Notifications</h2>
       <label class="toggle"><input type="checkbox" id="notifications-toggle" /> Show reminders for tasks and habits</label>
+      <div class="settings-field"><span>Tasks with a time</span>${macPicker(
+        "task-reminder",
+        "Remind me of tasks with a time",
+        TASK_REMINDER_CHOICES.map(([value, label]) => [String(value), label]),
+        String(captureRules().taskReminder),
+      )}</div>
+      <p class="secondary">A task with its own reminders uses those instead. Syncs to your iPhone.</p>
       <div class="settings-field"><span>Evening check-in</span><div id="evening-wrap"></div></div>
       <p class="secondary">Only if something is still left that day.</p>
     </section>
@@ -612,6 +619,10 @@ async function loadDesktopSettings() {
     }
     toggle.onchange = (event) => void change({ notifications: event.target.checked });
     bindPickers({ "global-shortcut": (value) => void change({ shortcut: value }) }, wrap);
+    bindPickers(
+      { "task-reminder": (value) => void action(() => saveCaptureRules({ taskReminder: Number(value) })) },
+      $("#desktop-settings"),
+    );
     const evening = $("#evening-wrap");
     if (evening) {
       evening.innerHTML = macPicker(

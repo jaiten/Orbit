@@ -238,9 +238,12 @@ struct ConnectedDevice: Identifiable {
             let pending = try context.fetch(FetchDescriptor<SyncEntry>(predicate: #Predicate { $0.dirty && $0.conflict == nil && $0.key != "owner" }))
             // Photos go up before the notes that show them: those of notes waiting to upload, or all after the local check.
             try await uploadPhotos(context, uid: uid, keys: captured > 0 || lastFullCapture > started ? nil : Set(pending.map(\.key)))
-            for entry in pending {
+            for entry in pending where !SyncRecords.staysHere(entry) {
                 let mutation = entry.mutation
-                let body: [String: Any] = ["p_key": entry.key, "p_payload": try SyncRecords.object(entry.payload), "p_deleted": entry.tombstone, "p_base": entry.revision, "p_mutation": mutation]
+                var payload = try SyncRecords.object(entry.payload)
+                // Deleting a long note still reaches the other devices, without its text.
+                if SyncRecords.tooLong(entry.payload) { payload["notes"] = ""; payload["photos"] = [Any]() }
+                let body: [String: Any] = ["p_key": entry.key, "p_payload": payload, "p_deleted": entry.tombstone, "p_base": entry.revision, "p_mutation": mutation]
                 guard let response = try await request("/rest/v1/rpc/orbit_put", body: body) as? [String: Any], let record = response["record"] as? [String: Any] else { throw CocoaError(.coderReadCorrupt) }
                 if response["accepted"] as? Bool == true { entry.basePayload = try SyncRecords.json(record["payload"] ?? [:]); entry.revision = record["revision"] as? Int ?? entry.revision; if entry.mutation == mutation { entry.dirty = false; entry.conflict = nil }; try context.save() }
                 else { try receive(record, context: context) }
@@ -249,8 +252,8 @@ struct ConnectedDevice: Identifiable {
             if uploadOnly {
                 if uploaded > 0 { WidgetCenter.shared.reloadAllTimelines() }
                 let conflicts = try context.fetchCount(FetchDescriptor<SyncEntry>(predicate: #Predicate { $0.conflict != nil }))
-                let waiting = try context.fetchCount(FetchDescriptor<SyncEntry>(predicate: #Predicate { $0.dirty && $0.conflict == nil && $0.key != "owner" }))
-                status = conflicts > 0 ? "Changes need review in Settings" : waiting > 0 ? "Changes waiting to sync" : "All changes synced"
+                let (waiting, long) = try waitingEntries(context)
+                status = conflicts > 0 ? "Changes need review in Settings" : waiting > 0 ? "Changes waiting to sync" : long ?? "All changes synced"
                 if waiting > 0 { again = true }
                 return
             }
@@ -306,8 +309,8 @@ struct ConnectedDevice: Identifiable {
             if legacyRepeats || (result.full && changed), try Migrations.run(context) > 0 { again = true }
             // Counts, not every entry: this runs on every pass.
             let conflicts = try context.fetchCount(FetchDescriptor<SyncEntry>(predicate: #Predicate { $0.conflict != nil }))
-            let waiting = try context.fetchCount(FetchDescriptor<SyncEntry>(predicate: #Predicate { $0.dirty && $0.conflict == nil && $0.key != "owner" }))
-            status = conflicts > 0 ? "Changes need review in Settings" : waiting > 0 ? "Changes waiting to sync" : "All changes synced"
+            let (waiting, long) = try waitingEntries(context)
+            status = conflicts > 0 ? "Changes need review in Settings" : waiting > 0 ? "Changes waiting to sync" : long ?? "All changes synced"
             // Widgets and reminders are rebuilt only when something actually changed.
             if changed { WidgetCenter.shared.reloadAllTimelines(); try await refreshReminders(context) }
             if waiting > 0 { again = true }
@@ -317,6 +320,12 @@ struct ConnectedDevice: Identifiable {
             let value = error as NSError
             logger.error("failed duration_ms=\(Int(Date.now.timeIntervalSince(started) * 1000), privacy: .public) domain=\(value.domain, privacy: .public) code=\(value.code, privacy: .public)")
         }
+    }
+    /// Changes still to upload, and what to say about records too long for the server, which stay on this device.
+    private func waitingEntries(_ context: ModelContext) throws -> (waiting: Int, long: String?) {
+        let dirty = try context.fetch(FetchDescriptor<SyncEntry>(predicate: #Predicate { $0.dirty && $0.conflict == nil && $0.key != "owner" }))
+        let long = dirty.filter(SyncRecords.staysHere)
+        return (dirty.count - long.count, SyncRecords.longStatus(long))
     }
     nonisolated private static func isCalendarKey(_ key: String) -> Bool {
         key.hasPrefix("calendars/") || key.hasPrefix("events/")

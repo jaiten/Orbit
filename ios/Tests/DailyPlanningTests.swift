@@ -48,6 +48,37 @@ final class DailyPlanningTests: XCTestCase {
         XCTAssertFalse(reminders.contains { $0.id.hasPrefix("orbit.checkin.") })
     }
 
+    @MainActor func testTaskAtATimeRemindsThenUnlessItHasItsOwnReminders() throws {
+        // Put back exactly, the change date too: a set one adds a preferences record to every later backup.
+        let defaults = DayTheme.sharedDefaults ?? .standard
+        let keys = ["captureRuleTaskReminder", "captureRulesUpdatedAt"]
+        let previous = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, previous) { if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) } } }
+        let context = ModelContext(try Persistence.makeContainer(inMemory: true))
+        let due = Date.now.addingTimeInterval(7200)
+        let dentist = PlannerTask(title: "Dentist", dueDate: due, hasTime: true)
+        let own = PlannerTask(title: "Own", dueDate: due, hasTime: true)
+        own.reminders = [due.addingTimeInterval(-3600)]
+        context.insert(dentist); context.insert(own); context.insert(PlannerTask(title: "Untimed", dueDate: due))
+        CaptureRules.save(taskReminder: 0)
+        var timed = try NotificationScheduler.reminders(context: context).filter { $0.id.hasPrefix("orbit.time.") }
+        XCTAssertEqual(timed.map(\.title), ["Dentist"])
+        XCTAssertEqual(timed[0].date, due)
+        CaptureRules.save(taskReminder: 30)
+        timed = try NotificationScheduler.reminders(context: context).filter { $0.id.hasPrefix("orbit.time.") }
+        XCTAssertEqual(timed[0].date, due.addingTimeInterval(-1800))
+        CaptureRules.save(taskReminder: -1)
+        XCTAssertFalse(try NotificationScheduler.reminders(context: context).contains { $0.id.hasPrefix("orbit.time.") })
+    }
+    @MainActor func testOnlyRecordsTheServerTakesAreUploaded() throws {
+        let short = SyncEntry(key: "tasks/a", payload: #"{"title":"Short"}"#)
+        let long = SyncEntry(key: "tasks/b", payload: #"{"title":"Novel","notes":""# + String(repeating: "é", count: 70_000) + #""}"#)
+        XCTAssertFalse(SyncRecords.staysHere(short))
+        XCTAssertTrue(SyncRecords.staysHere(long))
+        XCTAssertEqual(SyncRecords.longStatus([long]), "“Novel” is too long to sync, so it stays on this device")
+        long.tombstone = true
+        XCTAssertFalse(SyncRecords.staysHere(long), "Deleting it still reaches other devices")
+    }
     func testTaskDateGroupsAreExclusiveAndCompletionWins() {
         let today = "2026-10-22"
         XCTAssertEqual(TaskDateGroup.group(day: today, someday: false, completed: false, today: today), .today)

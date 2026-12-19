@@ -247,3 +247,25 @@ test("full-check timing and missing-column detection", () => {
   assert.equal(missingStamps({ message: "offline" }), false);
   assert.equal(OVERLAP_MS, 120000, "same overlap as iOS (SyncPull.overlap)");
 });
+
+test("a note too long for the server stays here, says so, and doesn't hold up the rest", async () => {
+  const server = fakeServer();
+  const { store, sync, done } = setup(server);
+  try {
+    const long = { title: "Novel", isNote: true, notes: "é".repeat(70000) };
+    store.put(key("tasks", 1), long);
+    store.put(key("tasks", 2), { title: "Short" });
+    await sync.run();
+    assert.equal(server.rows.has(key("tasks", 1)), false);
+    assert.equal(server.rows.get(key("tasks", 2)).payload.title, "Short");
+    assert.equal(sync.status, "“Novel” is too long to sync, so it stays on this device");
+    assert.equal(sync.again, false);
+    store.put(key("tasks", 1), long, true);
+    await sync.run();
+    assert.equal(server.rows.get(key("tasks", 1)).deleted, true);
+    assert.equal(sync.status, "All changes synced");
+    assert.throws(() => store.put(key("tasks", 3), { title: "x", notes: "x".repeat(2000001) }), /too long to save/);
+  } finally {
+    done();
+  }
+});

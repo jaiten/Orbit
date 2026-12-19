@@ -109,9 +109,14 @@ private struct RemindersSection: View {
     @Environment(\.modelContext) private var context
     @Binding var message: String?
     @AppStorage("eveningCheckIn") private var evening = -1
+    @State private var taskReminder = CaptureRules.taskReminder
     var body: some View {
         Section {
             Button(action: allow) { Label { Text("Allow Notifications") } icon: { Image(systemName: "bell").foregroundStyle(accent.fill) } }
+            Picker("Tasks with a time", selection: $taskReminder) {
+                ForEach(CaptureRules.taskReminderChoices, id: \.minutes) { Text($0.label).tag($0.minutes) }
+            }
+            .onChange(of: taskReminder) { _, value in saveTaskReminder(value) }
             Picker("Evening check-in", selection: $evening) {
                 Text("Off").tag(-1)
                 ForEach([19, 20, 21, 22], id: \.self) { hour in
@@ -125,7 +130,16 @@ private struct RemindersSection: View {
                 }
             }
         } header: { Text("Reminders") } footer: {
-            Text("Set reminders on individual tasks and habits. The evening check-in only comes on days something is still left.")
+            Text("A task with its own reminders uses those instead. The evening check-in only comes on days something is still left.")
+        }
+    }
+    private func saveTaskReminder(_ value: Int) {
+        guard value != CaptureRules.taskReminder else { return }
+        CaptureRules.save(taskReminder: value)
+        do { try Mutations.save(context, undoable: false) } catch { message = error.localizedDescription }
+        Task {
+            if value >= 0 { _ = await NotificationScheduler.shared.requestIfUndecided() }
+            try? await refreshReminders(context)
         }
     }
     private func allow() {

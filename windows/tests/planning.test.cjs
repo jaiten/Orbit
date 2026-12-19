@@ -11,6 +11,8 @@ for (const c of table.cases) {
     const result = parse(c.input, c.defaultDate ?? null, c.now ? new Date(c.now) : now, {});
     const expected = { someday: false, list: null, schedule: null, ...c.expect };
     if (expected.kind === "habit") delete expected.date;
+    assert.equal(result.repeat ?? null, c.expect.repeat ?? null, "repeat");
+    delete expected.repeat;
     for (const [name, value] of Object.entries(expected)) assert.deepEqual(result[name], value, name);
   });
 }

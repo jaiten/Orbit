@@ -19,7 +19,10 @@ function renderTasks(tasks) {
       (!taskRule || titleTags(task.title).includes(taskRule)) &&
       `${task.title} ${task.notes || ""}`.toLowerCase().includes(taskSearch.toLowerCase()) &&
       (taskScope === "all" ||
-        (taskScope === "today" && date === current && task.listID !== SOMEDAY) ||
+        // Today includes what is still open from earlier days, as the Today page does.
+        (taskScope === "today" &&
+          (date === current || (date && date < current && !task.completedAt)) &&
+          task.listID !== SOMEDAY) ||
         (taskScope === "week" && date >= week && date < end && task.listID !== SOMEDAY) ||
         (taskScope === "future" && date > current && task.listID !== SOMEDAY && !task.completedAt) ||
         (taskScope === "someday" && (!date || task.listID === SOMEDAY)))
@@ -167,22 +170,23 @@ function bindTasks() {
   $("#task-search").oninput = (e) => {
     taskSearch = e.target.value;
     clearTimeout(taskSearchTimer);
-    if (!e.isComposing) taskSearchTimer = setTimeout(showTaskSearch, 120);
+    if (!e.isComposing) taskSearchTimer = setTimeout(() => showTaskSearch(), 120);
   };
   $("#task-search").addEventListener("compositionend", (e) => {
     taskSearch = e.target.value;
-    taskSearchTimer = setTimeout(showTaskSearch, 120);
+    taskSearchTimer = setTimeout(() => showTaskSearch(), 120);
   });
 }
 let taskSearchTimer = 0;
-function showTaskSearch() {
-  const field = $("#task-search");
+/** Draws the page again with the search field's cursor where it was. */
+function showTaskSearch(selector = "#task-search") {
+  const field = $(selector);
   if (!field) return;
   const focused = document.activeElement === field,
     start = field.selectionStart,
     end = field.selectionEnd;
   render();
   if (!focused) return;
-  $("#task-search").focus();
-  $("#task-search").setSelectionRange(start, end);
+  $(selector).focus();
+  $(selector).setSelectionRange(start, end);
 }

@@ -118,8 +118,9 @@ class Store {
   put(key, payload, deleted = false) {
     if (!/^(tasks|habits|habit_logs|lists|idea_prompts|preferences|calendars|events)\/[a-z0-9-]{1,100}$/.test(key))
       throw Error("Invalid record key");
-    if (!payload || typeof payload !== "object" || Array.isArray(payload) || JSON.stringify(payload).length > 100000)
-      throw Error("Invalid record");
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw Error("Invalid record");
+    // Longer than sync takes (sync.cjs SYNC_BYTES) is still kept here; this is only a guard against runaways.
+    if (JSON.stringify(payload).length > 2000000) throw Error("That's too long to save. Split it into two notes.");
     if (
       !deleted &&
       ["tasks", "habits", "lists"].includes(key.split("/")[0]) &&

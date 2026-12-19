@@ -1,5 +1,5 @@
 {
-  "description": "Quick add phrases. Run by windows/tests/planning.test.cjs and ios/Tests/SharedCaseTests.swift. 'now' is local wall-clock time; date is a local calendar day, time is minutes after midnight. defaultDate is the day the user is viewing (omitted on Today). defaultDate 'undated' means the user is adding to a list: without date words the task stays undated. An @word with no Someday visibility rule stays in the title. `deadline` is the task's due date from \"due …\" (null when none). A case may set its own \"now\". A bare hour (\"gym 6\", \"@6\", \"at 6\") on today is the next such time; on other days and for habits 7-11 is morning and 12-6 afternoon. \"Title: a, b, c\" (a colon, a space, and two or more items separated by commas) makes a task with those steps.",
+  "description": "Quick add phrases. Run by windows/tests/planning.test.cjs and ios/Tests/SharedCaseTests.swift. 'now' is local wall-clock time; date is a local calendar day, time is minutes after midnight. defaultDate is the day the user is viewing (omitted on Today). defaultDate 'undated' means the user is adding to a list: without date words the task stays undated. An @word with no Someday visibility rule stays in the title. `deadline` is the task's due date from \"due …\" (null when none). A case may set its own \"now\". A bare hour (\"gym 6\", \"@6\", \"at 6\") on today is the next such time; on other days and for habits 7-11 is morning and 12-6 afternoon. \"Title: a, b, c\" (a colon, a space, and two or more items separated by commas) makes a task with those steps. \"sun\", \"sat\" and \"wed\" are days only after on/next/this, before a time, or at the end. A closing number after buy, get, print… is an amount unless it follows the day. \"every friday\" is a task on that day with `repeat` \"weekly\".",
   "now": "2026-10-20T12:00:00",
   "cases": [
     {
@@ -230,10 +230,11 @@
     {
       "input": "gym every mon 7am",
       "expect": {
-        "kind": "habit",
+        "kind": "task",
         "title": "gym",
-        "schedule": "WEEKLY",
-        "time": 420
+        "date": "2026-10-26",
+        "time": 420,
+        "repeat": "weekly"
       }
     },
     {
@@ -566,6 +567,263 @@
         "kind": "task",
         "title": "Watch episode 4",
         "date": "2026-10-20",
+        "time": null
+      }
+    },
+    {
+      "input": "Buy milk 2",
+      "expect": {
+        "kind": "task",
+        "title": "Buy milk 2",
+        "date": "2026-10-20",
+        "time": null
+      }
+    },
+    {
+      "input": "buy milk 2 tomorrow",
+      "expect": {
+        "kind": "task",
+        "title": "buy milk 2",
+        "date": "2026-10-21",
+        "time": null
+      }
+    },
+    {
+      "input": "get haircut friday 2",
+      "expect": {
+        "kind": "task",
+        "title": "get haircut",
+        "date": "2026-10-23",
+        "time": 840
+      }
+    },
+    {
+      "input": "buy milk at 2",
+      "expect": {
+        "kind": "task",
+        "title": "buy milk",
+        "date": "2026-10-20",
+        "time": 840
+      }
+    },
+    {
+      "input": "Buy sun cream",
+      "expect": {
+        "kind": "task",
+        "title": "Buy sun cream",
+        "date": "2026-10-20",
+        "time": null
+      }
+    },
+    {
+      "input": "I sat with mum",
+      "expect": {
+        "kind": "task",
+        "title": "I sat with mum",
+        "date": "2026-10-20",
+        "time": null
+      }
+    },
+    {
+      "input": "wed planner call",
+      "expect": {
+        "kind": "task",
+        "title": "wed planner call",
+        "date": "2026-10-20",
+        "time": null
+      }
+    },
+    {
+      "input": "brunch sat",
+      "expect": {
+        "kind": "task",
+        "title": "brunch",
+        "date": "2026-10-24",
+        "time": null
+      }
+    },
+    {
+      "input": "brunch sat 10am with Tom",
+      "expect": {
+        "kind": "task",
+        "title": "brunch with Tom",
+        "date": "2026-10-24",
+        "time": 600
+      }
+    },
+    {
+      "input": "gym sat 6",
+      "expect": {
+        "kind": "task",
+        "title": "gym",
+        "date": "2026-10-24",
+        "time": 1080
+      }
+    },
+    {
+      "input": "yoga on sun with Ana",
+      "expect": {
+        "kind": "task",
+        "title": "yoga with Ana",
+        "date": "2026-10-25",
+        "time": null
+      }
+    },
+    {
+      "input": "call next wed about rent",
+      "expect": {
+        "kind": "task",
+        "title": "call about rent",
+        "date": "2026-10-21",
+        "time": null
+      }
+    },
+    {
+      "input": "essay due sat",
+      "expect": {
+        "kind": "task",
+        "title": "essay",
+        "date": "2026-10-20",
+        "time": null,
+        "deadline": "2026-10-24"
+      }
+    },
+    {
+      "input": "The cat sat on my lap sun",
+      "expect": {
+        "kind": "task",
+        "title": "The cat sat on my lap",
+        "date": "2026-10-25",
+        "time": null
+      }
+    },
+    {
+      "input": "Mark 20 papers",
+      "expect": {
+        "kind": "task",
+        "title": "Mark 20 papers",
+        "date": "2026-10-20",
+        "time": null
+      }
+    },
+    {
+      "input": "Marathon 10",
+      "expect": {
+        "kind": "task",
+        "title": "Marathon",
+        "date": "2026-10-20",
+        "time": 1320
+      }
+    },
+    {
+      "input": "trip march 5",
+      "expect": {
+        "kind": "task",
+        "title": "trip",
+        "date": "2027-03-05",
+        "time": null
+      }
+    },
+    {
+      "input": "rent 1st december",
+      "expect": {
+        "kind": "task",
+        "title": "rent",
+        "date": "2026-12-01",
+        "time": null
+      }
+    },
+    {
+      "input": "Write daily report",
+      "expect": {
+        "kind": "task",
+        "title": "Write daily report",
+        "date": "2026-10-20",
+        "time": null
+      }
+    },
+    {
+      "input": "Plan weekly review",
+      "expect": {
+        "kind": "task",
+        "title": "Plan weekly review",
+        "date": "2026-10-20",
+        "time": null
+      }
+    },
+    {
+      "input": "stretch daily at 7",
+      "expect": {
+        "kind": "habit",
+        "title": "stretch",
+        "schedule": "DAILY",
+        "time": 420
+      }
+    },
+    {
+      "input": "vitamins daily",
+      "expect": {
+        "kind": "habit",
+        "title": "vitamins",
+        "schedule": "DAILY",
+        "time": null
+      }
+    },
+    {
+      "input": "run weekdays 7am with Sam",
+      "expect": {
+        "kind": "habit",
+        "title": "run with Sam",
+        "schedule": "WEEKDAYS",
+        "time": 420
+      }
+    },
+    {
+      "input": "take bins out every friday",
+      "expect": {
+        "kind": "task",
+        "title": "take bins out",
+        "date": "2026-10-23",
+        "time": null,
+        "repeat": "weekly"
+      }
+    },
+    {
+      "input": "standup every tuesday 9am",
+      "expect": {
+        "kind": "task",
+        "title": "standup",
+        "date": "2026-10-27",
+        "time": 540,
+        "repeat": "weekly"
+      }
+    },
+    {
+      "input": "swim every sat with Jo",
+      "expect": {
+        "kind": "task",
+        "title": "swim with Jo",
+        "date": "2026-10-24",
+        "time": null,
+        "repeat": "weekly"
+      }
+    },
+    {
+      "input": "tomorrow",
+      "expect": {
+        "kind": "task",
+        "title": "tomorrow",
+        "date": "2026-10-20",
+        "time": null
+      }
+    },
+    {
+      "input": "every friday",
+      "defaultDate": "undated",
+      "expect": {
+        "kind": "task",
+        "title": "every friday",
+        "date": null,
         "time": null
       }
     }

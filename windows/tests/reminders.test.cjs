@@ -131,3 +131,28 @@ test("a task with Remind me the day before gets a 9 AM reminder the day before i
     [["due:a:2026-11-27", "Essay a", "Due tomorrow", new Date(2026, 10, 26, 9, 0).getTime()]],
   );
 });
+
+test("a task at a time reminds then, unless it has its own reminders or the setting is off", () => {
+  const now = at("2026-10-20T09:00:00");
+  const timed = (id, when, extra) => task(id, { hasTime: true, dueDate: at(when), updatedAt: now - 60000, ...extra });
+  const records = [
+    timed("dentist", "2026-10-20T14:00:00"),
+    timed("own", "2026-10-20T15:00:00", { reminders: [at("2026-10-20T12:00:00")] }),
+    timed("done", "2026-10-20T16:00:00", { completedAt: now }),
+    timed("typed late", "2026-10-20T08:55:00", { updatedAt: now }),
+    task("untimed", { localDate: "2026-10-20" }),
+  ];
+  const rules = (taskReminder) => ({
+    key: "preferences/00000000-0000-4000-8000-000000000003",
+    deleted: false,
+    payload: { taskReminder },
+  });
+  const list = (more = []) =>
+    upcoming([...records, ...more], now).map((r) => [r.title, new Date(r.at).toTimeString().slice(0, 5)]);
+  assert.deepEqual(list(), [
+    ["own", "12:00"],
+    ["dentist", "14:00"],
+  ]);
+  assert.deepEqual(list([rules(30)])[1], ["dentist", "13:30"]);
+  assert.deepEqual(list([rules(-1)]), [["own", "12:00"]]);
+});

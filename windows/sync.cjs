@@ -100,6 +100,17 @@ async function full(client, known) {
   return result;
 }
 
+/** The server takes 128 KB a record, and its copy of the JSON is a little longer than ours. */
+const SYNC_BYTES = 125000;
+const tooLong = (payload) => Buffer.byteLength(JSON.stringify(payload)) > SYNC_BYTES;
+/** A record too long for the server stays on this device, without holding up the rest. */
+const staysHere = (row) => !row.deleted && tooLong(row.payload);
+function longStatus(rows) {
+  if (rows.length > 1) return `${rows.length} notes are too long to sync, so they stay on this device`;
+  const { title } = rows[0].payload;
+  return `${title ? `“${title.slice(0, 40)}”` : "A note"} is too long to sync, so it stays on this device`;
+}
+
 class Sync {
   constructor(store, client, notify) {
     Object.assign(this, { store, client, notify, busy: false, again: false, status: "Saved on this device" });
@@ -153,10 +164,12 @@ class Sync {
       this.status = "Syncing…";
       this.notify("status");
       for (const r of this.store.conflictRows()) this.store.accept(r.conflict);
-      for (const row of this.store.dirtyRows().filter((r) => !r.conflict)) {
+      for (const row of this.store.dirtyRows().filter((r) => !r.conflict && !staysHere(r))) {
+        // Deleting a long note still reaches the other devices, without its text.
+        const payload = tooLong(row.payload) ? { ...row.payload, notes: "", photos: [] } : row.payload;
         const { data, error } = await this.client.rpc("orbit_put", {
           p_key: row.key,
-          p_payload: row.payload,
+          p_payload: payload,
           p_deleted: row.deleted,
           p_base: row.revision,
           p_mutation: row.mutation,
@@ -185,12 +198,15 @@ class Sync {
       mode = result.full ? "full" : "changes";
       this.store.setting("sync_cursor", result.cursor || "");
       if (result.full) this.store.setting("sync_full_at", String(this.now()));
-      const dirty = this.store.dirtyRows();
+      const dirty = this.store.dirtyRows().filter((r) => r.conflict || !staysHere(r)),
+        long = this.store.dirtyRows().filter((r) => !r.conflict && staysHere(r));
       this.status = this.store.conflictRows().length
         ? "A change needs review"
         : dirty.length
           ? "Changes waiting to sync"
-          : "All changes synced";
+          : long.length
+            ? longStatus(long)
+            : "All changes synced";
       if (dirty.some((r) => !r.conflict)) this.again = true;
     } catch (e) {
       outcome = e?.name || "error";
@@ -205,4 +221,4 @@ class Sync {
     }
   }
 }
-module.exports = { Sync, needsFull, missingStamps, changes, full, OVERLAP_MS, FULL_EVERY_MS };
+module.exports = { Sync, needsFull, missingStamps, changes, full, OVERLAP_MS, FULL_EVERY_MS, SYNC_BYTES };

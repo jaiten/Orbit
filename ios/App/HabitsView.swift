@@ -233,8 +233,16 @@ struct HabitEditor: View {
     @State private var nudge = Date.now
     @State private var error: String?
     @State private var confirmDelete = false
+    /// What the form held when it opened, so closing can ask before losing changes.
+    @State private var original: [String]?
+    @State private var confirmDiscard = false
     /// The title takes the cursor when the editor opens, ready to type.
     @FocusState private var titleFocused: Bool
+    private var draft: [String] {
+        [title, frequency, "\(target)", color, icon, "\(counter) \(avoid)", hasGoal ? "\(goal) \(goalAtMost)" : "",
+         reminderEnabled ? "\(minutes(reminder))" : "", nudgeEnabled ? "\(minutes(nudge))" : ""]
+    }
+    private var changed: Bool { original.map { $0 != draft } ?? false }
     var body: some View {
         NavigationStack {
             Form {
@@ -280,11 +288,12 @@ struct HabitEditor: View {
                 if habit != nil { Section { Button("Delete habit", role: .destructive) { confirmDelete = true } } }
             }.orbitFormBackground().tint(accent.fill).navigationTitle((habit == nil ? "New " : "Edit ") + (counter ? "Counter" : avoid ? "Habit to Avoid" : "Habit")).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if changed { confirmDiscard = true } else { dismiss() } } }
                     ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
                 }.onAppear {
                     guard !populated else { return }
                     populated = true
+                    defer { original = draft }
                     // A new habit starts in the next colour, so habits mix; any colour can still be chosen.
                     guard let habit else { counter = startsAs == "counter"; avoid = startsAs == "avoid"; color = (try? QuickAddSaver.nextHabitColor(in: context)) ?? "sage"; return }
                     counter = habit.isCounter; avoid = habit.isAvoid
@@ -293,6 +302,7 @@ struct HabitEditor: View {
                     reminderEnabled = habit.reminderMinutes != nil; nudgeEnabled = habit.nudgeMinutes != nil
                     reminder = time(habit.reminderMinutes ?? 540); nudge = time(habit.nudgeMinutes ?? 1200)
                 }.modifier(MutationErrorModifier(error: $error))
+                .modifier(KeepChanges(changed: changed, asking: $confirmDiscard, canSave: !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, save: save) { dismiss() })
                 .task { try? await Task.sleep(for: .milliseconds(350)); titleFocused = true }
                 .confirmationDialog("Delete this habit and its history?", isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("Delete habit", role: .destructive) {

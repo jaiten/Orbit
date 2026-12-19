@@ -95,7 +95,7 @@ function applyNoteFilter() {
   });
   hideEmptyDateGroups("#content .notes-nav");
 }
-function bindLists() {
+function bindLists({ editor = true } = {}) {
   document
     .querySelectorAll("[data-new-note]")
     .forEach((b) => (b.onclick = () => void createNote(b.dataset.newNote || null)));
@@ -188,19 +188,15 @@ function bindLists() {
       );
     };
   });
-  bindNoteEditor();
+  if (editor) bindNoteEditor();
   if (!$("#search")) return;
   $("#search").oninput = (e) => {
     // Searching looks through every section (except locked ones); clearing it shows the section again.
-    const wasEmpty = !searchQuery.trim();
+    // Pages narrow at once; tasks and habits join at a pause in typing.
     searchQuery = e.target.value;
-    if (wasEmpty !== !searchQuery.trim() && page === "lists") {
-      render();
-      const field = $("#search");
-      field?.focus();
-      field?.setSelectionRange(field.value.length, field.value.length);
-    }
     applySearch();
+    clearTimeout(noteSearchTimer);
+    if (!e.isComposing) noteSearchTimer = setTimeout(() => showTaskSearch("#search"), 120);
   };
   document.querySelectorAll("[data-task-group]").forEach((group) => {
     group.ontoggle = () => {
@@ -213,6 +209,7 @@ function bindLists() {
 
 /** Notes without a section live in General, the default spot (iPhone uses the same name). */
 const GENERAL = "General";
+let noteSearchTimer = 0;
 function sectionName(id) {
   if (id === SOMEDAY) return "Someday";
   if (!id) return GENERAL;
@@ -305,6 +302,9 @@ function noteCard(n) {
 function unlockSelectedSection() {
   if (selectedList && OrbitLocks.sectionSealed(selectedList)) void OrbitLocks.unlock().then((ok) => ok && render());
 }
+const searchWords = () => searchQuery.toLowerCase().split(/\s+/).filter(Boolean);
+/** The most tasks a search lists. */
+const SEARCH_MOST = 60;
 function renderNotes() {
   const searching = !!searchQuery.trim();
   // A locked section shows only its lock until the password is entered: no pages and no capture bar.
@@ -315,24 +315,54 @@ function renderNotes() {
       <div class="locked-page">${icon(LOCK_PATH)}<h1>${esc(sectionName(selectedList))} is locked</h1><p class="secondary">Enter your notes password to see its pages.</p><button class="primary" data-unlock-notes>Unlock</button></div>
     </section>
   </div>`;
+  const words = searchWords();
+  const found = (text) => words.every((word) => text.toLowerCase().includes(word));
   const pages = searching
-    ? listedNotes(notes()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+    ? listedNotes(notes())
+        .filter((note) => found(noteSearchText(note)))
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
     : listedNotes(notesIn(selectedList || null));
   const title = searching ? "Search" : sectionName(selectedList || null);
+  // A search looks through tasks (open ones first) and habits too.
+  const tasks = searching
+    ? rows("tasks")
+        .filter((task) => !task.isNote && found([task.title, task.notes, ...(task.tags || [])].join(" ")))
+        .sort((a, b) => !!a.completedAt - !!b.completedAt || (b.updatedAt || 0) - (a.updatedAt || 0))
+    : [];
+  const habits = searching ? rows("habits").filter((habit) => found(habit.title || "")) : [];
+  const total = pages.length + tasks.length + habits.length;
+  const group = (name, count, body) =>
+    count
+      ? `<section class="search-others"><div class="section-label"><h2>${name}</h2><span>${count}</span></div>${body}</section>`
+      : "";
+  const others =
+    group("Tasks", tasks.length, checklist(tasks.slice(0, SEARCH_MOST))) +
+    group(
+      "Habits",
+      habits.length,
+      `<div class="check-list">${habits.map((habit) => (OrbitHabits.isCounter(habit) ? counterCard(habit) : habitCard(habit, { fullWidth: true }))).join("")}</div>`,
+    );
+  const counted = searching
+    ? `${total} ${total === 1 ? "result" : "results"}`
+    : `${pages.length} ${pages.length === 1 ? "page" : "pages"}`;
   return `<div class="notes-app">
     ${notesNav()}
     <section class="notes-pane notes-overview">
       <header class="page-head">
-        <div><h1>${esc(title)}</h1><p class="subtitle">${pages.length} ${pages.length === 1 ? "page" : "pages"}</p></div>
+        <div><h1>${esc(title)}</h1><p class="subtitle">${counted}</p></div>
         <div class="head-tools"><button class="icon-button" data-toggle-notes aria-label="Hide note list"></button>
-          <input id="search" type="search" placeholder="Search" aria-label="Search notes" value="${esc(searchQuery)}" />
+          <input id="search" type="search" placeholder="Search" aria-label="Search notes, tasks and habits" value="${esc(searchQuery)}" />
 
         </div>
       </header>
-      ${
+      ${others}${others && pages.length ? `<div class="section-label"><h2>Notes</h2><span>${pages.length}</span></div>` : ""}${
+        searching && !total ? `<p class="empty">Nothing matches “${esc(searchQuery.trim())}”.</p>` : ""
+      }${
         pages.length
           ? `<div class="note-date-groups">${datedPages(pages, noteCard, (cards) => `<div class="note-grid">${cards}</div>`)}</div>`
-          : `<div class="empty-state">${docIcon}<p><strong>No pages yet</strong><br />Start typing anywhere to begin a new page.</p></div>`
+          : searching
+            ? ""
+            : `<div class="empty-state">${docIcon}<p><strong>No pages yet</strong><br />Start typing anywhere to begin a new page.</p></div>`
       }
 
       <!-- No capture bar on Notes: typing anywhere, or the pencil, starts a page. -->
@@ -407,9 +437,7 @@ function renderNoteEditor() {
     .join("")
     .replace(`value="${esc(section)}"`, `value="${esc(section)}" selected`);
   noteDisplayedEdited ??= note?.updatedAt || null;
-  const when = noteDisplayedEdited
-    ? `${new Date(noteDisplayedEdited).toLocaleDateString([], { dateStyle: "medium" })}, ${calendarTime(noteDisplayedEdited)}`
-    : "Not saved yet";
+  const when = noteDisplayedEdited ? noteEditedText(noteDisplayedEdited) : "Not saved yet";
   const titleValue = note ? (note.title === "Untitled" ? "" : note.title) : noteDraftTitle;
   return `<div class="notes-app">
     ${notesNav()}
@@ -503,6 +531,7 @@ function saveNote(rethrow = false) {
         return;
 
       await saveTasks([latest]);
+      showNoteSaved(latest);
     })
     .catch((error) => {
       showNotice(error.message);
@@ -510,6 +539,35 @@ function saveNote(rethrow = false) {
     });
   return noteSaveQueue;
 }
+/** The open page's Edited line and its row in the list follow a save, without redrawing what is being typed. */
+function showNoteSaved(note) {
+  if (page !== "note" || noteID !== note.id) return;
+  noteDisplayedEdited = note.updatedAt;
+  if ($("#note-edited")) $("#note-edited").textContent = noteEditedText(note.updatedAt);
+  const nav = $("#content .notes-nav");
+  if (!nav || OrbitLocks.isSealed(note)) return;
+  // The save's own change reaches the window a moment later; the list already shows it.
+  applyLocally("tasks/" + note.id, clean(note));
+  refreshNotesList();
+}
+/** Draws the notes list again beside the open page; never under a press, which would lose the click. */
+function refreshNotesList() {
+  const list = $("#content .notes-nav-sections");
+  if (page !== "note" || !list || list.contains(document.activeElement)) return;
+  if (pointerBusy || ($("#row-menu") && !$("#row-menu").hidden)) return void setTimeout(refreshNotesList, 300);
+  const fresh = document.createElement("div");
+  fresh.innerHTML = notesNav();
+  const next = fresh.querySelector(".notes-nav-sections");
+  if (next.innerHTML === list.innerHTML) return;
+  const nav = $("#content .notes-nav"),
+    scroll = nav.scrollTop;
+  list.replaceWith(next);
+  bindLists({ editor: false });
+  next.querySelectorAll("[data-note-menu]").forEach((row) => (row.oncontextmenu = openRowMenu));
+  nav.scrollTop = scroll;
+  refreshSelection();
+}
+const noteEditedText = (at) => `${new Date(at).toLocaleDateString([], { dateStyle: "medium" })}, ${calendarTime(at)}`;
 function leaveNote(section) {
   page = "lists";
   selectedList = section === undefined ? null : section;
@@ -869,6 +927,20 @@ $("#list-form").onsubmit = (e) => {
 };
 async function saveListForm(f) {
   if (mergingTasks) return mergeIntoCategory(f.elements.name.value.trim(), f.elements.color.value);
+  const name = f.elements.name.value.trim();
+  const same = rows("lists").find(
+    (list) =>
+      list.id !== editingList?.id &&
+      list.kind !== (listEditingKind === "notes" ? "tasks" : "notes") &&
+      list.name?.trim().toLowerCase() === name.toLowerCase(),
+  );
+  if (same || name.toLowerCase() === "someday") {
+    showNotice(
+      `There is already a ${listEditingKind === "notes" ? "section" : "category"} called ${same?.name || "Someday"}.`,
+    );
+    f.elements.name.focus();
+    return;
+  }
   const lockWanted = listEditingKind === "notes" && f.elements.locked.checked;
   const wasLocked = editingList?.locked === true;
   // Locking needs a password to exist; removing a lock needs it entered.

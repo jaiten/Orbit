@@ -18,6 +18,16 @@ import SwiftData
 }
 
 @MainActor enum SyncRecords {
+    /// The server takes 128 KB a record, and its copy of the JSON is a little longer than ours (desktop: SYNC_BYTES).
+    static func tooLong(_ payload: String) -> Bool { payload.utf8.count > 125_000 }
+    /// A record too long for the server stays on this device, without holding up the rest.
+    static func staysHere(_ entry: SyncEntry) -> Bool { !entry.tombstone && tooLong(entry.payload) }
+    static func longStatus(_ entries: [SyncEntry]) -> String? {
+        guard let first = entries.first else { return nil }
+        if entries.count > 1 { return "\(entries.count) notes are too long to sync, so they stay on this device" }
+        let title = (try? object(first.payload))?["title"] as? String ?? ""
+        return (title.isEmpty ? "A note" : "“\(title.prefix(40))”") + " is too long to sync, so it stays on this device"
+    }
     nonisolated static func json(_ object: Any) throws -> String {
         String(data: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), encoding: .utf8)!
     }

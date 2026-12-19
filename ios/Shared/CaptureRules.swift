@@ -4,6 +4,7 @@ import Foundation
 /// - progressWords: words that always turn on start & finish for a new task with one of them in its title.
 /// - startTimer: minutes of focus timer that start by themselves when you start a start & finish task (0: off).
 /// - noteWords: a capture with more words than this becomes a note (0: only with a line break).
+/// - taskReminder: when a task at a time reminds: minutes before it (0: at the time), or -1 for never.
 /// - shortcuts: abbreviations quick add expands ("mtg" → "meeting with the team"); cases in shared/test-cases/shortcuts.json.
 /// The same screen holds the Someday visibility rules (SomedayRules), synced as their own record.
 /// Mirrors windows/ui/capture-rules.js; cases in shared/test-cases/progress-learning.json.
@@ -11,6 +12,9 @@ enum CaptureRules {
     static let recordID = UUID(uuidString: "00000000-0000-4000-8000-000000000003")!
     private static let wordsKey = "captureRuleProgressWords", updatedKey = "captureRulesUpdatedAt"
     private static let shortcutsKey = "captureRuleShortcuts", timerKey = "captureRuleStartTimer", noteWordsKey = "captureRuleNoteWords"
+    private static let reminderKey = "captureRuleTaskReminder"
+    /// Windows: TASK_REMINDER_CHOICES.
+    static let taskReminderChoices: [(minutes: Int, label: String)] = [(-1, "Off"), (0, "At the time"), (10, "10 minutes before"), (30, "30 minutes before")]
     /// Lengths offered for the automatic timer (Windows: START_TIMER_CHOICES).
     static let startTimerChoices = [15, 25, 30, 45, 60, 90]
 
@@ -25,6 +29,15 @@ enum CaptureRules {
     static var noteWords: Int { validNoteWords(defaults.object(forKey: noteWordsKey) as? Int) }
     private static func validNoteWords(_ words: Int?) -> Int {
         words.flatMap { NoteRules.wordChoices.contains($0) ? $0 : nil } ?? NoteRules.wordLimit
+    }
+    static var taskReminder: Int { validReminder(defaults.object(forKey: reminderKey) as? Int) }
+    private static func validReminder(_ minutes: Int?) -> Int {
+        guard let minutes, taskReminderChoices.contains(where: { $0.minutes == minutes }) else { return 0 }
+        return minutes
+    }
+    static func save(taskReminder minutes: Int) {
+        defaults.set(validReminder(minutes), forKey: reminderKey)
+        defaults.set((Date.now.timeIntervalSince1970 * 1000).rounded(), forKey: updatedKey)
     }
     private static func valid(_ minutes: Int) -> Int { startTimerChoices.contains(minutes) ? minutes : 0 }
     /// Milliseconds since 1970 when the rules last changed; 0 if they never have (nothing to sync yet).
@@ -54,7 +67,7 @@ enum CaptureRules {
     }
     /// The synced record's fields (besides id).
     static var payload: [String: Any] {
-        ["progressWords": progressWords, "shortcuts": shortcuts.map { ["abbr": $0.abbr, "text": $0.text] }, "startTimer": startTimer, "noteWords": noteWords, "updatedAt": updatedAt]
+        ["progressWords": progressWords, "shortcuts": shortcuts.map { ["abbr": $0.abbr, "text": $0.text] }, "startTimer": startTimer, "noteWords": noteWords, "taskReminder": taskReminder, "updatedAt": updatedAt]
     }
     /// Received from another device.
     static func receive(_ payload: [String: Any]) {
@@ -65,6 +78,7 @@ enum CaptureRules {
         }
         defaults.set(try? JSONEncoder().encode(shortcuts), forKey: shortcutsKey)
         defaults.set(validNoteWords(payload["noteWords"] as? Int), forKey: noteWordsKey)
+        defaults.set(validReminder(payload["taskReminder"] as? Int), forKey: reminderKey)
         defaults.set(valid(payload["startTimer"] as? Int ?? 0), forKey: timerKey)
         defaults.set(payload["updatedAt"] as? Double ?? 0, forKey: updatedKey)
     }

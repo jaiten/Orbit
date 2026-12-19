@@ -25,6 +25,15 @@ function selectRange(key) {
   for (const between of keys.slice(Math.min(from, to), Math.max(from, to) + 1)) selectedRows.add(between);
   refreshSelection();
 }
+/** Every row on the page, completed ones folded away aside. False when there is nothing to select. */
+function selectAllRows() {
+  const shown = selectableRows().filter((row) => row.getClientRects().length);
+  if (!shown.length) return false;
+  for (const row of shown) selectedRows.add(rowKey(row));
+  selectionAnchor = rowKey(shown[0]);
+  refreshSelection();
+  return true;
+}
 // A selection belongs to the page it was made on: going to another page clears it.
 let selectionPage = null;
 function refreshSelection() {

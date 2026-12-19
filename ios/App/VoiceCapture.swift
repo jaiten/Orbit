@@ -342,11 +342,17 @@ struct VoiceCaptureView: View {
 
     private func finish(_ cards: [Card]) {
         listener.finish()
-        var added = 0
+        var added = 0, timed = false
         for card in cards {
             var result = card.result
             if result.list == nil, let category = card.category { result.list = category.name }
-            if (try? QuickAddSaver.save(result, listID: listID, in: context)) != nil { added += 1 }
+            if (try? QuickAddSaver.save(result, listID: listID, in: context)) != nil { added += 1; timed = timed || result.time != nil }
+        }
+        if added > 0 {
+            Task {
+                if timed { _ = await NotificationScheduler.shared.requestIfUndecided() }
+                try? await refreshReminders(context)
+            }
         }
         NotificationCenter.default.post(name: Notification.Name("orbitCaptureSubmitted"), object: nil)
         if added > 0 { saved += 1; Sounds.play(.tick) }

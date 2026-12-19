@@ -5,6 +5,10 @@ let quickContext = { defaultDate: null, listID: null };
 // Images pasted into quick add or the bottom bar wait here, shown as thumbnails, until the item is added.
 // They are stored like note photos (one JPEG each, synced with the task), so notes and tasks can both hold them.
 let capturePhotos = [];
+// Whether the add bar was typed in since the last add (Ctrl+Z then belongs to its text; see shortcuts.js).
+let captureEdited = false;
+/** What an image added without any words is called. */
+const IMAGE_TITLE = "Image";
 function capturePhotoStrip() {
   if (!capturePhotos.length) return "";
   const count = capturePhotos.length === 1 ? "1 image" : `${capturePhotos.length} images`;
@@ -95,7 +99,8 @@ function parseCapture(text, date) {
   const tags = OrbitSomedayRules.tags(OrbitPlanning.expand(text, captureRules().shortcuts));
   const conditional = tags.size > 0 && somedayRules().some((rule) => tags.has(rule.tag));
   const parsed = OrbitPlanning.parse(text, date, plannerNow(), { ...captureRules(), conditional });
-  if (page === "habits" && parsed.kind !== "habit") return { ...parsed, kind: "habit", schedule: "DAILY" };
+  if (page === "habits" && parsed.kind !== "habit")
+    return { ...parsed, kind: "habit", schedule: parsed.repeat === "weekly" ? "WEEKLY" : "DAILY" };
   return parsed;
 }
 /**
@@ -155,8 +160,8 @@ function describeCapture(result) {
 function ruleChip(result) {
   return result.kind === "task" ? OrbitSomedayRules.chip(result.title || "", somedayRules()) : "";
 }
-function quickParse() {
-  return parseCapture($("#quick-add-form").elements.text.value, quickContext.defaultDate);
+function quickParse(text = $("#quick-add-form").elements.text.value) {
+  return parseCapture(text, quickContext.defaultDate);
 }
 
 function contextListName() {
@@ -289,6 +294,7 @@ function quickRecords(result) {
     subtasks: (result.steps || []).map((title) => ({ id: crypto.randomUUID(), title, completed: false })),
   };
   if (result.deadline) task.deadline = result.deadline;
+  if (result.repeat && listID !== SOMEDAY) Object.assign(task, { repeat: result.repeat, repeatEvery: 1 });
   // Start & finish, learned from similar earlier tasks (or a rule word): on from the second time.
   if (learnedProgress(result.title) === "auto") task.progressTracking = true;
   if (result.time !== null && result.date) {
@@ -313,7 +319,8 @@ $("#quick-add-form").onsubmit = (e) => {
   e.preventDefault();
   const forced = forceTask;
   forceTask = false;
-  const text = $("#quick-add-form").elements.text.value;
+  const typed = $("#quick-add-form").elements.text.value;
+  const text = typed.trim() || !capturePhotos.length ? typed : IMAGE_TITLE;
   if (!forced && makesNote(text)) {
     action(async () => {
       const photos = takeCapturePhotos(text.trim().length);
@@ -325,7 +332,7 @@ $("#quick-add-form").onsubmit = (e) => {
     });
     return;
   }
-  const result = forced ? forcedTaskParse(text, quickContext.defaultDate) : quickParse();
+  const result = forced ? forcedTaskParse(text, quickContext.defaultDate) : quickParse(text);
   if (!result.title) return;
   action(async () => {
     const records = quickRecords(result);
@@ -477,7 +484,10 @@ function bindInlineCapture() {
     if (inlineDraft) captureReceiptNote = { text: "", at: 0 };
     $("#inline-receipt").textContent = recentReceipt();
   };
-  input.oninput = preview;
+  input.oninput = () => {
+    captureEdited = true;
+    preview();
+  };
   attachShortcuts(input);
   OrbitAutocorrect.attach(input);
   const title = $("#inline-note-title");
@@ -512,7 +522,7 @@ function bindInlineCapture() {
     if (event.shiftKey && !primaryModifier(event)) return;
     event.preventDefault();
     inlineFocusGeneration++;
-    if (!input.value.trim()) input.blur();
+    if (!input.value.trim() && !capturePhotos.length) input.blur();
     else form.requestSubmit();
   };
   preview();
@@ -541,7 +551,10 @@ function bindInlineCapture() {
       capturePage = page;
     const forced = forceTask;
     forceTask = false;
-    if (!input.value.trim()) return input.blur();
+    captureEdited = false;
+    // Pasted images with no words are a task of their own (on Notes, a page).
+    const words = input.value.trim() || (capturePhotos.length ? IMAGE_TITLE : "");
+    if (!words) return input.blur();
     if (!forced && (page === "lists" || captureBecomesNote(input.value))) {
       const captured = input.value;
       const title = inlineNoteTitle.trim(),
@@ -586,11 +599,8 @@ function bindInlineCapture() {
     }
     // A forced task keeps all its words on one line; a note title typed above them leads.
     const result = forced
-      ? forcedTaskParse(
-          [inlineNoteTitle.trim(), input.value.trim()].filter(Boolean).join(" "),
-          quickAddContext().defaultDate,
-        )
-      : parseCapture(input.value, quickAddContext().defaultDate);
+      ? forcedTaskParse([inlineNoteTitle.trim(), words].filter(Boolean).join(" "), quickAddContext().defaultDate)
+      : parseCapture(words, quickAddContext().defaultDate);
     if (!result.title) return;
     quickContext = quickAddContext();
     const records = quickRecords(result);

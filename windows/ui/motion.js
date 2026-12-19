@@ -166,7 +166,7 @@ let pillPlaced = false;
 /** The sidebar's white pill slides to the selected page. */
 function movePill() {
   const pill = $(".nav-pill"),
-    active = $("nav button.selected");
+    active = $(".sidebar nav button.selected");
   if (!pill) return;
   pill.hidden = !active;
   if (!active) return;

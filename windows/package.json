@@ -1,6 +1,6 @@
 {
   "name": "orbit-desktop",
-  "version": "0.3.131",
+  "version": "0.3.132",
   "private": true,
   "description": "A simple planner for today, synced with iPhone.",
   "author": "Orbit",
@@ -13,7 +13,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/*.test.cjs",
-    "test:desktop": "node tests/desktop-smoke.cjs && node tests/editing-smoke.cjs",
+    "test:desktop": "node tests/desktop-smoke.cjs && node tests/editing-smoke.cjs && node tests/fixes-smoke.cjs",
     "test:refinements": "node tests/refinement-smoke.cjs",
     "test:regressions": "node tests/tester-regressions-smoke.cjs",
     "test:notes": "node tests/notes-smoke.cjs",

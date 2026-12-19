@@ -3,8 +3,25 @@
 const OrbitPlanning = (() => {
   const WEEKDAYS = { sun: 0, mon: 1, tue: 2, tues: 2, wed: 3, weds: 3, thu: 4, thur: 4, thurs: 4, fri: 5, sat: 6 };
   const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-  const DAY = "(sun|mon|tues?|wed(?:nes)?|weds|thu(?:rs?)?|thurs|fri|sat(?:ur)?)(?:day)?";
-  const MONTH = "(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\\.?";
+  // "sun", "sat" and "wed" are words too ("sun cream", "I sat with mum"), so on their own they are days only
+  // after "on", "next" or "this", before a time, or closing the text.
+  const DAY = "(sunday|monday|tuesday|wednesday|thursday|friday|saturday|mon|tues?|weds|thu(?:rs?)?|fri)";
+  const SHORT_DAY = "(sun|sat|wed)";
+  const ANY_DAY = `(?:${DAY}|${SHORT_DAY})`;
+  const FULL_DAYS = { sun: "sunday", sat: "saturday", wed: "wednesday" };
+  // Whole month names, so "Mark 20 papers" and "Marathon 10" are not dates in March.
+  const MONTH =
+    "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
+  const DAY_NUMBER = "(3[01]|[12]\\d|0?[1-9])(?:st|nd|rd|th)?";
+  const CLOCK = "(?:\\d{1,2}(?::\\d\\d)?\\s*(?:am|pm)|\\d{1,2}:\\d\\d|noon)";
+  /** What may follow a word that closes the text: an hour and @tags. */
+  const CLOSING = "(?:\\s+(?:at\\s+|@)?\\d{1,2})?(?:\\s+@\\S+)*\\s*$";
+  /** "daily", "weekly"… repeat something when they close the text or stand before a time, not in "daily report". */
+  const REPEATS = `(?=\\s+(?:at\\s+|@)?${CLOCK}(?=\\s)|${CLOSING})`;
+  /** A number closing a task that starts like this is an amount ("Buy milk 2"), not an hour ("gym 6"). */
+  const AMOUNT =
+    /^\s*(?:buy|get|grab|order|purchase|pick up|pack|bring|need|print|mark|grade|sell|bake|make|add|write|send|count|find|collect|invite)\s/i;
+  const beforeLastNumber = (text) => text.match(/(\S+)\s+\d{1,2}\s*$/)?.[1];
   const NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
 
   const key = (d) =>
@@ -23,7 +40,8 @@ const OrbitPlanning = (() => {
   }
 
   /**
-   * Returns { kind: "task" | "habit", title, date, time, schedule, someday, list }.
+   * Returns { kind: "task" | "habit", title, date, time, schedule, someday, list, repeat }.
+   * repeat is "weekly" for "every friday": a task on that day that comes back each week.
    * date is a local "YYYY-MM-DD" (null for habits and Someday); time is minutes after midnight or null.
    * defaultDate is the day being viewed when it is not today, or "undated" when adding to a list.
    */
@@ -51,18 +69,25 @@ const OrbitPlanning = (() => {
     let text = " " + expand(input, rules.shortcuts).trim() + " ";
     const take = (pattern) => {
       const match = text.match(pattern);
-      if (match) text = text.replace(match[0], " ");
+      if (match) text = text.slice(0, match.index) + " " + text.slice(match.index + match[0].length);
       return match;
     };
     const someday = !!take(/\ssomeday(?=\s)/i);
     const list = take(/\s#([\p{L}\p{N}_-]+)(?=\s)/u)?.[1] ?? null;
+    const written = text.replace(/\s+/g, " ").trim();
+    // "brunch sat 10am with Tom": a short day right before a time is that day.
+    text = text.replace(
+      new RegExp(`(\\s)${SHORT_DAY}(?=\\s+(?:at\\s+|@)?${CLOCK}(?=\\s))`, "gi"),
+      (_, space, word) => space + FULL_DAYS[word.toLowerCase()],
+    );
 
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     /**
      * A date phrase after `lead` (a pattern source): today, tomorrow, in 3 days, next week, friday, dec 4.
-     * `bare` is what may stand before "in 3 days" and "next week" (no "on").
+     * `bare` is what may stand before "in 3 days" and "next week" (no "on"), and `sure` what makes a short
+     * day ("sat") a day wherever it stands.
      */
-    const readDate = (lead, bare = lead) => {
+    const readDate = (lead, bare = lead, sure = lead) => {
       let match;
       if ((match = take(new RegExp(`${lead}(today|tonight)(?=\\s)`, "i")))) return today;
       if ((match = take(new RegExp(`${lead}(tomorrow|tmrw|tmr)(?=\\s)`, "i")))) return addDays(today, 1);
@@ -80,8 +105,16 @@ const OrbitPlanning = (() => {
         return nextWeekday(today, weekdayOf(match[2]), /next/i.test(match[1] || ""));
       if (
         (match =
-          take(new RegExp(`${lead}${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?(?=\\s)`, "i")) ||
-          take(new RegExp(`${lead}(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH}(?=\\s)`, "i")))
+          take(new RegExp(`${sure}(next\\s+|this\\s+)?${SHORT_DAY}(?=\\s)`, "i")) ||
+          (sure !== lead && take(new RegExp(`\\s(next\\s+|this\\s+)${SHORT_DAY}(?=\\s)`, "i"))) ||
+          (sure !== lead &&
+            take(new RegExp(`\\s()${SHORT_DAY}(?=\\s+(?:morning|afternoon|evening|night)\\s|${CLOSING})`, "i"))))
+      )
+        return nextWeekday(today, weekdayOf(match[2]), /next/i.test(match[1] || ""));
+      if (
+        (match =
+          take(new RegExp(`${lead}${MONTH}\\s+${DAY_NUMBER}(?=\\s)`, "i")) ||
+          take(new RegExp(`${lead}${DAY_NUMBER}\\s+${MONTH}(?=\\s)`, "i")))
       ) {
         const [monthWord, dayNumber] = /^\d/.test(match[1]) ? [match[2], match[1]] : [match[1], match[2]];
         const month = MONTHS.indexOf(monthWord.toLowerCase().slice(0, 3));
@@ -97,13 +130,15 @@ const OrbitPlanning = (() => {
 
     let schedule = null;
     const repeats = [
-      [/\s(?:every\s*day|daily)(?=\s)/i, "DAILY"],
-      [/\s(?:every\s+weekday|weekdays)(?=\s)/i, "WEEKDAYS"],
-      [/\s(?:every\s+weekend|weekends)(?=\s)/i, "WEEKENDS"],
-      [/\s(?:every\s+week|weekly)(?=\s)/i, "WEEKLY"],
-      [new RegExp(`\\severy\\s+${DAY}(?=\\s)`, "i"), "WEEKLY"],
+      ["every\\s*day", "daily", "DAILY"],
+      ["every\\s+weekday", "weekdays", "WEEKDAYS"],
+      ["every\\s+weekend", "weekends", "WEEKENDS"],
+      ["every\\s+week", "weekly", "WEEKLY"],
     ];
-    for (const [pattern, value] of repeats) if (!schedule && take(pattern)) schedule = value;
+    for (const [phrase, word, value] of repeats)
+      if (!schedule && take(new RegExp(`\\s(?:${phrase}(?=\\s)|${word}${REPEATS})`, "i"))) schedule = value;
+    // "every friday" keeps its day: a task on Friday that comes back each week.
+    const weekly = !schedule && take(new RegExp(`\\severy\\s+${ANY_DAY}(?=\\s)`, "i"));
 
     let time = null;
     const clock12 = take(/\s(?:at\s+)?(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)(?=\s)/i);
@@ -114,11 +149,15 @@ const OrbitPlanning = (() => {
     if (time === null && take(/\s(?:at\s+)?noon(?=\s)/i)) time = 720;
 
     let date = null;
-    if (!schedule) date = readDate("\\s(?:on\\s+)?", "\\s");
+    if (weekly) date = nextWeekday(today, weekdayOf(weekly[1] || weekly[2]), false);
+    else if (!schedule) date = readDate("\\s(?:on\\s+)?", "\\s", "\\son\\s+");
 
     // A bare hour: "@6", "at 6", or a number ending the line ("gym 6"). Read after the date words,
     // so "jan 6" stays a date. On today it means the next 6 o'clock; on other days 7–11 is morning, 12–6 afternoon.
-    // A number after words like "chapter" or "page" stays in the title ("Read chapter 3").
+    // A number after words like "chapter" or "page" stays in the title ("Read chapter 3"), and so does an
+    // amount ("Buy milk 2"), unless it was written straight after the day ("get haircut friday 2").
+    const besideDay = beforeLastNumber(written) && beforeLastNumber(written) !== beforeLastNumber(text);
+    const amount = AMOUNT.test(text) && !besideDay;
     const counted =
       /(?:^|\s)(?:chapter|ch|page|pg|part|step|level|lesson|unit|module|episode|ep|season|week|day|round|set|sets|room|floor|grade|year|no|number|version|ticket|issue|act|book|volume|vol|track|x)\s+(1[0-2]|[1-9])\s*$/i.test(
         text,
@@ -126,7 +165,7 @@ const OrbitPlanning = (() => {
     const bare =
       time === null &&
       (take(/\s(?:@|at\s+)(1[0-2]|0?[1-9])(?::([0-5]\d))?(?=\s)/i) ||
-        (!counted && take(/(?<=\S)\s+(1[0-2]|[1-9])\s*$/)));
+        (!counted && !amount && take(/(?<=\S)\s+(1[0-2]|[1-9])\s*$/)));
     if (bare) {
       const morning = (Number(bare[1]) % 12) * 60 + Number(bare[2] || 0),
         afternoon = morning + 720;
@@ -144,6 +183,22 @@ const OrbitPlanning = (() => {
       .replace(/\s+/g, " ")
       .trim()
       .replace(/\s(?:on|at|by)$/i, "");
+    // Nothing but date words ("tomorrow"): they are the title, rather than nothing to add.
+    if (!title && written && !someday && !list) {
+      const day = defaultDate === "undated" ? null : defaultDate || key(today);
+      return {
+        kind: "task",
+        title: written,
+        date: day,
+        time: null,
+        schedule: null,
+        someday,
+        list,
+        deadline: null,
+        steps: [],
+        repeat: null,
+      };
+    }
     if (schedule) return { kind: "habit", title, schedule, time, date: null, someday: false, list };
     const split = splitSteps(title);
     title = split.title;
@@ -159,7 +214,11 @@ const OrbitPlanning = (() => {
       // A bare time that has already passed today means tomorrow.
       if (!defaultDate && time !== null && time < now.getHours() * 60 + now.getMinutes()) date = addDays(today, 1);
     }
-    return { kind: "task", title, date: key(date), time, schedule: null, someday, list, deadline, steps };
+    // "every monday 7am" on a Monday after 7 starts next week.
+    if (weekly && key(date) === key(today) && time !== null && time < now.getHours() * 60 + now.getMinutes())
+      date = addDays(today, 7);
+    const repeat = weekly ? "weekly" : null;
+    return { kind: "task", title, date: key(date), time, schedule: null, someday, list, deadline, steps, repeat };
   }
 
   /**
@@ -222,7 +281,8 @@ const OrbitPlanning = (() => {
                 day: "numeric",
               }))
       : "";
-    return ["Task", day, clock, due, steps, result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
+    const repeats = result.repeat === "weekly" ? "Every week" : "";
+    return ["Task", day, clock, repeats, due, steps, result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
   }
 
   return { parse, describe, expand };

@@ -47,6 +47,10 @@ ORBIT_XCODE_ARGS=(
   -resultBundlePath "$ORBIT_REPO_ROOT/$ORBIT_RESULTS"
   CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
 )
+# On CI, an expression the compiler can't work out is an error naming its line, rather than a build that hangs.
+if [[ -n "${IOS_EXPRESSION_SECONDS:-}" ]]; then
+  ORBIT_XCODE_ARGS+=("OTHER_SWIFT_FLAGS=\$(inherited) -Xfrontend -solver-expression-time-threshold=$IOS_EXPRESSION_SECONDS")
+fi
 if [[ "$ORBIT_TEST_SCOPE" != full ]]; then
   ORBIT_XCODE_ARGS+=("${ORBIT_TEST_FILTERS[@]}")
 fi

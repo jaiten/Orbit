@@ -9,13 +9,14 @@ const SHORTCUT_HELP = [
   ["Ctrl+Shift+V", "Switch Calendar between week and month"],
   ["Ctrl+1 … Ctrl+5", "Pages in sidebar order (drag to rearrange)"],
   ["Ctrl+6", "Settings"],
-  ["Ctrl+F", "Search notes and tasks"],
+  ["Ctrl+F", "Search notes, tasks and habits"],
   ["Ctrl+L", "Lock notes again"],
   ["Space or Enter", "Complete or check the focused item"],
   ["Shift+F10 or right-click", "Item menu: copy text, timer and more"],
   ["E", "Edit the focused item"],
   ["Ctrl+E", "Edit the last item you added"],
-  ["Delete", "Delete the focused item (Undo appears)"],
+  ["Delete", "Delete the focused item, or everything selected (Undo appears)"],
+  ["Ctrl+A", "Select every item on the page"],
   ["Esc", "Close a dialog"],
   ["Ctrl+Z", "Undo the last change"],
   ["Ctrl+Y", "Redo"],
@@ -73,6 +74,9 @@ async function deleteItem(tile) {
   ]);
 }
 
+/** The add bar with nothing in it: its cursor is only waiting, so page shortcuts still work from there. */
+const inEmptyCapture = (field) => field.id === "inline-task-input" && !field.value;
+
 document.addEventListener("keydown", (e) => {
   const dialogOpen = !!document.querySelector("dialog[open]");
   const key = e.key.toLowerCase();
@@ -109,13 +113,17 @@ document.addEventListener("keydown", (e) => {
         render();
         $("#search")?.focus();
       })();
+    } else if (key === "a" && !e.shiftKey) {
+      const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) || e.target.isContentEditable;
+      if ((typing && !inEmptyCapture(e.target)) || !selectAllRows()) return;
     } else if (key === "/") openShortcuts();
     else if (
       (key === "z" || key === "y") &&
       !e.target.closest?.("[contenteditable=true]") &&
-      !["INPUT", "TEXTAREA"].includes(e.target.tagName)
+      (!["INPUT", "TEXTAREA"].includes(e.target.tagName) || (inEmptyCapture(e.target) && !captureEdited))
     ) {
-      // Ctrl+Z undoes; Ctrl+Y or Ctrl+Shift+Z redoes. Text fields keep their own undo.
+      // Ctrl+Z undoes; Ctrl+Y or Ctrl+Shift+Z redoes. Text fields keep their own undo, except the add bar
+      // straight after adding: the cursor waits there, and the last change is the item just added.
       const redo = key === "y" || e.shiftKey;
       if (!(redo ? historyState.canRedo : historyState.canUndo)) return;
       void action(() => (redo ? api.redo() : api.undo()));
@@ -124,10 +132,18 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) || e.target.isContentEditable;
-  if (typing || dialogOpen || e.altKey || e.metaKey || e.ctrlKey) return;
+  if (dialogOpen || e.altKey || e.metaKey || e.ctrlKey) return;
+  const deleteKey = e.key === "Delete" || (isMac && e.key === "Backspace");
+  // Delete takes the whole selection, which also works while the cursor waits in the empty add bar.
+  if (deleteKey && selectedRows.size && (!typing || inEmptyCapture(e.target))) {
+    e.preventDefault();
+    if (selectedDeletable().length) void action(deleteSelected);
+    else showNotice("Delete a habit from its own menu: its history goes with it.");
+    return;
+  }
+  if (typing) return;
   // Space and Enter press the focused tile's button natively; E and Delete act on the focused tile.
   const tile = e.target.closest?.(".check-tile");
-  const deleteKey = e.key === "Delete" || (isMac && e.key === "Backspace");
   if (!tile || (key !== "e" && !deleteKey)) {
     // Anything else typed while nothing is being edited starts a new item: a page on Notes, a task elsewhere.
     if (e.key.length === 1 && e.key.trim() && !e.isComposing && startTyping(e.key)) e.preventDefault();

@@ -357,7 +357,7 @@ function flushSyncStatus() {
   const status = value.status || "Saved on this device";
   icon.dataset.state = value.syncing
     ? "syncing"
-    : /Saved locally|review/.test(status)
+    : /Saved locally|review|too long/.test(status)
       ? "attention"
       : state.email
         ? "synced"
@@ -939,6 +939,13 @@ function newTask(title, date) {
   };
 }
 async function toggle(id, completeNow = false) {
+  const change = await toggleChange(id, completeNow);
+  if (!change) return;
+  if (change.extra.length) await saveTasks([change.next], change.extra);
+  else await put("tasks", change.next);
+}
+/** Draws the tick and returns what to save: the task, and its next copy when it repeats. */
+async function toggleChange(id, completeNow = false) {
   const t = rows("tasks").find((t) => t.id === id);
   if (!t) return;
   if (!completeNow && !t.completedAt && t.progressTracking === true && !t.startedAt) {
@@ -979,8 +986,7 @@ async function toggle(id, completeNow = false) {
   applyLocally(t._key || "tasks/" + t.id, clean(next));
   if (showTick(`[data-toggle="${CSS.escape(t.id)}"]`, done, `${done ? "Reopen" : "Complete"} ${t.title}`))
     holdForTick("task-" + t.id);
-  if (extra.length) await saveTasks([next], extra);
-  else await put("tasks", next);
+  return { next, extra };
 }
 /**
  * The next copy of repeating task `t`, finished on `completedDay` (OrbitRepeats.nextDays): same title,
@@ -1536,31 +1542,34 @@ function selectionTaskEntries(tasks) {
   }
   return entries;
 }
-/** Ticks (or reopens) several tasks in turn, as clicking each would. */
+/** Ticks (or reopens) several tasks, as clicking each would, in one change: one Undo takes it all back. */
 async function completeTasks(tasks) {
-  for (const t of tasks) await toggle(t.id, true);
+  const changes = [];
+  for (const t of tasks) changes.push(await toggleChange(t.id, true));
+  const made = changes.filter(Boolean);
+  if (!made.length) return;
+  await saveTasks(
+    made.map((change) => change.next),
+    made.flatMap((change) => change.extra),
+  );
 }
-/** Deletes every selected task and note (habits stay: they keep their history). */
-function selectionDeleteEntry() {
-  const items = [...selectedRows]
+/** The selected tasks and notes: what Delete removes (habits stay: they keep their history). */
+const selectedDeletable = () =>
+  [...selectedRows]
     .filter((key) => !key.startsWith("habit:"))
     .map(selectionItem)
     .filter(Boolean);
-  if (!items.length) return [];
-  return [
-    [
-      `Delete ${items.length} ${items.length === 1 ? "item" : "items"}`,
-      () =>
-        action(async () => {
-          // One change, so one Undo brings them all back.
-          await api.batch(
-            items.map((item) => ({ key: item._key || "tasks/" + item.id, payload: clean(item), deleted: true })),
-          );
-          selectedRows.clear();
-          refreshSelection();
-        }),
-    ],
-  ];
+/** Deletes them in one change, so one Undo brings them all back. */
+async function deleteSelected() {
+  const items = selectedDeletable();
+  if (!items.length) return;
+  await api.batch(items.map((item) => ({ key: item._key || "tasks/" + item.id, payload: clean(item), deleted: true })));
+  selectedRows.clear();
+  refreshSelection();
+}
+function selectionDeleteEntry() {
+  const count = selectedDeletable().length;
+  return count ? [[`Delete ${count} ${count === 1 ? "item" : "items"}`, () => action(deleteSelected)]] : [];
 }
 /**
  * A small menu at (x, y). An entry is [label, run] or [label, null, children]: a submenu that opens on
