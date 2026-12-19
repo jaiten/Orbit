@@ -6,13 +6,20 @@ import AVFoundation
 /// Listens until it is paused or finished, however long the person talks: each time the recogniser ends a
 /// stretch (a long pause, its own time limit, a hiccup), what it heard is kept and listening starts again.
 /// Recognition stays on the device where it can. Levels feed the waveform.
+/// The last moments of sound, 0–1, oldest first. Apart from the listener, so the moving bars redraw alone
+/// instead of the whole screen with every task on it, 25 times a second.
+@MainActor final class VoiceMeter: ObservableObject {
+    @Published fileprivate(set) var levels = Array(repeating: CGFloat(0), count: 24)
+    fileprivate func push(_ level: CGFloat) { levels = Array(levels.dropFirst()) + [level] }
+    fileprivate func rest() { levels = levels.map { _ in 0 } }
+}
+
 @MainActor final class VoiceListener: ObservableObject {
     enum State { case idle, listening, paused }
     @Published private(set) var state = State.idle
     /// Everything heard so far: finished stretches, then the one still being heard.
     @Published private(set) var transcript = ""
-    /// The last moments of sound, 0–1, oldest first.
-    @Published private(set) var levels = Array(repeating: CGFloat(0), count: 24)
+    let meter = VoiceMeter()
     @Published var error: String?
     private var kept = ""
     private var engine: AVAudioEngine?
@@ -21,6 +28,8 @@ import AVFoundation
     private var recognizer: SFSpeechRecognizer?
     private var session = UUID()
     private var audioActive = false
+    /// Times in a row recognition failed as soon as it began.
+    private var quickFailures = 0
 
     /// UI tests can't speak: `-voiceTranscript "…"` plays these words as if heard, a few at a time.
     private static var scripted: String? {
@@ -79,22 +88,31 @@ import AVFoundation
     private func begin() {
         guard let recognizer, state == .listening else { return }
         let token = UUID(); session = token
+        let began = Date.now
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.addsPunctuation = true
         request.taskHint = .dictation
-        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        if recognizer.supportsOnDeviceRecognition, quickFailures == 0 { request.requiresOnDeviceRecognition = true }
         self.request = request
         recognition = recognizer.recognitionTask(with: request) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.session == token else { return }
                 if let result { self.hear(result.bestTranscription.formattedString) }
                 if result?.isFinal == true || failure != nil {
-                    // Keep what was heard and carry straight on listening.
+                    // Keep what was heard and carry straight on listening. A recogniser that keeps failing at
+                    // once (its on-device model missing, no connection) is tried without the model, then given up on.
+                    let heardNothing = self.current.isEmpty
+                    let failedAtOnce = failure != nil && heardNothing && Date.now.timeIntervalSince(began) < 1
+                    self.quickFailures = failedAtOnce ? self.quickFailures + 1 : heardNothing ? self.quickFailures : 0
                     self.keep()
                     self.recognition = nil
                     self.request?.endAudio()
-                    if self.state == .listening { self.begin() }
+                    if self.quickFailures >= 4 {
+                        self.quickFailures = 0
+                        self.pause()
+                        self.error = "Speech recognition stopped working. Check your connection, then tap the microphone to try again."
+                    } else if self.state == .listening { self.begin() }
                 }
             }
         }
@@ -145,12 +163,11 @@ import AVFoundation
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             audioActive = false
         }
-        levels = levels.map { _ in 0 }
+        meter.rest()
     }
 
     private func push(_ level: CGFloat) {
-        levels.removeFirst()
-        levels.append(level)
+        meter.push(level)
     }
 
     nonisolated private static func level(of buffer: AVAudioPCMBuffer) -> CGFloat {
@@ -275,7 +292,7 @@ struct VoiceCaptureView: View {
                     }.buttonStyle(.plain)
                         .accessibilityLabel(listener.state == .listening ? "Pause" : "Keep talking")
                         .accessibilityIdentifier("voice-pause")
-                    Waveform(levels: listener.levels, color: accent.fill, live: listener.state == .listening)
+                    Waveform(meter: listener.meter, color: accent.fill, live: listener.state == .listening)
                         .frame(maxWidth: .infinity).frame(height: 44)
                     Button { finish(cards) } label: {
                         Image(systemName: "checkmark").font(.system(size: 24, weight: .bold)).foregroundStyle(.white)
@@ -396,10 +413,11 @@ private struct VoiceCard: View {
 
 /// Thin rounded bars, louder in the middle; still and faint while paused.
 private struct Waveform: View {
-    let levels: [CGFloat]
+    @ObservedObject var meter: VoiceMeter
     let color: Color
     let live: Bool
     var body: some View {
+        let levels = meter.levels
         HStack(spacing: 4) {
             ForEach(Array(levels.enumerated()), id: \.offset) { index, level in
                 let edge = CGFloat(min(index, levels.count - 1 - index))

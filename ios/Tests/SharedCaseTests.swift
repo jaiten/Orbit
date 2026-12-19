@@ -4,12 +4,12 @@ import SwiftData
 
 /// Runs the cross-platform case tables in shared/test-cases, the same files the Windows tests read.
 final class SharedCaseTests: XCTestCase {
-    static func cases(_ name: String) throws -> [[String: Any]] {
+    static func cases(_ name: String, _ key: String = "cases") throws -> [[String: Any]] {
         // Simulator tests can read the checked-out repository directly.
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../shared/test-cases/\(name).json").standardizedFileURL
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
-        return try XCTUnwrap(object?["cases"] as? [[String: Any]])
+        return try XCTUnwrap(object?[key] as? [[String: Any]])
     }
 
     func testAutomaticIconCasesAndManualChoices() throws {
@@ -66,10 +66,17 @@ final class SharedCaseTests: XCTestCase {
         }
     }
 
+    func testNoteLengthChoices() throws {
+        for row in try Self.cases("notes", "limits") {
+            let text = row["text"] as! String, words = row["words"] as! Int
+            XCTAssertEqual(NoteRules.isNote(text, words: words), row["isNote"] as! Bool, "\(words): \(text)")
+        }
+    }
+
     func testNoteCases() throws {
         for row in try Self.cases("notes") {
             let text = row["text"] as! String
-            XCTAssertEqual(NoteRules.isNote(text), row["isNote"] as! Bool, text)
+            XCTAssertEqual(NoteRules.isNote(text, words: NoteRules.wordLimit), row["isNote"] as! Bool, text)
             let parts = NoteRules.split(text)
             XCTAssertEqual(parts.title, row["title"] as? String, text)
             XCTAssertEqual(parts.body, row["body"] as? String, text)

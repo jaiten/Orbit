@@ -559,27 +559,34 @@ function tick(done, pop = false) {
  * heading (the chevron beside its count) and opened again when you get to it. Remembered on this device.
  */
 /**
- * Long task titles cut off at two lines get a small "More" button that shows the whole title in place, without
- * opening the editor; "Less" cuts it again. Kept until the app closes.
+ * Long task titles cut off at two lines get a chevron at the row's end that shows the whole title in place,
+ * without opening the editor; again folds it. Kept until the app closes. Like iPhone.
  */
 const expandedTasks = new Set();
+function labelMore(more, open, title) {
+  more.setAttribute("aria-expanded", String(open));
+  more.setAttribute("aria-label", (open ? "Show less of " : "Show all of ") + title);
+  more.title = open ? "Show less" : "Show all";
+}
 function markLongTitles() {
-  document.querySelectorAll("#content .task-row").forEach((row) => {
+  // Every title is measured before any row changes: alternating the two lays the page out once per row.
+  const long = [...document.querySelectorAll("#content .task-row")].flatMap((row) => {
     const id = row.dataset.rowMenu?.replace("task:", "");
     const title = row.querySelector(".row-title");
-    if (!id || !title || row.querySelector(".row-more")) return;
+    if (!id || !title || row.querySelector(".row-more")) return [];
     const open = expandedTasks.has(id);
-    if (!open && title.scrollHeight <= title.clientHeight + 2) return;
+    return open || title.scrollHeight > title.clientHeight + 2 ? [{ row, id, title, open }] : [];
+  });
+  for (const { row, id, title, open } of long) {
     row.classList.toggle("expanded", open);
     const more = document.createElement("button");
     more.type = "button";
     more.className = "row-more";
     more.dataset.expandTask = id;
-    more.setAttribute("aria-expanded", String(open));
-    more.textContent = open ? "Less" : "More";
-    more.setAttribute("aria-label", (open ? "Show less of " : "Show all of ") + title.textContent);
+    more.innerHTML = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    labelMore(more, open, title.textContent);
     row.querySelector(".row-body")?.after(more);
-  });
+  }
 }
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-expand-task]");
@@ -590,12 +597,7 @@ document.addEventListener("click", (event) => {
   const row = button.closest(".task-row");
   const open = expandedTasks.has(id);
   row.classList.toggle("expanded", open);
-  button.textContent = open ? "Less" : "More";
-  button.setAttribute("aria-expanded", String(open));
-  button.setAttribute(
-    "aria-label",
-    (open ? "Show less of " : "Show all of ") + row.querySelector(".row-title").textContent,
-  );
+  labelMore(button, open, row.querySelector(".row-title").textContent);
 });
 const foldedGroups = new Set(JSON.parse(localStorage.getItem("foldedGroups") || "[]"));
 function foldButton(key, name) {

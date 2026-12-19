@@ -22,11 +22,13 @@ enum CategorySuggestion {
     /// and only compete. The top category wins only with a score of 2 or more (two similar tasks, or two
     /// shared words) and a clear lead over every other, so one shared word never files a task on its own.
     static func suggest<Category: Hashable>(_ title: String, history: [(title: String, category: Category?)]) -> Category? {
-        let wanted = words(title)
+        suggest(words(title), known: history.map { (words: words($0.title), category: $0.category) })
+    }
+    static func suggest<Category: Hashable>(_ wanted: Set<String>, known history: [(words: Set<String>, category: Category?)]) -> Category? {
         guard !wanted.isEmpty else { return nil }
         var scores: [Category?: Int] = [:]
         for item in history {
-            let shared = words(item.title).intersection(wanted).count
+            let shared = item.words.intersection(wanted).count
             if shared > 0 { scores[item.category, default: 0] += shared }
         }
         let ranked = scores.sorted { $0.value > $1.value }
@@ -37,20 +39,31 @@ enum CategorySuggestion {
 }
 
 @MainActor extension CategorySuggestion {
+    /// Earlier tasks' words, read at most every two seconds: quick add asks on every letter, and reading and
+    /// splitting every task each time made typing lag.
+    private struct Known { weak var context: ModelContext?; let at: Date; let history: [(words: Set<String>, category: UUID?)] }
+    private static var known: Known?
+    private static func history(_ context: ModelContext, categories: Set<UUID>) -> [(words: Set<String>, category: UUID?)] {
+        if let known, known.context === context, Date.now.timeIntervalSince(known.at) < 2 { return known.history }
+        let tasks = (try? context.fetch(FetchDescriptor<PlannerTask>())) ?? []
+        // Tasks with no category count too, so a word they share as often never files the task.
+        let history = tasks.compactMap { task -> (words: Set<String>, category: UUID?)? in
+            guard !task.note, task.listID == nil || categories.contains(task.listID!) else { return nil }
+            return (words(task.title), task.listID)
+        }
+        known = Known(context: context, at: .now, history: history)
+        return history
+    }
+    /// After tasks change, the next read sees them.
+    static func forget() { known = nil }
+
     /// The suggested category for a quick add, or nil when the text already chooses a list or Someday.
     static func suggest(for result: QuickAddResult, in context: ModelContext) -> TaskList? {
-        guard result.kind == .task, !result.someday, result.list == nil, !result.title.isEmpty,
+        guard result.kind == .task, !result.someday, result.list == nil, !words(result.title).isEmpty,
               let lists = try? context.fetch(FetchDescriptor<TaskList>()) else { return nil }
         let categories = lists.filter(\.isUserCategory)
-        guard !categories.isEmpty, let tasks = try? context.fetch(FetchDescriptor<PlannerTask>()) else { return nil }
-        let ids = Set(categories.map(\.id))
-        // Tasks with no category count too, so a word they share as often never files the task.
-        let history = tasks.compactMap { task -> (title: String, category: UUID?)? in
-            guard !task.note else { return nil }
-            if let id = task.listID { return ids.contains(id) ? (task.title, id) : nil }
-            return (task.title, nil)
-        }
-        guard let id = suggest(result.title, history: history) else { return nil }
+        guard !categories.isEmpty else { return nil }
+        let id = suggest(words(result.title), known: history(context, categories: Set(categories.map(\.id))))
         return categories.first { $0.id == id }
     }
 }

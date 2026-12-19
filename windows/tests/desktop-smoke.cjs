@@ -190,9 +190,9 @@ const remove = (folder) => {
     });
     const listOrder = await p.locator("#sidebar-lists [data-list]").allTextContents();
     if (listOrder.indexOf("Temporary list") > listOrder.indexOf("Personal")) throw Error("List order did not persist");
-    await p.getByRole("button", { name: "Edit Temporary list section", exact: true }).click();
-    await p.getByRole("button", { name: "Delete section", exact: true }).click();
-    await p.getByRole("button", { name: "Delete Section, Keep Items", exact: true }).click();
+    await p.getByRole("button", { name: "Edit Temporary list category", exact: true }).click();
+    await p.getByRole("button", { name: "Delete category", exact: true }).click();
+    await p.getByRole("button", { name: "Delete Category, Keep Items", exact: true }).click();
     await p.locator('[data-page="today"]').click();
     await quickAdd("Read for twenty minutes", "Task · Today");
     await editOnToday("Read for twenty minutes");
@@ -206,7 +206,7 @@ const remove = (folder) => {
     await p.getByText("Reminders", { exact: true }).click();
     await p.getByRole("button", { name: "Add reminder", exact: true }).click();
     await p.getByLabel("Remind at").fill("2000-05-06T12:34");
-    await p.getByLabel("Section", { exact: true }).selectOption({ label: "Personal" });
+    await p.getByLabel("Category", { exact: true }).selectOption({ label: "Personal" });
     await p.getByRole("button", { name: "Save", exact: true }).click();
     await p.waitForFunction(async () => {
       const task = (await window.orbit.read()).records.find(
@@ -297,8 +297,8 @@ const remove = (folder) => {
     if ((await p.locator("html").getAttribute("data-accent")) !== "sage") throw Error("Theme did not change");
     await p.getByRole("button", { name: "Coral", exact: true }).click();
     await p.locator("[data-edit-list]").last().click();
-    await p.getByRole("button", { name: "Delete section", exact: true }).click();
-    await p.getByRole("button", { name: "Delete Section, Keep Items", exact: true }).click();
+    await p.getByRole("button", { name: "Delete category", exact: true }).click();
+    await p.getByRole("button", { name: "Delete Category, Keep Items", exact: true }).click();
     const afterDelete = await p.evaluate(() => window.orbit.read());
     if (afterDelete.records.some((r) => r.key.startsWith("tasks/") && !r.deleted && r.payload.listID))
       throw Error("Deleted list left orphaned to-dos");
@@ -369,10 +369,9 @@ const remove = (folder) => {
     await p.keyboard.press("Escape");
     await p.locator('[data-page="tasks"]').click();
     await p.getByRole("searchbox", { name: "Search tasks" }).fill("mom");
+    await p.getByRole("checkbox", { name: "Complete Wash car", exact: true }).waitFor({ state: "hidden" });
     if (!(await p.getByRole("checkbox", { name: "Complete Call Mom", exact: true }).isVisible()))
       throw Error("Search hid the match");
-    if (await p.getByRole("checkbox", { name: "Complete Wash car", exact: true }).isVisible())
-      throw Error("Search kept a non-match");
     await p.getByRole("searchbox", { name: "Search tasks" }).fill("");
     await p.keyboard.press("ControlOrMeta+1");
     // Reminders: one timer for the next reminder, re-planned after every change.

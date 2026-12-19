@@ -21,20 +21,29 @@ function refreshCapturePhotos() {
     holder.hidden = !capturePhotos.length;
   });
 }
-/** Paste handler for the add fields: images join the draft, text pastes as usual. */
-async function pasteCapturePhotos(event) {
-  const files = [...(event.clipboardData?.files || [])].filter((file) => file.type.startsWith("image/"));
-  if (!files.length) return;
-  event.preventDefault();
+const imageFiles = (files) => [...(files || [])].filter((file) => file.type.startsWith("image/"));
+/** Stores images and hands each to `add`; `count` says how many the item already has (12 at most). */
+async function storeImages(files, count, add) {
   try {
     for (const file of files) {
-      if (capturePhotos.length >= 12) throw Error("You can add up to 12 images at a time.");
+      if (count() >= 12) throw Error("An item can have up to 12 images.");
       if (file.size > 25000000) throw Error("Choose an image smaller than 25 MB.");
-      capturePhotos.push(await api.addNotePhoto(new Uint8Array(await file.arrayBuffer())));
+      add(await api.addNotePhoto(new Uint8Array(await file.arrayBuffer())));
     }
   } catch (error) {
     showNotice(error.message);
   }
+}
+/** Paste handler for the add fields: images join the draft, text pastes as usual. */
+async function pasteCapturePhotos(event) {
+  const files = imageFiles(event.clipboardData?.files);
+  if (!files.length) return;
+  event.preventDefault();
+  await storeImages(
+    files,
+    () => capturePhotos.length,
+    (photo) => capturePhotos.push(photo),
+  );
   refreshCapturePhotos();
 }
 document.addEventListener("click", (event) => {
@@ -157,7 +166,7 @@ function contextListName() {
 
 function updateQuickPreview() {
   // Long text becomes a note here too; the dialog says so in its heading.
-  const asNote = OrbitNotes.isNote($("#quick-add-form").elements.text.value);
+  const asNote = makesNote($("#quick-add-form").elements.text.value);
   const eyebrow = $("#quick-add-form .eyebrow");
   if (eyebrow.textContent !== (asNote ? "New note" : "Quick add")) {
     eyebrow.textContent = asNote ? "New note" : "Quick add";
@@ -305,7 +314,7 @@ $("#quick-add-form").onsubmit = (e) => {
   const forced = forceTask;
   forceTask = false;
   const text = $("#quick-add-form").elements.text.value;
-  if (!forced && OrbitNotes.isNote(text)) {
+  if (!forced && makesNote(text)) {
     action(async () => {
       const photos = takeCapturePhotos(text.trim().length);
       await saveTasks([
@@ -360,7 +369,7 @@ let inlineDraft = "";
 let inlineNoteTitle = "";
 /** Outside Notes, a long capture becomes a note (Notes' own bar always writes one). */
 const captureBecomesNote = (text) =>
-  page !== "lists" && (OrbitNotes.isNote(text) || (!!inlineNoteTitle && !!String(text).trim()));
+  page !== "lists" && (makesNote(text) || (!!inlineNoteTitle && !!String(text).trim()));
 /** The header a capture grows when it becomes a note: where it goes, and an optional title. */
 function captureNoteHead(visible) {
   const section = quickAddContext().listID;
@@ -509,7 +518,7 @@ function bindInlineCapture() {
   preview();
   $("#inline-dictate").onclick = async () => {
     // Tasks and habits: voice capture, which reads each thing said. A note being written: system dictation.
-    if (!OrbitNotes.isNote(input.value)) return openVoice();
+    if (!makesNote(input.value)) return openVoice();
     input.focus();
     if (isMac) {
       showNotice("Press the microphone key or your macOS Dictation shortcut, then review your draft.");

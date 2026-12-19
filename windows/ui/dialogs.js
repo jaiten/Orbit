@@ -3,7 +3,8 @@ let afterCaptureSave = () => {};
 let taskDraft = null;
 /** Opens the task editor for an existing task, or a new one prefilled from `draft`. */
 // The task's images: thumbnails with Copy (to paste anywhere) and Remove.
-let taskPhotoDraft = [];
+let taskPhotoDraft = [],
+  taskOpening = 0;
 function renderTaskPhotos() {
   const holder = $("#task-photos");
   holder.hidden = !taskPhotoDraft.length;
@@ -27,6 +28,40 @@ $("#task-photos").onclick = (event) => {
     renderTaskPhotos();
   }
 };
+/** Images pasted into, dropped on or chosen in the editor join the task when it is saved. */
+async function addTaskPhotos(files) {
+  // Saving waits for them, so a quick Save never leaves one behind.
+  const save = $("#task-form button.primary");
+  const opening = taskOpening;
+  save.disabled = true;
+  await storeImages(
+    files,
+    () => taskPhotoDraft.length,
+    (photo) => opening === taskOpening && taskPhotoDraft.push({ id: photo.id, contentType: "image/jpeg" }),
+  );
+  save.disabled = false;
+  renderTaskPhotos();
+}
+$("#task-form").addEventListener("paste", (event) => {
+  const files = imageFiles(event.clipboardData?.files);
+  if (!files.length) return;
+  event.preventDefault();
+  void addTaskPhotos(files);
+});
+$("#task-form").addEventListener("dragover", (event) => {
+  if ([...(event.dataTransfer?.items || [])].some((item) => item.kind === "file")) event.preventDefault();
+});
+$("#task-form").addEventListener("drop", (event) => {
+  const files = imageFiles(event.dataTransfer?.files);
+  if (!event.dataTransfer?.files.length) return;
+  event.preventDefault();
+  void addTaskPhotos(files);
+});
+$("#add-task-photo").onclick = () => $("#task-photo-file").click();
+$("#task-photo-file").onchange = (event) => {
+  void addTaskPhotos(imageFiles(event.target.files));
+  event.target.value = "";
+};
 function openTask(id, date, draft = null, { expanded = false } = {}) {
   afterCaptureSave = () => {};
   $("#overlap-confirm").hidden = true;
@@ -37,7 +72,7 @@ function openTask(id, date, draft = null, { expanded = false } = {}) {
   const f = $("#task-form");
   f.reset();
   f.elements.listID.innerHTML =
-    `<option value="">No section</option><option value="${SOMEDAY}">Someday</option>` +
+    `<option value="">No category</option><option value="${SOMEDAY}">Someday</option>` +
     taskCategories()
       .map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`)
       .join("");
@@ -56,6 +91,7 @@ function openTask(id, date, draft = null, { expanded = false } = {}) {
   $("#task-reminders").replaceChildren();
   (source?.subtasks || []).forEach(appendTaskStep);
   (source?.reminders || []).forEach(appendTaskReminder);
+  taskOpening++;
   taskPhotoDraft = [...(source?.photos || [])];
   renderTaskPhotos();
   f.elements.deadline.value = source?.deadline || "";

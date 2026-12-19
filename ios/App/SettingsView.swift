@@ -290,6 +290,7 @@ struct CaptureRulesView: View {
     @State private var rules = SomedayRules.rules
     @State private var words = ""
     @State private var startTimer = CaptureRules.startTimer
+    @State private var noteWords = CaptureRules.noteWords
     @State private var shortcuts = ""
     @State private var error: String?
     @Query private var tasks: [PlannerTask]
@@ -324,6 +325,21 @@ struct CaptureRulesView: View {
                     let id = rule.id
                     withAnimation { rules.removeAll { $0.id == id } }
                 }
+            }
+            Section {
+                Picker("Long text becomes a note", selection: $noteWords) {
+                    ForEach(NoteRules.wordChoices, id: \.self) { words in
+                        Text(words == 0 ? "Only with a new line" : "After \(words) words").tag(words)
+                    }
+                }
+                .accessibilityIdentifier("note-words")
+                .onChange(of: noteWords) { _, words in
+                    guard words != CaptureRules.noteWords else { return }
+                    CaptureRules.save(noteWords: words)
+                    do { try Mutations.save(context, undoable: false) } catch { self.error = error.localizedDescription }
+                }
+            } header: { Text("Tasks or notes") } footer: {
+                Text("In quick add, text longer than this is saved as a note. Words like “tomorrow” and “6pm” aren't counted. Syncs to your Mac or PC.")
             }
             Section {
                 TextField("mtg = meeting with the team", text: $shortcuts, axis: .vertical)

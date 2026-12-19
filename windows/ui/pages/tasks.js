@@ -163,12 +163,26 @@ function bindTasks() {
       render();
     },
   });
+  // The list re-forms at a pause in typing, not on every letter: with hundreds of tasks each one was felt.
   $("#task-search").oninput = (e) => {
     taskSearch = e.target.value;
-    const start = e.target.selectionStart,
-      end = e.target.selectionEnd;
-    render();
-    $("#task-search").focus();
-    $("#task-search").setSelectionRange(start, end);
+    clearTimeout(taskSearchTimer);
+    if (!e.isComposing) taskSearchTimer = setTimeout(showTaskSearch, 120);
   };
+  $("#task-search").addEventListener("compositionend", (e) => {
+    taskSearch = e.target.value;
+    taskSearchTimer = setTimeout(showTaskSearch, 120);
+  });
+}
+let taskSearchTimer = 0;
+function showTaskSearch() {
+  const field = $("#task-search");
+  if (!field) return;
+  const focused = document.activeElement === field,
+    start = field.selectionStart,
+    end = field.selectionEnd;
+  render();
+  if (!focused) return;
+  $("#task-search").focus();
+  $("#task-search").setSelectionRange(start, end);
 }

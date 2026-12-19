@@ -61,9 +61,14 @@ enum NoteRules {
         }.count
     }
 
-    static func isNote(_ text: String) -> Bool {
+    /// Choices for Settings → Quick add rules; 0 means only a line break makes a note.
+    static let wordChoices = [8, 15, 25, 40, 0]
+    /// `words` is the person's own limit; the character limit grows with it (15 characters a word).
+    static func isNote(_ text: String, words: Int = CaptureRules.noteWords) -> Bool {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.contains("\n") || value.count > threshold || countedWords(value) > wordLimit
+        if value.contains("\n") { return true }
+        guard words > 0 else { return false }
+        return value.count > words * (threshold / wordLimit) || countedWords(value) > words
     }
 
     /// The first line, the first short sentence, or the opening words become the title.

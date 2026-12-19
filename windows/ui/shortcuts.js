@@ -14,6 +14,7 @@ const SHORTCUT_HELP = [
   ["Space or Enter", "Complete or check the focused item"],
   ["Shift+F10 or right-click", "Item menu: copy text, timer and more"],
   ["E", "Edit the focused item"],
+  ["Ctrl+E", "Edit the last item you added"],
   ["Delete", "Delete the focused item (Undo appears)"],
   ["Esc", "Close a dialog"],
   ["Ctrl+Z", "Undo the last change"],
@@ -41,6 +42,18 @@ async function goTo(name) {
   page = name;
   selectedList = null;
   render();
+}
+
+/** Ctrl+E: opens the newest task, note or habit, to fix what was just typed. A draft being written stays. */
+async function editLastAdded() {
+  const added = (item) => item.createdAt || 0;
+  const [last] = [
+    ...rows("tasks").map((item) => ({ item, open: () => (item.isNote ? openNote(item.id) : openTask(item.id)) })),
+    ...rows("habits").map((item) => ({ item, open: () => openHabit(item.id) })),
+  ].sort((a, b) => added(b.item) - added(a.item));
+  if (!last || !added(last.item)) return showNotice("Nothing added yet.", { dismissAfter: 2500 });
+  if (page === "note") await saveNote();
+  last.open();
 }
 
 async function deleteItem(tile) {
@@ -77,6 +90,8 @@ document.addEventListener("keydown", (e) => {
       calendarView = { d: "day", w: "week", m: "month" }[key];
       if (page !== "calendar") void goTo("calendar");
       else render();
+    } else if (key === "e" && !e.shiftKey && !e.target.closest?.("[contenteditable=true]")) {
+      void editLastAdded();
     } else if (key === "b") {
       e.preventDefault();
       if (!e.shiftKey) togglePane("main");

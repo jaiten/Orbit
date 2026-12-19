@@ -38,11 +38,26 @@ const OrbitSounds = (() => {
       ["noise", 3200, 0.11, 0.012, 0.04, 0],
     ],
   };
-  let noiseBuffer = null;
+  let noiseBuffer = null,
+    restTimer = null;
+  /** Starting audio takes a tenth of a second, so it happens while idle, not on the first tick. */
+  function warm() {
+    if (context || !enabled()) return;
+    try {
+      context = new AudioContext();
+      void context.suspend();
+    } catch {
+      /* Audio can be unavailable. */
+    }
+  }
   function play(kind) {
     if (!enabled() || !notes[kind]) return;
     try {
       context ??= new AudioContext();
+      clearTimeout(restTimer);
+      if (context.state === "suspended") void context.resume();
+      // Between sounds the audio device is let go, so it doesn't keep the computer awake.
+      restTimer = setTimeout(() => void context.suspend(), 4000);
       const start = context.currentTime + 0.01;
       for (const [type, frequency, at, length, volume, endFrequency] of notes[kind]) {
         const t = start + at,
@@ -79,8 +94,9 @@ const OrbitSounds = (() => {
       /* Audio can be unavailable; finishing things still works. */
     }
   }
-  return { play, enabled };
+  return { play, enabled, warm };
 })();
+setTimeout(() => requestIdleCallback(() => OrbitSounds.warm()), 2500);
 
 /** A burst of confetti in the accent and habit colours, for a finished day or a new badge. */
 function confetti() {

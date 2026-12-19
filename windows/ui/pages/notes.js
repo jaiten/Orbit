@@ -725,7 +725,7 @@ function renderLists() {
     orderedLists("tasks")
       .map(
         (l) =>
-          `<div class="sidebar-list" draggable="true" data-reorder-list="${esc(l.id)}" data-reorder-kind="tasks"><button data-list="${esc(l.id)}" class="${page === "tasks" && selectedList === l.id ? "selected" : ""}"><span class="list-dot ${colorName(l.color)}"></span><span class="sidebar-list-name">${esc(l.name)}</span></button><button data-edit-list="${esc(l.id)}" aria-label="Edit ${esc(l.name)} section">⋯</button></div>`,
+          `<div class="sidebar-list" draggable="true" data-reorder-list="${esc(l.id)}" data-reorder-kind="tasks"><button data-list="${esc(l.id)}" class="${page === "tasks" && selectedList === l.id ? "selected" : ""}"><span class="list-dot ${colorName(l.color)}"></span><span class="sidebar-list-name">${esc(l.name)}</span></button><button data-edit-list="${esc(l.id)}" aria-label="Edit ${esc(l.name)} category">⋯</button></div>`,
       )
       .join("") +
     someday;
@@ -840,6 +840,12 @@ function openList(id, kind = page === "tasks" ? "tasks" : "notes", tasks = null)
   $("#list-lock-row").hidden = listEditingKind !== "notes";
   f.elements.locked.checked = editingList?.locked === true;
   $("#delete-list").hidden = !editingList;
+  const isSection = listEditingKind === "notes";
+  $("#delete-list").textContent = isSection ? "Delete section" : "Delete category";
+  $("#confirm-delete-list").textContent = `Delete ${isSection ? "Section" : "Category"}, Keep Items`;
+  $("#list-delete-confirm p").textContent = isSection
+    ? "Delete this section? Its notes are kept, without a section."
+    : "Delete this category? Its tasks are kept, without a category.";
   $("#list-editor-title").textContent =
     listEditingKind === "notes"
       ? editingList

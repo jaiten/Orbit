@@ -206,7 +206,7 @@
         <details class="capture-options">
           <summary>More options</summary>
           <label><input name="progressTracking" type="checkbox" />Track start &amp; finish</label>
-          <label>Section<select name="listID" aria-label="Section"></select></label
+          <label>Category<select name="listID" aria-label="Category"></select></label
           ><label>Notes<textarea name="notes" rows="3"></textarea></label>
           <div class="fields">
             <label
@@ -231,6 +231,10 @@
           <button type="button" id="add-task-reminder">Add reminder</button>
         </details>
         <div id="task-photos" class="task-photos" hidden></div>
+        <button type="button" id="add-task-photo" class="add-task-photo" title="Or paste one anywhere in this window">
+          Add image…
+        </button>
+        <input type="file" id="task-photo-file" accept="image/*" multiple hidden />
         <div id="overlap-confirm" hidden>
           <p id="overlap-description"></p>
           <button type="button" id="save-overlap">Save anyway</button>

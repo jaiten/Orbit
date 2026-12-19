@@ -1,6 +1,7 @@
 // Quick add rules (Settings → Quick add rules), synced as one preferences record like Day starts at.
 //   progressWords: words that always turn on start & finish for a new task with one of them in its title.
 //   startTimer: minutes of focus timer that start by themselves when you start a start & finish task (0: off).
+//   noteWords: a capture with more words than this becomes a note (0: only with a line break).
 //   shortcuts: abbreviations quick add expands, [{ abbr, text }] (OrbitPlanning.expand).
 // The same screen holds the Someday visibility rules (someday-rules.js), synced as their own record.
 // iPhone: ios/Shared/CaptureRules.swift.
@@ -15,8 +16,11 @@ function captureRules() {
       ? record.shortcuts.filter((s) => typeof s?.abbr === "string" && typeof s?.text === "string" && s.abbr && s.text)
       : [],
     startTimer: START_TIMER_CHOICES.includes(record.startTimer) ? record.startTimer : 0,
+    noteWords: OrbitNotes.WORD_CHOICES.includes(record.noteWords) ? record.noteWords : OrbitNotes.WORD_LIMIT,
   };
 }
+/** Whether captured text becomes a note, at the length chosen in Settings → Quick add. */
+const makesNote = (text) => OrbitNotes.isNote(text, captureRules().noteWords);
 /** "mtg = meeting with the team" per line (also -> or →) into [{ abbr, text }]; the last line for a word wins. */
 function parseShortcuts(text) {
   const table = new Map();
@@ -61,7 +65,14 @@ function learnedProgress(title, exceptID = null) {
 /** Settings → Quick add: @rules, abbreviations and start & finish words, under the section's own toggles. */
 function rulesBody() {
   const rules = captureRules();
-  return `<div class="settings-sub" id="capture-rules">
+  return `<div class="settings-field"><span>Long text becomes a note</span>${macPicker(
+    "note-words",
+    "Long text becomes a note",
+    OrbitNotes.WORD_CHOICES.map((words) => [String(words), words ? `After ${words} words` : "Only with a new line"]),
+    String(rules.noteWords),
+  )}</div>
+  <p class="secondary">Words like “tomorrow” and “6pm” aren't counted. ${shortcutLabel("Ctrl+Shift+Enter")} always adds a task. Syncs to your iPhone.</p>
+  <div class="settings-sub" id="capture-rules">
     <h3>@rules</h3>
     ${somedayRulesBlock()}
   </div>
@@ -104,6 +115,11 @@ function bindCaptureRules() {
     bindPickers(
       { "start-timer": (value) => void action(() => saveCaptureRules({ startTimer: Number(value) })) },
       $("#start-timer").closest(".settings-field"),
+    );
+  if ($("#note-words"))
+    bindPickers(
+      { "note-words": (value) => void action(() => saveCaptureRules({ noteWords: Number(value) })) },
+      $("#note-words").closest(".settings-field"),
     );
   const words = $("#progress-rules");
   if (words)

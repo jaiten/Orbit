@@ -154,6 +154,8 @@ struct InlineCapture: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
             if focused && !noteCard && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                // Worked out once: it reads the rules, categories and earlier tasks.
+                let preview = preview
                 Button { options = true } label: { PreviewChip(text: preview, identifier: "inline-preview-text") }.buttonStyle(.plain).accessibilityLabel(preview).accessibilityHint("Change date and time").accessibilityIdentifier("quick-add-preview")
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }

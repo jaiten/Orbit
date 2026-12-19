@@ -62,12 +62,13 @@ async function copySelected() {
     const sealed = [...selectedRows].some((key) => key.startsWith("note:") && OrbitLocks.isSealed(selectionItem(key)));
     if (sealed && !(await OrbitLocks.unlock())) return;
     // Selected tasks' pasted images come along with the text.
+    const count = selectedRows.size;
     const photos = [...selectedRows]
       .filter((key) => key.startsWith("task:"))
       .flatMap((key) => (selectionItem(key)?.isNote ? [] : selectionItem(key)?.photos || []).map((photo) => photo.id))
       .slice(0, 12);
-    await api.copy(photos.length ? { text: selectionText(), photos } : selectionText());
-    showSelectionNotice(`Copied ${selectedRows.size} item${selectedRows.size === 1 ? "" : "s"}`);
+    await api.copy(photos.length ? { text: selectionText(), photos, list: count > 1 } : selectionText());
+    showSelectionNotice(`Copied ${count} item${count === 1 ? "" : "s"}`);
   } catch (error) {
     showNotice(error.message);
   }
@@ -127,17 +128,35 @@ document.addEventListener(
   },
   true,
 );
+/** Whether a field being typed in has some of its own text selected, which Copy then means. */
+function fieldTextSelected(field) {
+  if (["INPUT", "TEXTAREA"].includes(field.tagName)) {
+    try {
+      return field.selectionStart !== field.selectionEnd;
+    } catch {
+      return false;
+    }
+  }
+  return !window.getSelection()?.isCollapsed;
+}
 document.addEventListener("keydown", (event) => {
+  if (!selectedRows.size || document.querySelector("dialog[open]")) return;
+  const typing =
+    event.target.closest?.("[contenteditable=true]") || ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName);
+  // The add field often still has the cursor while rows are selected (selecting doesn't move focus), so Copy
+  // takes the rows unless some text in the field itself is selected.
   if (
-    !selectedRows.size ||
-    event.target.closest?.("[contenteditable=true]") ||
-    ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)
-  )
-    return;
-  if ((isMac ? event.metaKey : event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") {
+    (isMac ? event.metaKey : event.ctrlKey || event.metaKey) &&
+    !event.shiftKey &&
+    !event.altKey &&
+    event.key.toLowerCase() === "c" &&
+    !(typing && fieldTextSelected(event.target))
+  ) {
     event.preventDefault();
     void copySelected();
+    return;
   }
+  if (typing) return;
   if (event.key === "Escape") {
     selectedRows.clear();
     refreshSelection();

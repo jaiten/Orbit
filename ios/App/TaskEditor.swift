@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import UserNotifications
+import PhotosUI
 
 struct TaskEditor: View {
     @Environment(\.orbitAccent) private var accent
@@ -34,6 +35,11 @@ struct TaskEditor: View {
     /// Only then does the reminders footer point to Settings (undecided asks when a reminder is first added).
     @State private var notificationsOff = false
     @State private var reminders: [Date] = []
+    @Environment(\.scenePhase) private var phase
+    @State private var photos: [NotePhoto] = []
+    @State private var pickedPhotos: [PhotosPickerItem] = []
+    @State private var loadingPhotos = 0
+    @State private var canPaste = false
     @State private var error: String?
     @State private var confirmDelete = false
     @State private var conflicts: [String] = []
@@ -45,10 +51,29 @@ struct TaskEditor: View {
                 Section {
                     TextField("Title", text: $title, axis: .vertical).font(.title3).focused($titleFocused).accessibilityIdentifier("task-title-input")
                     TextField("Notes", text: $notes, axis: .vertical).lineLimit(3...8)
-                    Picker("List", selection: $listID) {
-                        Text("Inbox").tag(nil as UUID?)
+                    Picker("Category", selection: $listID) {
+                        Text("No category").tag(nil as UUID?)
                         Text("Someday").tag(Optional(TodayRules.somedayID))
                         ForEach(lists.filter(\.isUserCategory)) { Text($0.name).tag(Optional($0.id)) }
+                    }
+                }
+                Section("Images") {
+                    if !photos.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(photos) { photo in
+                                    TaskPhotoThumb(photo: photo) { photos.removeAll { $0.id == photo.id } }
+                                }
+                            }.padding(.vertical, 4)
+                        }
+                    }
+                    PhotosPicker(selection: $pickedPhotos, maxSelectionCount: 12, matching: .images) {
+                        Label("Add image", systemImage: "photo.badge.plus")
+                    }.accessibilityIdentifier("add-task-photo")
+                    if canPaste {
+                        Button("Paste image", systemImage: "doc.on.clipboard") {
+                            for image in UIPasteboard.general.images ?? [] { addPhoto(image) }
+                        }.accessibilityIdentifier("paste-task-photo")
                     }
                 }
                 Section("Steps") {
@@ -143,13 +168,29 @@ struct TaskEditor: View {
             .navigationTitle(task == nil ? "New Task" : "Edit Task").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(loadingPhotos > 0 || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
             }
             .sheet(item: $calendarDraft) { CalendarEventEditor(draft: $0).presentationDragIndicator(.visible) }
             .confirmationDialog("This time overlaps another plan", isPresented: $confirmConflict, titleVisibility: .visible) {
                 Button("Save anyway", action: saveConfirmed)
                 Button("Change time", role: .cancel) {}
             } message: { Text(conflicts.joined(separator: ", ")) }
+            .onAppear { canPaste = UIPasteboard.general.hasImages }
+            .onChange(of: phase) { _, value in if value == .active { canPaste = UIPasteboard.general.hasImages } }
+            .onChange(of: pickedPhotos) { _, items in
+                guard !items.isEmpty else { return }
+                pickedPhotos = []
+                loadingPhotos += 1
+                Task {
+                    defer { loadingPhotos -= 1 }
+                    for item in items {
+                        guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+                            error = "One of the images couldn't be read."; continue
+                        }
+                        addPhoto(image)
+                    }
+                }
+            }
             .onAppear(perform: populate).modifier(MutationErrorModifier(error: $error))
             // After the sheet has risen, so the keyboard doesn't fight its animation.
             .task { try? await Task.sleep(for: .milliseconds(350)); titleFocused = true }
@@ -172,6 +213,10 @@ struct TaskEditor: View {
            calendar.isDate(next, inSameDayAs: now) { return next }
         return calendar.date(byAdding: .hour, value: 9, to: start) ?? day
     }
+    private func addPhoto(_ image: UIImage) {
+        guard photos.count < 12 else { error = "A task can hold up to 12 images."; return }
+        do { photos.append(try NotePhotos.save(image)) } catch { self.error = error.localizedDescription }
+    }
     private func addStep() {
         let value = subtaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         if !value.isEmpty { subtasks.append(Subtask(title: value)); subtaskTitle = "" }
@@ -187,7 +232,7 @@ struct TaskEditor: View {
         if let due = task.deadline.flatMap({ QuickAdd.start(of: $0, time: nil) }) { hasDeadline = true; deadline = due }
         remindDue = task.remindDue == true
         repeatChoice = RepeatRules.choice(rule: task.repeats, every: task.repeatEvery)
-        subtasks = task.subtasks; reminders = task.reminders
+        subtasks = task.subtasks; reminders = task.reminders; photos = task.photos
     }
     private func save() {
         do {
@@ -212,7 +257,7 @@ struct TaskEditor: View {
         // Keep an unanswered suggestion available when the option was left off.
         if progressTracking { item.progressTracking = true }
         else if item.progressTracking == true { item.progressTracking = false; item.startedAt = nil }
-        item.reminders = reminders; item.updatedAt = .now
+        item.reminders = reminders; item.photos = photos; item.updatedAt = .now
         if listID == TodayRules.somedayID {
             // Someday items have no date and never remind.
             do { try TodayRules.moveToSomeday(item, in: context) } catch { self.error = error.localizedDescription; return }
@@ -226,5 +271,40 @@ struct TaskEditor: View {
                 catch { self.error = "Saved, but reminders could not update: \(error.localizedDescription)" }
             }
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// One of a task's images in its editor: hold to copy it, × to take it off.
+private struct TaskPhotoThumb: View {
+    let photo: NotePhoto
+    let remove: () -> Void
+    @State private var image: UIImage?
+    @State private var failed = false
+    var body: some View {
+        Group {
+            if let image { Image(uiImage: image).resizable().scaledToFill() }
+            else {
+                Image(systemName: failed ? "arrow.clockwise" : "photo").foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.secondary.opacity(0.1))
+                    .onTapGesture { if failed { Task { await load() } } }
+            }
+        }
+        .frame(width: 120, height: 90).clipShape(RoundedRectangle(cornerRadius: 10))
+        .contextMenu {
+            if let image { Button("Copy image", systemImage: "doc.on.doc") { UIPasteboard.general.image = image } }
+            Button("Remove image", systemImage: "trash", role: .destructive, action: remove)
+        }
+        .accessibilityElement().accessibilityLabel(failed ? "Image unavailable" : "Task image")
+        .overlay(alignment: .topTrailing) {
+            Button(action: remove) {
+                Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                    .frame(width: 22, height: 22).background(.black.opacity(0.55), in: Circle())
+                    .frame(width: 36, height: 36).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("Remove image")
+        }
+        .task(id: photo.id) { await load() }
+    }
+    private func load() async {
+        do { image = try await SyncService.shared.loadPhoto(photo.id); failed = false } catch { failed = true }
     }
 }

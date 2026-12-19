@@ -235,7 +235,7 @@ function compactHabit(h) {
     title = esc(h.title);
   const met = finished(h);
   return `<div class="row habit-row habit-${colorName(h.color)} check-tile ${met ? "complete" : ""}" data-flip="habit-${id}" data-row-menu="habit:${id}">
-    <button class="row-line habit-log" role="checkbox" aria-label="${done ? "Undo" : "Log"} ${title}" aria-checked="${done}" data-habit-toggle="${id}" data-habit-day="${today()}" data-habit-menu="${id}">${tick(done, poppedID === h.id)}<span class="row-title">${title}</span><span class="row-detail ${met ? "met" : ""}">${OrbitHabits.isAvoid(h) ? habitDetail(h) : `${progress(h)} of ${h.target}`}</span></button>${avoidSlipButton(h)}${habitMinusButton(h)}
+    <button class="row-line habit-log" role="checkbox" aria-label="${done ? "Undo" : "Log"} ${title}" aria-checked="${done}" data-habit-toggle="${id}" data-habit-day="${today()}" data-habit-menu="${id}">${tick(done, poppedID === h.id)}<span class="row-title">${title}</span>${OrbitHabits.isAvoid(h) ? "" : tileStreak(h, today())}<span class="row-detail ${met ? "met" : ""}">${OrbitHabits.isAvoid(h) ? habitDetail(h) : `${progress(h)} of ${h.target}`}</span></button>${avoidSlipButton(h)}${habitMinusButton(h)}
   </div>`;
 }
 /**

@@ -42,9 +42,14 @@ const OrbitNotes = (() => {
     /^(today|tonight|tomorrow|tmrw|tmr|yesterday|mon|monday|tue|tues|tuesday|wed|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday|next|this|at|on|by|before|every|daily|weekly|morning|afternoon|evening|noon|midnight|am|pm|\d{1,2}(:\d{2})?(am|pm)?)[.,!?]?$/i;
   const countedWords = (value) => value.split(/\s+/).filter((word) => word && !WHEN_WORD.test(word)).length;
 
-  const isNote = (text) => {
+  /** Choices for Settings → Quick add; 0 means only a line break makes a note. */
+  const WORD_CHOICES = [8, 15, 25, 40, 0];
+  /** `words` is the person's own limit; the character limit grows with it (15 characters a word). */
+  const isNote = (text, words = WORD_LIMIT) => {
     const value = String(text ?? "").trim();
-    return value.includes("\n") || value.length > THRESHOLD || countedWords(value) > WORD_LIMIT;
+    if (value.includes("\n")) return true;
+    if (!words) return false;
+    return value.length > words * (THRESHOLD / WORD_LIMIT) || countedWords(value) > words;
   };
 
   /** Splits captured text into { title, body }: the first line, the first short sentence, or the opening words. */
@@ -126,6 +131,7 @@ const OrbitNotes = (() => {
 
   return {
     THRESHOLD,
+    WORD_CHOICES,
     WORD_LIMIT,
     isNote,
     split,

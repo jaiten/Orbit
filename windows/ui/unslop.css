@@ -556,6 +556,16 @@ h1 {
   font-size: 12px;
 }
 
+/* The streak on Today's habit rows, the same flame and count as the Habits tiles. */
+.habit-log .tile-streak {
+  position: static;
+  flex: none;
+  margin-left: auto;
+}
+.habit-log .tile-streak + .row-detail {
+  margin-left: 6px;
+}
+
 /* A task's images in its editor, each with Copy and Remove. */
 .task-photos {
   display: flex;
@@ -826,17 +836,27 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
 /* "More" under a long task title shows all of it in place; "Less" cuts it to two lines again. */
 .task-row .row-more {
   flex: none;
-  align-self: flex-end;
-  margin: 0 4px 2px;
-  padding: 2px 6px;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
-  color: var(--accent-text, var(--accent));
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  box-shadow: none;
+  color: var(--muted);
   cursor: pointer;
+}
+.task-row .row-more .ui-icon {
+  width: 14px;
+  height: 14px;
+  transition: transform 160ms ease-out;
+}
+.task-row.expanded .row-more .ui-icon {
+  transform: rotate(180deg);
 }
 .task-row .row-more:hover {
   background: var(--hover, rgba(0, 0, 0, 0.05));
@@ -1164,4 +1184,14 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
 }
 .voice-panel.paused .voice-wave > i {
   opacity: 0.25;
+}
+
+/* A long title's chevron keeps the row's end to itself; the hover buttons stop beside it, never over it. */
+.row-main:has(> .row-more) > .row-actions {
+  right: 38px;
+}
+/* On the Tasks list rows sit on the page, so the hover buttons' backing is the page's colour. */
+.list-section .row-actions {
+  background: var(--canvas);
+  box-shadow: -10px 0 12px var(--canvas);
 }

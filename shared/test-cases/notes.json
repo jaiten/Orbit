@@ -1,5 +1,5 @@
 {
-  "description": "Long captures become notes: more than 8 words (date and time words such as 'friday', 'at', '6pm' don't count), more than 120 characters, or a line break. Run by windows/tests/notes.test.cjs and ios/Tests/SharedCaseTests.swift.",
+  "description": "Long captures become notes: more than 8 words (date and time words such as 'friday', 'at', '6pm' don't count), more than 120 characters, or a line break. Run by windows/tests/notes.test.cjs and ios/Tests/SharedCaseTests.swift. \"limits\" checks the length people can choose in Settings (words; 0 means only a line break; characters allowed are 15 per word).",
   "cases": [
     {
       "text": "Buy milk tomorrow 6pm",
@@ -66,6 +66,43 @@
       "isNote": false,
       "title": "Short line with spaces",
       "body": ""
+    }
+  ],
+  "limits": [
+    {
+      "text": "I think we should repaint the hallway a warmer colour",
+      "words": 8,
+      "isNote": true
+    },
+    {
+      "text": "I think we should repaint the hallway a warmer colour",
+      "words": 15,
+      "isNote": false
+    },
+    {
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word",
+      "words": 40,
+      "isNote": true
+    },
+    {
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word",
+      "words": 0,
+      "isNote": false
+    },
+    {
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "words": 8,
+      "isNote": true
+    },
+    {
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "words": 15,
+      "isNote": false
+    },
+    {
+      "text": "one\ntwo",
+      "words": 0,
+      "isNote": true
     }
   ]
 }

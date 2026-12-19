@@ -482,22 +482,27 @@ app.whenReady().then(async () => {
   // Copies text, or text with a task's images: plain text and the first image for apps that take one,
   // and HTML holding the text and every image for apps that paste rich content (mail, documents).
   handle("copy", async (value) => {
-    const { text, photos = [] } = typeof value === "string" ? { text: value } : value || {};
+    const { text, photos = [], list = false } = typeof value === "string" ? { text: value } : value || {};
     if (typeof text !== "string" || text.length > 200000) throw Error("Invalid text");
     if (!Array.isArray(photos) || photos.length > 12 || photos.some((id) => typeof id !== "string"))
       throw Error("Invalid images");
     if (!photos.length) return clipboard.writeText(text);
-    const images = await Promise.all(photos.map((id) => notePhotos.read(id, client)));
+    // An image that can't be read (not downloaded yet, offline) is left out; the text is always copied.
+    const images = (await Promise.allSettled(photos.map((id) => notePhotos.read(id, client))))
+      .filter((result) => result.status === "fulfilled")
+      .map((result) => result.value);
+    if (!images.length) return clipboard.writeText(text);
     const escape = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
     const html =
       (text ? `<p>${escape(text).replace(/\n/g, "<br>")}</p>` : "") +
       images.map((bytes) => `<p><img src="data:image/jpeg;base64,${bytes.toString("base64")}"></p>`).join("");
-    const png = nativeImage.createFromBuffer(images[0]).toPNG();
+    // Several items are a list first: offered an image too, many apps paste only that and lose the text.
+    const png = list ? null : nativeImage.createFromBuffer(images[0]).toPNG();
     await clipboard.write([
       new ClipboardItem({
         "text/plain": new Blob([text], { type: "text/plain" }),
         "text/html": new Blob([html], { type: "text/html" }),
-        "image/png": new Blob([png], { type: "image/png" }),
+        ...(png ? { "image/png": new Blob([png], { type: "image/png" }) } : {}),
       }),
     ]);
   });
