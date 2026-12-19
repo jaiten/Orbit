@@ -35,11 +35,8 @@ struct TaskEditor: View {
     /// Only then does the reminders footer point to Settings (undecided asks when a reminder is first added).
     @State private var notificationsOff = false
     @State private var reminders: [Date] = []
-    @Environment(\.scenePhase) private var phase
     @State private var photos: [NotePhoto] = []
-    @State private var pickedPhotos: [PhotosPickerItem] = []
     @State private var loadingPhotos = 0
-    @State private var canPaste = false
     @State private var error: String?
     @State private var confirmDelete = false
     @State private var conflicts: [String] = []
@@ -57,25 +54,7 @@ struct TaskEditor: View {
                         ForEach(lists.filter(\.isUserCategory)) { Text($0.name).tag(Optional($0.id)) }
                     }
                 }
-                Section("Images") {
-                    if !photos.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(photos) { photo in
-                                    TaskPhotoThumb(photo: photo) { photos.removeAll { $0.id == photo.id } }
-                                }
-                            }.padding(.vertical, 4)
-                        }
-                    }
-                    PhotosPicker(selection: $pickedPhotos, maxSelectionCount: 12, matching: .images) {
-                        Label("Add image", systemImage: "photo.badge.plus")
-                    }.accessibilityIdentifier("add-task-photo")
-                    if canPaste {
-                        Button("Paste image", systemImage: "doc.on.clipboard") {
-                            for image in UIPasteboard.general.images ?? [] { addPhoto(image) }
-                        }.accessibilityIdentifier("paste-task-photo")
-                    }
-                }
+                TaskPhotosSection(photos: $photos, loading: $loadingPhotos, error: $error)
                 Section("Steps") {
                     ForEach($subtasks) { $item in
                         HStack {
@@ -175,22 +154,6 @@ struct TaskEditor: View {
                 Button("Save anyway", action: saveConfirmed)
                 Button("Change time", role: .cancel) {}
             } message: { Text(conflicts.joined(separator: ", ")) }
-            .onAppear { canPaste = UIPasteboard.general.hasImages }
-            .onChange(of: phase) { _, value in if value == .active { canPaste = UIPasteboard.general.hasImages } }
-            .onChange(of: pickedPhotos) { _, items in
-                guard !items.isEmpty else { return }
-                pickedPhotos = []
-                loadingPhotos += 1
-                Task {
-                    defer { loadingPhotos -= 1 }
-                    for item in items {
-                        guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
-                            error = "One of the images couldn't be read."; continue
-                        }
-                        addPhoto(image)
-                    }
-                }
-            }
             .onAppear(perform: populate).modifier(MutationErrorModifier(error: $error))
             // After the sheet has risen, so the keyboard doesn't fight its animation.
             .task { try? await Task.sleep(for: .milliseconds(350)); titleFocused = true }
@@ -212,10 +175,6 @@ struct TaskEditor: View {
         if calendar.isDate(day, inSameDayAs: now), let next = calendar.nextDate(after: now, matching: DateComponents(minute: 0), matchingPolicy: .nextTime),
            calendar.isDate(next, inSameDayAs: now) { return next }
         return calendar.date(byAdding: .hour, value: 9, to: start) ?? day
-    }
-    private func addPhoto(_ image: UIImage) {
-        guard photos.count < 12 else { error = "A task can hold up to 12 images."; return }
-        do { photos.append(try NotePhotos.save(image)) } catch { self.error = error.localizedDescription }
     }
     private func addStep() {
         let value = subtaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -271,6 +230,61 @@ struct TaskEditor: View {
                 catch { self.error = "Saved, but reminders could not update: \(error.localizedDescription)" }
             }
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// The editor's images: add from Photos or the clipboard. A view of its own, so the editor's long form stays
+/// quick to compile.
+private struct TaskPhotosSection: View {
+    @Binding var photos: [NotePhoto]
+    @Binding var loading: Int
+    @Binding var error: String?
+    @Environment(\.scenePhase) private var phase
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var canPaste = false
+    var body: some View {
+        Section("Images") {
+            if !photos.isEmpty { strip }
+            PhotosPicker(selection: $picked, maxSelectionCount: 12, matching: .images) {
+                Label("Add image", systemImage: "photo.badge.plus")
+            }
+            .accessibilityIdentifier("add-task-photo")
+            .onAppear { canPaste = UIPasteboard.general.hasImages }
+            .onChange(of: phase) { _, value in if value == .active { canPaste = UIPasteboard.general.hasImages } }
+            .onChange(of: picked) { _, items in load(items) }
+            if canPaste {
+                Button("Paste image", systemImage: "doc.on.clipboard") {
+                    for image in UIPasteboard.general.images ?? [] { add(image) }
+                }.accessibilityIdentifier("paste-task-photo")
+            }
+        }
+    }
+    private var strip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(photos) { photo in
+                    TaskPhotoThumb(photo: photo) { photos.removeAll { $0.id == photo.id } }
+                }
+            }.padding(.vertical, 4)
+        }
+    }
+    private func load(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
+        picked = []
+        loading += 1
+        Task {
+            defer { loading -= 1 }
+            for item in items {
+                guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+                    error = "One of the images couldn't be read."; continue
+                }
+                add(image)
+            }
+        }
+    }
+    private func add(_ image: UIImage) {
+        guard photos.count < 12 else { error = "A task can hold up to 12 images."; return }
+        do { photos.append(try NotePhotos.save(image)) } catch { self.error = error.localizedDescription }
     }
 }
 

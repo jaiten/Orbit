@@ -74,7 +74,19 @@ jobs:
         env:
           IOS_TEST_SCOPE: ${{ inputs.test_scope || 'smoke' }}
           IOS_TEST_FILTER: ${{ inputs.test_filter }}
-        run: bash scripts/run_ios_tests.sh build
+        # A compiler that hangs says nothing, so after 12 minutes print what it is working on; stop before the
+        # job's own limit, which loses the log.
+        timeout-minutes: 18
+        run: |
+          (
+            sleep 720
+            echo "::warning::The build is taking unusually long. Compilers still running:"
+            ps -axo pid,etime,time,command | grep '[s]wift-frontend' | cut -c1-600 || true
+            for pid in $(pgrep -n swift-frontend); do sudo sample "$pid" 3 2>/dev/null | head -120 || true; done
+          ) &
+          watchdog=$!
+          trap 'pkill -P "$watchdog" 2>/dev/null || true; kill "$watchdog" 2>/dev/null || true' EXIT
+          bash scripts/run_ios_tests.sh build
       - name: Package Orbit for browser simulator testing
         if: github.event_name != 'push'
         run: |
