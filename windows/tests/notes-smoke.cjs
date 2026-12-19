@@ -360,6 +360,7 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
   // going back to the overview does too.
   await p.locator(".note-toolbar [data-back-notes]").click();
   await p.locator(".notes-overview").waitFor();
+  // Found by exact title: the row's text runs on into its time, so at 7 o'clock "Filler 3" reads "Filler 37:26 PM".
   const fillerKeys = Array.from({ length: 40 }, (_, i) => `tasks/filler${i}`);
   await p.evaluate(
     (keys) =>
@@ -379,7 +380,7 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
       ),
     fillerKeys,
   );
-  await p.locator(".notes-nav-page", { hasText: "Filler 39" }).first().waitFor();
+  await p.locator('.notes-nav-page[title="Filler 39"]').waitFor();
   const navTop = () => p.evaluate(() => document.querySelector("#content .notes-nav").scrollTop);
   await p.evaluate(() => {
     const nav = document.querySelector("#content .notes-nav");
@@ -390,7 +391,7 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
   // On a slow machine the list can still be re-rendering from the notes just added, and a click
   // that lands mid-render is lost: click again until the note opens (as a person would).
   for (let attempt = 1; ; attempt++) {
-    await p.locator(".notes-nav-page", { hasText: "Filler 37" }).first().click();
+    await p.locator('.notes-nav-page[title="Filler 37"]').click();
     const opened = await p
       .waitForFunction(() => document.querySelector("#note-title")?.value === "Filler 37", null, { timeout: 4000 })
       .then(() => true)
@@ -399,12 +400,12 @@ const shots = process.env.ORBIT_SCREENSHOT_DIR;
     if (attempt === 3) throw Error("Filler 37 did not open after three clicks");
   }
   assert.equal(await navTop(), scrolled, "Opening a note keeps the list's scroll");
-  assert.equal(await p.locator(".notes-nav-page.selected", { hasText: "Filler 37" }).isVisible(), true);
+  assert.equal(await p.locator('.notes-nav-page.selected[title="Filler 37"]').isVisible(), true);
   await p.locator(".note-toolbar [data-back-notes]").click();
   await p.locator(".notes-overview").waitFor();
   assert.equal(await navTop(), scrolled, "Going back to the overview keeps the list's scroll");
   await p.evaluate((keys) => window.orbit.batch(keys.map((key) => ({ key, deleted: true }))), fillerKeys);
-  await p.locator(".notes-nav-page", { hasText: "Filler 0" }).waitFor({ state: "detached" });
+  await p.locator('.notes-nav-page[title="Filler 0"]').waitFor({ state: "detached" });
 
   // A long capture on Habits becomes a note too.
   await p.keyboard.press("Escape");
