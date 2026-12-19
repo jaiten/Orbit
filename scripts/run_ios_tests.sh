@@ -47,6 +47,10 @@ ORBIT_XCODE_ARGS=(
   -resultBundlePath "$ORBIT_REPO_ROOT/$ORBIT_RESULTS"
   CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
 )
+# A test that gets stuck fails by name instead of using up the whole run.
+if [[ "$ORBIT_XCODE_ACTION" != build-for-testing ]]; then
+  ORBIT_XCODE_ARGS+=(-test-timeouts-enabled YES -default-test-execution-time-allowance 480 -maximum-test-execution-time-allowance 480)
+fi
 # On CI, an expression the compiler can't work out is an error naming its line, rather than a build that hangs.
 if [[ -n "${IOS_EXPRESSION_SECONDS:-}" ]]; then
   ORBIT_XCODE_ARGS+=("OTHER_SWIFT_FLAGS=\$(inherited) -Xfrontend -solver-expression-time-threshold=$IOS_EXPRESSION_SECONDS")
