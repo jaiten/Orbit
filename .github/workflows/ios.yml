@@ -64,12 +64,6 @@ jobs:
         run: |
           DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for group in d["devices"].values() for x in group if x["name"].startswith("iPhone")))')
           echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
-      - name: Wait for simulator startup
-        run: |
-          # boot can report that the selected device is already running; bootstatus
-          # still verifies that SpringBoard and the device services have finished starting.
-          xcrun simctl boot "$DEVICE_ID" || true
-          xcrun simctl bootstatus "$DEVICE_ID" -b
       - name: Build app, extensions and test bundles
         id: compile
         env:
@@ -138,6 +132,14 @@ jobs:
             ${{ runner.temp }}/OrbitDerivedData/ModuleCache.noindex
             ${{ runner.temp }}/OrbitDerivedData/SDKStatCaches.noindex
           key: ${{ steps.build-cache.outputs.cache-primary-key }}
+      # After the build: on image 20261216 a booted simulator keeps the runner overloaded, and compiling crawls
+      # (https://github.com/actions/runner-images/issues/15553).
+      - name: Wait for simulator startup
+        run: |
+          # boot can report that the selected device is already running; bootstatus
+          # still verifies that SpringBoard and the device services have finished starting.
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
       - name: Run selected tests without rebuilding
         timeout-minutes: 50
         env:
