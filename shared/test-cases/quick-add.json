@@ -1,5 +1,5 @@
 {
-  "description": "Quick add phrases. Run by windows/tests/planning.test.cjs and ios/Tests/SharedCaseTests.swift. 'now' is local wall-clock time; date is a local calendar day, time is minutes after midnight. defaultDate is the day the user is viewing (omitted on Today). defaultDate 'undated' means the user is adding to a list: without date words the task stays undated. An @word with no Someday visibility rule stays in the title. `deadline` is the task's due date from \"due …\" (null when none). A case may set its own \"now\". A bare hour (\"gym 6\", \"@6\", \"at 6\") on today is the next such time; on other days and for habits 7-11 is morning and 12-6 afternoon. \"Title: a, b, c\" (a colon, a space, and two or more items separated by commas) makes a task with those steps. \"sun\", \"sat\" and \"wed\" are days only after on/next/this, before a time, or at the end. A closing number after buy, get, print… is an amount unless it follows the day. \"every friday\" is a task on that day with `repeat` \"weekly\".",
+  "description": "Quick add phrases. Run by windows/tests/planning.test.cjs and ios/Tests/SharedCaseTests.swift. 'now' is local wall-clock time; date is a local calendar day, time is minutes after midnight. defaultDate is the day the user is viewing (omitted on Today). defaultDate 'undated' means the user is adding to a list: without date words the task stays undated. An @word with no Someday visibility rule stays in the title. `deadline` is the task's due date from \"due …\" (null when none). A case may set its own \"now\". A bare hour (\"gym 6\", \"@6\", \"at 6\") on today is the next such time; on other days and for habits 7-11 is morning and 12-6 afternoon. \"Title: a, b, c\" (a colon, a space, and two or more items separated by commas) makes a task with those steps. \"sun\", \"sat\" and \"wed\" are days only after on/next/this, before a time, or at the end. A closing number after buy, get, print… is an amount unless it follows the day. \"every friday\" is a task on that day with `repeat` \"weekly\". A range (\"3-4:30pm\", \"6am to 9am\") or \"for 2 hours\" after a time gives `duration` in minutes; a range needs am, pm or minutes on both sides, so \"chapters 3-4\" stays. \"every other friday\", \"every 3 days\" and \"every month on the 1st\" give `repeat` with `every`. Several days in a row (\"gym mon wed fri\") stay in the title and the task is planned for the first of them.",
   "now": "2026-10-20T12:00:00",
   "cases": [
     {
@@ -825,6 +825,239 @@
         "title": "every friday",
         "date": null,
         "time": null
+      }
+    },
+    {
+      "input": "trash every other tuesday",
+      "expect": {
+        "kind": "task",
+        "title": "trash",
+        "date": "2026-10-20",
+        "time": null,
+        "repeat": "weekly",
+        "every": 2
+      }
+    },
+    {
+      "input": "trash every other friday 7am",
+      "expect": {
+        "kind": "task",
+        "title": "trash",
+        "date": "2026-10-23",
+        "time": 420,
+        "repeat": "weekly",
+        "every": 2
+      }
+    },
+    {
+      "input": "gym mon wed fri 6pm",
+      "expect": {
+        "kind": "task",
+        "title": "gym mon wed fri",
+        "date": "2026-10-21",
+        "time": 1080
+      }
+    },
+    {
+      "input": "gym monday, wednesday and friday",
+      "expect": {
+        "kind": "task",
+        "title": "gym monday, wednesday and friday",
+        "date": "2026-10-21",
+        "time": null
+      }
+    },
+    {
+      "input": "flight 6am to 9am sat",
+      "expect": {
+        "kind": "task",
+        "title": "flight",
+        "date": "2026-10-24",
+        "time": 360,
+        "duration": 180
+      }
+    },
+    {
+      "input": "dentist 2pm for 2 hours",
+      "expect": {
+        "kind": "task",
+        "title": "dentist",
+        "date": "2026-10-20",
+        "time": 840,
+        "duration": 120
+      }
+    },
+    {
+      "input": "call mum 3pm for half an hour",
+      "expect": {
+        "kind": "task",
+        "title": "call mum",
+        "date": "2026-10-20",
+        "time": 900,
+        "duration": 30
+      }
+    },
+    {
+      "input": "class tomorrow 6pm for an hour and a half",
+      "expect": {
+        "kind": "task",
+        "title": "class",
+        "date": "2026-10-21",
+        "time": 1080,
+        "duration": 90
+      }
+    },
+    {
+      "input": "study for 2 hours",
+      "expect": {
+        "kind": "task",
+        "title": "study for 2 hours",
+        "date": "2026-10-20",
+        "time": null
+      }
+    },
+    {
+      "input": "meeting 3-4:30pm fri",
+      "expect": {
+        "kind": "task",
+        "title": "meeting",
+        "date": "2026-10-23",
+        "time": 900,
+        "duration": 90
+      }
+    },
+    {
+      "input": "lunch 11-1pm tomorrow",
+      "expect": {
+        "kind": "task",
+        "title": "lunch",
+        "date": "2026-10-21",
+        "time": 660,
+        "duration": 120
+      }
+    },
+    {
+      "input": "brunch sat 10am-12pm with Tom",
+      "expect": {
+        "kind": "task",
+        "title": "brunch with Tom",
+        "date": "2026-10-24",
+        "time": 600,
+        "duration": 120
+      }
+    },
+    {
+      "input": "standup 14:30-15:15",
+      "expect": {
+        "kind": "task",
+        "title": "standup",
+        "date": "2026-10-20",
+        "time": 870,
+        "duration": 45
+      }
+    },
+    {
+      "input": "party friday 10pm-2am",
+      "expect": {
+        "kind": "task",
+        "title": "party",
+        "date": "2026-10-23",
+        "time": 1320,
+        "duration": 240
+      }
+    },
+    {
+      "input": "Read chapters 3-4",
+      "expect": {
+        "kind": "task",
+        "title": "Read chapters 3-4",
+        "date": "2026-10-20",
+        "time": null
+      }
+    },
+    {
+      "input": "Read pages 10 to 20",
+      "expect": {
+        "kind": "task",
+        "title": "Read pages 10 to 20",
+        "date": "2026-10-20",
+        "time": null
+      }
+    },
+    {
+      "input": "pay rent every month on the 1st",
+      "expect": {
+        "kind": "task",
+        "title": "pay rent",
+        "date": "2026-11-01",
+        "time": null,
+        "repeat": "monthly",
+        "every": 1
+      }
+    },
+    {
+      "input": "invoice on the 25th of every month",
+      "expect": {
+        "kind": "task",
+        "title": "invoice",
+        "date": "2026-10-25",
+        "time": null,
+        "repeat": "monthly",
+        "every": 1
+      }
+    },
+    {
+      "input": "water plants every 3 days",
+      "expect": {
+        "kind": "task",
+        "title": "water plants",
+        "date": "2026-10-20",
+        "time": null,
+        "repeat": "daily",
+        "every": 3
+      }
+    },
+    {
+      "input": "change sheets every other week",
+      "expect": {
+        "kind": "task",
+        "title": "change sheets",
+        "date": "2026-10-20",
+        "time": null,
+        "repeat": "weekly",
+        "every": 2
+      }
+    },
+    {
+      "input": "water plants every 3 days",
+      "defaultDate": "undated",
+      "expect": {
+        "kind": "task",
+        "title": "water plants",
+        "date": "2026-10-20",
+        "time": null,
+        "repeat": "daily",
+        "every": 3
+      }
+    },
+    {
+      "input": "renew insurance every year",
+      "expect": {
+        "kind": "task",
+        "title": "renew insurance",
+        "date": "2026-10-20",
+        "time": null,
+        "repeat": "yearly",
+        "every": 1
+      }
+    },
+    {
+      "input": "yoga daily 6-7am",
+      "expect": {
+        "kind": "habit",
+        "title": "yoga",
+        "time": 360,
+        "schedule": "DAILY"
       }
     }
   ]

@@ -121,7 +121,7 @@ struct InlineCapture: View {
     @State private var receipt: String?
     private var result: QuickAddResult {
         var parsed = QuickAdd.parse(text, defaultDay: defaultDay)
-        if habitsOnly { parsed.kind = .habit; parsed.schedule = parsed.schedule ?? (parsed.repeats == nil ? "DAILY" : "WEEKLY") }
+        if habitsOnly { parsed.kind = .habit; parsed.schedule = parsed.schedule ?? QuickAdd.habitSchedule(parsed.repeats) }
         return parsed
     }
     private var isNote: Bool { notesOnly || NoteRules.isNote(text) || (!noteTitle.isEmpty && !text.isEmpty) }
@@ -273,7 +273,7 @@ struct InlineCapture: View {
         do {
             if !allowConflict, draft.kind == .task, draft.time != nil,
                let start = draft.date.flatMap({ QuickAdd.start(of: $0, time: draft.time) }) {
-                conflicts = CalendarBridge.shared.conflictTitles(start: start, duration: 30, excluding: nil, tasks: try context.fetch(FetchDescriptor<PlannerTask>()))
+                conflicts = CalendarBridge.shared.conflictTitles(start: start, duration: draft.duration ?? 60, excluding: nil, tasks: try context.fetch(FetchDescriptor<PlannerTask>()))
                 if !conflicts.isEmpty { confirmConflict = true; return }
             }
             saving = true

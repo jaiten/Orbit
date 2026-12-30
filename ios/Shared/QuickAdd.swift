@@ -17,6 +17,10 @@ struct QuickAddResult: Equatable {
     var steps: [String] = []
     /// "weekly" for "every friday": a task on that day that comes back each week (RepeatRules).
     var repeats: String? = nil
+    /// 2 for "every other friday".
+    var every = 1
+    /// Minutes, from "3-4:30pm" or "2pm for 2 hours".
+    var duration: Int? = nil
 }
 
 /// Which day plain text lands on: today, the day being viewed, or no day when adding to a list.
@@ -37,7 +41,30 @@ enum QuickAdd {
     // Whole month names, so "Mark 20 papers" and "Marathon 10" are not dates in March.
     private static let month = #"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?"#
     private static let dayNumber = #"(3[01]|[12]\d|0?[1-9])(?:st|nd|rd|th)?"#
-    private static let clock = #"(?:\d{1,2}(?::\d\d)?\s*(?:am|pm)|\d{1,2}:\d\d|noon)"#
+    /// "3-4:30pm", "6am to 9am", "9:30-11:00": a start and an end, each with its own am or pm, or none.
+    private static let range = #"(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?\s*(?:-|–|—|to|until|till)\s*(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?"#
+    private static let clock = #"(?:\d{1,2}(?::\d\d)?\s*(?:am|pm)?\s*(?:-|–|—|to|until|till)\s*\d{1,2}(?::\d\d)?\s*(?:am|pm)|\d{1,2}(?::\d\d)?\s*(?:am|pm)|\d{1,2}:\d\d|noon)"#
+    private static let ordinal = "(3[01]|[12]\\d|[1-9])(?:st|nd|rd|th)"
+    private static let lasts = #"\sfor\s+(?:(an?\s+hour)(\s+and\s+a\s+half)?|(half\s+an\s+hour)|(\d+(?:\.\d+)?)\s*(h|hrs?|hours?|m|mins?|minutes?))(?=\s)"#
+    /// Stands in for words kept in the title while the rest is read.
+    private static let kept = "\u{E000}"
+    /// A match of `range` as its start and length, or nil when it isn't clearly two times ("chapters 3-4").
+    private static func readRange(_ m: [String?]) -> (time: Int, duration: Int)? {
+        let marked = m[3] != nil || m[6] != nil
+        guard marked || (m[2] != nil && m[5] != nil), let first = Int(m[1]!), let last = Int(m[4]!) else { return nil }
+        let hours = marked ? 1...12 : 0...23
+        guard hours.contains(first), hours.contains(last) else { return nil }
+        // Every reading of an hour with no am or pm of its own; the shortest stretch is the one meant.
+        func readings(_ hour: Int, _ minute: String?, _ half: String?) -> [Int] {
+            let minute = minute.flatMap { Int($0) } ?? 0
+            guard marked else { return [hour * 60 + minute] }
+            let morning = hour % 12 * 60 + minute
+            return half.map { [morning + ($0.lowercased() == "pm" ? 720 : 0)] } ?? [morning, morning + 720]
+        }
+        return readings(first, m[2], m[3]).flatMap { from in
+            readings(last, m[5], m[6]).map { (time: from, duration: ($0 - from + 1440) % 1440) }
+        }.filter { $0.duration >= 5 }.min { $0.duration < $1.duration }
+    }
     /// What may follow a word that closes the text: an hour and @tags.
     private static let closing = #"(?:\s+(?:at\s+|@)?\d{1,2})?(?:\s+@\S+)*\s*$"#
     /// "daily", "weekly"… repeat something when they close the text or stand before a time, not in "daily report".
@@ -56,11 +83,13 @@ enum QuickAdd {
     /// Removes matched phrases from the text as they are understood.
     private struct Text {
         var value: String
-        mutating func take(_ pattern: String) -> [String?]? {
+        /// With `when`, a match it turns down stays in the text.
+        mutating func take(_ pattern: String, leaving replacement: String = " ", when: ([String?]) -> Bool = { _ in true }) -> [String?]? {
             let regex = try! NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
             guard let match = regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) else { return nil }
             let groups = (0..<match.numberOfRanges).map { Range(match.range(at: $0), in: value).map { String(value[$0]) } }
-            if let range = Range(match.range, in: value) { value.replaceSubrange(range, with: " ") }
+            guard when(groups) else { return nil }
+            if let range = Range(match.range, in: value) { value.replaceSubrange(range, with: replacement) }
             return groups
         }
     }
@@ -78,6 +107,10 @@ enum QuickAdd {
         let list = text.take(#"\s#([\p{L}\p{N}_-]+)(?=\s)"#)?[1] ?? nil
 
         let written = text.value.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        // "gym mon wed fri": several days in a row can't be one date. They stay in the title, whole, and the task is
+        // planned for the first of them.
+        let anyDay = "(?:" + day + "|" + shortDay + ")"
+        let days = text.take(#"\s((?:every\s+|on\s+)?"# + anyDay + #"(?:(?:\s*[,/&+]\s*|\s+and\s+|\s+)"# + anyDay + #")+)(?=\s)"#, leaving: " " + kept)?[1]
         // "brunch sat 10am with Tom": a short day right before a time is that day.
         for (short, full) in [("sun", "sunday"), ("sat", "saturday"), ("wed", "wednesday")] {
             text.value = text.value.replacingOccurrences(of: #"(?i)(\s)"# + short + #"(?=\s+(?:at\s+|@)?"# + clock + #"(?=\s))"#,
@@ -133,14 +166,31 @@ enum QuickAdd {
                                       (#"every\s+weekend"#, "weekends", "WEEKENDS"), (#"every\s+week"#, "weekly", "WEEKLY")] where schedule == nil {
             if text.take(#"\s(?:"# + phrase + #"(?=\s)|"# + word + closesRepeat + ")") != nil { schedule = value }
         }
-        // "every friday" keeps its day: a task on Friday that comes back each week.
-        var weekly: Int?
-        if schedule == nil, let m = text.take(#"\severy\s+(?:"# + day + "|" + shortDay + #")(?=\s)"#), let word = m[1] ?? m[2] {
+        // "every friday" keeps its day: a task on Friday that comes back each week ("every other friday", every two).
+        var weekly: Int?, repeats: String?, every = 1
+        if schedule == nil, let m = text.take(#"\severy\s+(other\s+|second\s+|2nd\s+)?"# + anyDay + #"(?=\s)"#), let word = m[2] ?? m[3] {
             weekly = weekdays[String(word.lowercased().prefix(3))]
+            repeats = "weekly"; every = m[1] == nil ? 1 : 2
+        }
+        // "every month on the 1st", "on the 1st of every month": a day of the month.
+        var monthly: Int?
+        if schedule == nil, repeats == nil,
+           let m = text.take(#"\s(?:every|each)\s+month\s+(?:on\s+)?(?:the\s+)?"# + ordinal + #"(?=\s)"#)
+            ?? text.take(#"\s(?:on\s+)?the\s+"# + ordinal + #"\s+of\s+(?:every|each|the)\s+month(?=\s)"#) {
+            monthly = Int(m[1]!); repeats = "monthly"
+        }
+        // "every 3 days", "every other week", "every month", "every year".
+        if schedule == nil, repeats == nil,
+           let m = text.take(#"\severy\s+(?:(other|second|2nd|\d{1,2}|two|three|four|five|six)\s+(day|week|month|year)s?|(month|year))(?=\s)"#) {
+            let word = m[1]?.lowercased() ?? "1"
+            repeats = ["day": "daily", "week": "weekly", "month": "monthly", "year": "yearly"][(m[2] ?? m[3])!.lowercased()]
+            every = max(1, ["other", "second", "2nd"].contains(word) ? 2 : numbers[word] ?? Int(word) ?? 1)
         }
 
-        var time: Int?
-        if let m = text.take(#"\s(?:at\s+)?(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)(?=\s)"#) {
+        var time: Int?, duration: Int?
+        if let m = text.take(#"\s(?:from\s+|at\s+)?"# + range + #"(?=\s)"#, when: { readRange($0) != nil }), let span = readRange(m) {
+            time = span.time; duration = span.duration
+        } else if let m = text.take(#"\s(?:at\s+)?(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)(?=\s)"#) {
             time = (Int(m[1]!)! % 12 + (m[3]!.lowercased() == "pm" ? 12 : 0)) * 60 + (m[2].flatMap { Int($0) } ?? 0)
         } else if let m = text.take(#"\s(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)(?=\s)"#) {
             time = Int(m[1]!)! * 60 + Int(m[2]!)!
@@ -148,6 +198,20 @@ enum QuickAdd {
 
         var date: Date?
         if let weekly { date = nextWeekday(weekly, skipToday: false) }
+        else if let monthly {
+            // Today included; the 31st is the last day of a shorter month.
+            let start = calendar.dateInterval(of: .month, for: today)!.start
+            date = (0...1).compactMap { offset -> Date? in
+                guard let month = calendar.date(byAdding: .month, value: offset, to: start),
+                      let last = calendar.range(of: .day, in: .month, for: month)?.count else { return nil }
+                return calendar.date(byAdding: .day, value: min(monthly, last) - 1, to: month)
+            }.first { $0 >= today }
+        } else if let days {
+            let regex = try! NSRegularExpression(pattern: #"\b"# + anyDay + #"\b"#, options: [.caseInsensitive])
+            date = regex.matches(in: days, range: NSRange(days.startIndex..., in: days))
+                .compactMap { Range($0.range, in: days).flatMap { weekdays[String(days[$0].lowercased().prefix(3))] } }
+                .map { nextWeekday($0, skipToday: false) }.min()
+        }
         else if schedule == nil { date = readDate(#"\s(?:on\s+)?"#, bare: #"\s"#, sure: #"\son\s+"#) }
 
         // A bare hour: "@6", "at 6", or a number ending the line ("gym 6"). Read after the date words,
@@ -173,7 +237,17 @@ enum QuickAdd {
             }
         }
 
-        var title = text.value.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        // "at 2pm for 2 hours": how long, once there is a time for it to start from.
+        if time != nil, duration == nil, schedule == nil {
+            func minutes(_ m: [String?]) -> Int {
+                if m[1] != nil { return m[2] == nil ? 60 : 90 }
+                if m[3] != nil { return 30 }
+                return Int(((Double(m[4]!) ?? 0) * (m[5]!.lowercased().hasPrefix("h") ? 60 : 1)).rounded())
+            }
+            duration = text.take(lasts, when: { (5...1440).contains(minutes($0)) }).map(minutes)
+        }
+
+        var title = text.value.replacingOccurrences(of: kept, with: days ?? "").replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: #"\s(?:on|at|by)$"#, with: "", options: [.regularExpression, .caseInsensitive])
         // Nothing but date words ("tomorrow"): they are the title, rather than nothing to add.
@@ -193,10 +267,13 @@ enum QuickAdd {
             var fallback = defaultDay
             // Adding to a list: without date words the task stays in the list, undated.
             if fallback == .undated {
-                if time == nil { return QuickAddResult(kind: .task, title: title, date: nil, time: nil, list: list, deadline: deadline, steps: steps) }
+                if time == nil && repeats == nil { return QuickAddResult(kind: .task, title: title, date: nil, time: nil, list: list, deadline: deadline, steps: steps) }
                 fallback = .today
             }
-            if case .day(let key) = fallback { return QuickAddResult(kind: .task, title: title, date: key, time: time, list: list, deadline: deadline, steps: steps) }
+            if case .day(let key) = fallback {
+                return QuickAddResult(kind: .task, title: title, date: key, time: time, list: list, deadline: deadline, steps: steps,
+                                      repeats: repeats, every: every, duration: duration)
+            }
             date = today
             // A bare time that has already passed today means tomorrow.
             let minutes = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
@@ -206,8 +283,11 @@ enum QuickAdd {
         if weekly != nil, let time, calendar.isDate(date!, inSameDayAs: today),
            time < calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now) { date = adding(.day, 7) }
         return QuickAddResult(kind: .task, title: title, date: PlannerLogic.dayKey(date!, calendar: calendar), time: time, list: list, deadline: deadline, steps: steps,
-                              repeats: weekly == nil ? nil : "weekly")
+                              repeats: repeats, every: every, duration: duration)
     }
+
+    /// On Habits everything is a habit: the schedule closest to how often the text says it repeats.
+    static func habitSchedule(_ repeats: String?) -> String { repeats.flatMap { ["weekly": "WEEKLY", "monthly": "MONTHLY"][$0] } ?? "DAILY" }
 
     /// "Christmas shopping: mum, dad, sisters" → the title and its steps. Needs ": " and at least two items
     /// separated by commas, so "Read: chapter 3" and links stay whole. A leading "and " is dropped.
@@ -224,11 +304,12 @@ enum QuickAdd {
     /// Text for the preview chip, e.g. "Habit · Weekdays · 7:00 AM" or "Task · Tomorrow · 6:00 PM · List: Personal".
     static func describe(_ result: QuickAddResult, now: Date = DayStart.shifted(.now), calendar: Calendar = .current) -> String {
         guard !result.title.isEmpty else { return "" }
-        let clock = result.time.map { minutes in
+        func at(_ minutes: Int) -> String {
             // Time formats may use a narrow no-break space before AM/PM; the chip uses a plain space on both apps.
             calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: now)!.formatted(date: .omitted, time: .shortened)
                 .replacingOccurrences(of: "\u{202F}", with: " ")
         }
+        let clock = result.time.map { time in at(time) + (result.duration.map { " – " + at((time + $0) % 1440) } ?? "") }
         let list = result.list.map { "List: " + $0 }
         if result.kind == .habit { return (["Habit", HabitRules.label(result.schedule ?? "DAILY")] + [clock].compactMap { $0 }).joined(separator: " · ") }
         let steps: String? = result.steps.isEmpty ? nil : "\(result.steps.count) steps"
@@ -242,7 +323,7 @@ enum QuickAdd {
             "Due " + (key == today ? "today" : key == tomorrow ? "tomorrow"
                 : (HabitRules.date(key).map { $0.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "UTC")!).weekday(.abbreviated).month(.abbreviated).day()) } ?? key))
         }
-        let repeats: String? = result.repeats == "weekly" ? "Every week" : nil
+        let repeats = result.repeats.map { RepeatRules.label(rule: $0, every: result.every) }
         return (["Task", label] + [clock, repeats, due, steps, list].compactMap { $0 }).joined(separator: " · ")
     }
 

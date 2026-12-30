@@ -265,6 +265,37 @@ import UIKit
         XCTAssertEqual(try other.fetch(FetchDescriptor<PlannerTask>()).first?.title, task.title)
         XCTAssertThrowsError(try PlannerBackup.decode(Data("{\"format\":\"orbit-backup\",\"version\":1,\"records\":[{\"key\":\"owner\",\"payload\":{}}]}".utf8)))
     }
+    func testBackupReadsWhateverItWrites() throws {
+        let context = ModelContext(try Persistence.makeContainer(inMemory: true))
+        let note = PlannerTask(title: "Long"); note.isNote = true; note.notes = String(repeating: "a long note ", count: 20_000)
+        let habit = Habit(title: "No sugar", frequencyRule: HabitRules.avoid, color: "sage")
+        context.insert(note); context.insert(habit)
+        try Mutations.save(context)
+        context.insert(HabitLog(habitID: habit.id, dayKey: "2026-12-01", count: HabitRules.slip)); try Mutations.save(context)
+        let data = try PlannerBackup.encode(SyncRecords.snapshots(context))
+        let records = try PlannerBackup.decode(data)
+        XCTAssertTrue(records.contains { (($0["payload"] as? [String: Any])?["notes"] as? String)?.count == note.notes.count })
+        XCTAssertTrue(records.contains { ($0["key"] as? String)?.hasPrefix("habit_logs/") == true })
+        // Files from Windows may hold shared calendars: they are left out rather than refused.
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["records"] = (object["records"] as! [[String: Any]]) + [["key": "events/abc", "payload": ["id": "abc"]]]
+        XCTAssertEqual(try PlannerBackup.decode(JSONSerialization.data(withJSONObject: object)).count, records.count)
+    }
+    func testStreaksRunThroughThePeriodBefore() {
+        XCTAssertEqual(HabitRules.previousPeriod("DAILY", before: "2026-12-01"), "2026-11-30")
+        XCTAssertEqual(HabitRules.previousPeriod("WEEKLY", before: "2026-12-29"), "2026-12-22")
+        XCTAssertEqual(HabitRules.previousPeriod("MONTHLY", before: "2026-12-29"), "2026-11-30")
+    }
+    func testRepeatingTaskKeepsItsImages() throws {
+        let context = ModelContext(try Persistence.makeContainer(inMemory: true))
+        let task = PlannerTask(title: "Water plants"); task.schedule(day: PlannerLogic.today); task.repeats = "daily"
+        task.photos = [NotePhoto(id: UUID().uuidString.lowercased())]
+        context.insert(task); try Mutations.save(context)
+        try Mutations.toggle(task, in: context)
+        let copy = try XCTUnwrap(context.fetch(FetchDescriptor<PlannerTask>()).first { $0.id == task.nextOccurrenceID })
+        XCTAssertEqual(copy.photos, task.photos)
+        XCTAssertEqual(copy.createdAt, task.createdAt)
+    }
     func testRecentProgressStartsOnFirstDay() throws {
         // A new planner: the week starts today, the rest is still to come.
         XCTAssertEqual(PlannerLogic.progressDays(firstDay: "2026-12-01", today: "2026-12-01", count: 7),

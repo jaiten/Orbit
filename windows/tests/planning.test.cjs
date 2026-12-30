@@ -13,6 +13,12 @@ for (const c of table.cases) {
     if (expected.kind === "habit") delete expected.date;
     assert.equal(result.repeat ?? null, c.expect.repeat ?? null, "repeat");
     delete expected.repeat;
+    if (expected.kind === "task" && !expected.someday) {
+      assert.equal(result.duration ?? null, c.expect.duration ?? null, "duration");
+      assert.equal(result.every ?? 1, c.expect.every ?? 1, "every");
+    }
+    delete expected.duration;
+    delete expected.every;
     for (const [name, value] of Object.entries(expected)) assert.deepEqual(result[name], value, name);
   });
 }

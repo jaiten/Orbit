@@ -4,6 +4,8 @@ const notesPassword = require("./ui/notes-password.js");
 /** The notes password is not something Undo walks back through: undoing it would quietly unlock notes. */
 const NOTES_PASSWORD_KEY = `preferences/${notesPassword.recordID}`;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Calendars and events other devices share are copies that come back with sync, so a backup leaves them out. */
+const isSharedCalendar = (key) => typeof key === "string" && /^(calendars|events)\//.test(key);
 function decodeBackup(data) {
   if (Buffer.byteLength(data) > 50000000) throw Error("Backup is too large");
   const b = JSON.parse(data);
@@ -15,12 +17,12 @@ function decodeBackup(data) {
     b.records.length > 100000
   )
     throw Error("Unsupported Orbit backup");
+  const records = b.records.filter((r) => !isSharedCalendar(r?.key));
   const seen = new Set();
-  for (const r of b.records) {
+  for (const r of records) {
     const p = r.payload,
       entity = typeof r.key === "string" ? r.key.split("/")[0] : "";
-    if (seen.has(r.key) || !p || typeof p !== "object" || !uuid.test(p.id) || JSON.stringify(p).length > 100000)
-      throw Error("Invalid backup record");
+    if (seen.has(r.key) || !p || typeof p !== "object" || !uuid.test(p.id)) throw Error("Invalid backup record");
     seen.add(r.key);
     if (entity === "preferences") {
       // Day start, or the quick add rules record (capture-rules.js), or the notes password verifier.
@@ -87,12 +89,12 @@ function decodeBackup(data) {
     )
       throw Error("Invalid habit goal");
   }
-  return b.records.map(({ key, payload }) => ({ key, payload }));
+  return records.map(({ key, payload }) => ({ key, payload }));
 }
 /** The export format shared with iOS (PlannerBackup.swift): version 2, records sorted by key. */
 function encodeBackup(rows, exportedAt = new Date()) {
   const records = rows
-    .filter((r) => !r.deleted)
+    .filter((r) => !r.deleted && !isSharedCalendar(r.key))
     .map(({ key, payload }) => ({ key, payload }))
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   return JSON.stringify(

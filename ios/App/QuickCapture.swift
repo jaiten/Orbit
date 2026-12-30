@@ -40,7 +40,7 @@ struct QuickCapture: View {
     }
     private var result: QuickAddResult {
         var parsed = QuickAdd.parse(text, defaultDay: defaultDay)
-        if habitsOnly { parsed.kind = .habit; parsed.schedule = parsed.schedule ?? (parsed.repeats == nil ? "DAILY" : "WEEKLY") }
+        if habitsOnly { parsed.kind = .habit; parsed.schedule = parsed.schedule ?? QuickAdd.habitSchedule(parsed.repeats) }
         if editedDay && parsed.kind == .task { parsed.date = scheduled ? PlannerLogic.dayKey(selectedDay) : nil; parsed.someday = false }
         if editedTime { parsed.time = hasTime ? Calendar.current.component(.hour, from: time) * 60 + Calendar.current.component(.minute, from: time) : nil }
         return parsed
@@ -147,7 +147,7 @@ struct QuickCapture: View {
         NotificationCenter.default.post(name: Notification.Name("orbitCaptureSubmitted"), object: nil)
         do {
             if !allowConflict, result.kind == .task, result.time != nil, let start = result.date.flatMap({ QuickAdd.start(of: $0, time: result.time) }) {
-                conflictTitles = CalendarBridge.shared.conflictTitles(start: start, duration: 30, excluding: nil, tasks: try context.fetch(FetchDescriptor<PlannerTask>()))
+                conflictTitles = CalendarBridge.shared.conflictTitles(start: start, duration: result.duration ?? 60, excluding: nil, tasks: try context.fetch(FetchDescriptor<PlannerTask>()))
                 if !conflictTitles.isEmpty { keepAddingAfterConflict = keepAdding; confirmConflict = true; return }
             }
             try QuickAddSaver.save(result, listID: selectedListID, in: context)

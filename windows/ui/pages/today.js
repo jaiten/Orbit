@@ -642,7 +642,12 @@ function layoutHabitColumns(list) {
   const width = list.clientWidth;
   if (!width) return;
   const signature = JSON.stringify(
-    rows.map((row) => [row.dataset.flip, row.querySelector(".row-title")?.textContent, sideButtons(row)]),
+    rows.map((row) => [
+      row.dataset.flip,
+      row.querySelector(".row-title")?.textContent,
+      row.querySelector(".tile-streak")?.textContent,
+      sideButtons(row),
+    ]),
   );
   const previous = habitColumnLayouts.get(panel);
   const columns =
@@ -666,10 +671,18 @@ function measureHabitColumns(list, rows, width) {
       const line = row.querySelector(".habit-log, .counter-add") || row;
       const title = row.querySelector(".row-title");
       const detail = row.querySelector(".row-detail");
+      const streak = row.querySelector(".tile-streak");
       const style = getComputedStyle(line);
       const chrome =
         parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 10 + 2 * (parseFloat(style.columnGap) || 10);
-      return Math.ceil(chrome + textWidth(title) + textWidth(detail) + 4 + sideButtons(row) * 38);
+      return Math.ceil(
+        chrome +
+          textWidth(title) +
+          textWidth(detail) +
+          4 +
+          (streak ? streak.offsetWidth + 16 : 0) +
+          sideButtons(row) * 38,
+      );
     }),
   );
   const fit = Math.max(1, Math.floor((width + HABIT_COLUMN_GAP) / (need + HABIT_COLUMN_GAP)));

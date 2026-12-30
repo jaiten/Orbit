@@ -58,6 +58,14 @@ enum HabitRules {
     /// The device's first weekday in the same numbering (0 = Sunday).
     static func weekStart(_ calendar: Calendar = .current) -> Int { calendar.firstWeekday - 1 }
 
+    /// A day in the period before `day`'s: yesterday, or for a weekly or monthly habit a day of last week or month.
+    static func previousPeriod(_ rule: String, before day: String) -> String {
+        switch period(rule) {
+        case "week": return addDays(day, -7)
+        case "month": return addDays(String(day.prefix(8)) + "01", -1)
+        default: return addDays(day, -1)
+        }
+    }
     static func schedule(_ rule: String) -> String { schedules.contains(rule) ? rule : "DAILY" }
     static func label(_ rule: String) -> String {
         if isCounter(rule) { return "Counter" }

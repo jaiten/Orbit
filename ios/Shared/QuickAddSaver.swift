@@ -20,7 +20,8 @@ import SwiftData
             let task = PlannerTask(title: result.title, dueDate: start, hasTime: start != nil && result.time != nil, listID: try list(for: result, viewing: listID, in: context))
             task.notes = notes
             task.deadline = result.deadline
-            if result.repeats != nil, task.listID != TodayRules.somedayID { task.repeats = result.repeats; task.repeatEvery = 1 }
+            if result.repeats != nil, task.listID != TodayRules.somedayID { task.repeats = result.repeats; task.repeatEvery = result.every }
+            if task.hasTime, let minutes = result.duration { task.durationMinutes = minutes }
             task.subtasks = result.steps.map { Subtask(id: UUID(), title: $0, completed: false) }
             // Start & finish, learned from similar earlier tasks (or a rule word): on from the second time.
             if TaskProgress.learned(for: result.title, in: context) == .auto { task.progressTracking = true }

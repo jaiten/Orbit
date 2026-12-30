@@ -150,6 +150,8 @@ let noticeTimer = null;
 /** A message at the top of the window; with dismissAfter (ms) it goes away by itself. */
 function showNotice(message, { dismissAfter = 0, action: choice = null } = {}) {
   clearTimeout(noticeTimer);
+  // Errors from the app's main process arrive wrapped in words meant for programmers.
+  message = String(message).replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, "");
   // Messages float over the page, so ones without a button leave by themselves after a while.
   if (!dismissAfter && !choice) dismissAfter = 8000;
   if (dismissAfter) noticeTimer = setTimeout(() => ($("#notice").hidden = true), dismissAfter);
@@ -174,8 +176,21 @@ function showNotice(message, { dismissAfter = 0, action: choice = null } = {}) {
     extra.push(button);
   }
   notice.replaceChildren(text, ...extra, close);
+  // Inside the open window, when there is one: behind it the message couldn't be seen or clicked.
+  const host = [...document.querySelectorAll("dialog:modal")].at(-1) || $("main");
+  if (notice.parentElement !== host) host.prepend(notice);
   notice.hidden = false;
 }
+
+// A message shown in a window outlives it: when the window closes, it goes back to the page.
+document.addEventListener(
+  "close",
+  (event) => {
+    const notice = $("#notice");
+    if (event.target.contains?.(notice)) $("main").prepend(notice);
+  },
+  true,
+);
 
 function openDialog(dialog) {
   document.querySelectorAll("dialog[open]").forEach((open) => {
@@ -749,15 +764,20 @@ const titleRuleTags = (title, ruled = ruledTags()) => [
       .filter((tag) => ruled.has(tag)),
   ),
 ];
+/** "8:00 – 8:30 AM". Past midnight the two times stand alone: a formatted range would add both dates. */
+function timeRange(start, minutes) {
+  const from = new Date(start),
+    to = new Date(from.getTime() + minutes * 60000);
+  if (from.toDateString() !== to.toDateString())
+    return `${calendarTime(from.getTime())} – ${calendarTime(to.getTime())}`;
+  return new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" }).formatRange(from, to);
+}
 function taskRow(t) {
   // A timed task with a length reads as a range ("8:00 – 8:30 AM"), not a dot-joined "8:00 AM · 30 min".
   const time =
     t.hasTime && t.dueDate
       ? t.durationMinutes
-        ? new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" }).formatRange(
-            new Date(t.dueDate),
-            new Date(new Date(t.dueDate).getTime() + t.durationMinutes * 60000),
-          )
+        ? timeRange(t.dueDate, t.durationMinutes)
         : calendarTime(t.dueDate)
       : "";
   const timing = focusTimer?.taskID === t.id;
@@ -1067,9 +1087,12 @@ function nextOccurrence(t, completedDay, now) {
     repeat: t.repeat,
     repeatEvery: OrbitRepeats.every(t),
     sortOrder: t.sortOrder || now,
+    // When it was first typed, so a copy is never "the last thing added".
+    createdAt: t.createdAt ?? null,
     updatedAt: now,
     id,
   };
+  if (t.photos?.length) copy.photos = t.photos.map((photo) => ({ ...photo }));
   copy.dueDate = copy.hasTime ? moved(t.dueDate) : null;
   if (days.deadline) copy.deadline = days.deadline;
   if (days.deadline && t.remindDue === true) copy.remindDue = true;

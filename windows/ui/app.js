@@ -39,6 +39,10 @@ function render() {
     : focused?.dataset.habitToggle
       ? `[data-habit-toggle="${focused.dataset.habitToggle}"]`
       : null;
+  // A row ticked off from the keyboard may leave the list: focus then goes on to the next one still there.
+  const toggles = focused?.dataset.toggle ? [...document.querySelectorAll("#content [data-toggle]")] : [];
+  const after = toggles.slice(toggles.findIndex((b) => b.dataset.toggle === focused?.dataset.toggle) + 1);
+  const nextToggles = [...new Set(after.map((b) => b.dataset.toggle))];
   // Review is reached from Today, History from Habits; their parent stays highlighted.
   const navPage =
     page === "review"
@@ -87,7 +91,12 @@ function render() {
   else enterPage();
   movePill();
   poppedID = null;
-  if (focusSelector) document.querySelector(focusSelector)?.focus({ preventScroll: true });
+  if (focusSelector) {
+    const again =
+      document.querySelector(focusSelector) ||
+      nextToggles.map((id) => document.querySelector(`[data-toggle="${CSS.escape(id)}"]`)).find(Boolean);
+    again?.focus({ preventScroll: true });
+  }
   if (state.recoveryReady && !$("#password-editor").open) openDialog($("#password-editor"));
 }
 

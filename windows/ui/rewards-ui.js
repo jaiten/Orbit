@@ -96,7 +96,17 @@ const OrbitSounds = (() => {
   }
   return { play, enabled, warm };
 })();
-setTimeout(() => requestIdleCallback(() => OrbitSounds.warm()), 2500);
+// The sound device and the spell checker each take a tenth of a second or more to start, which was felt as a
+// freeze while typing. They start in a pause instead: nothing pressed for a few seconds.
+let lastInput = performance.now();
+for (const type of ["keydown", "pointerdown", "wheel"])
+  addEventListener(type, () => (lastInput = performance.now()), { capture: true, passive: true });
+function warmUp() {
+  if (performance.now() - lastInput < 2500) return void setTimeout(warmUp, 1000);
+  OrbitSounds.warm();
+  globalThis.orbit?.spell?.("orbit");
+}
+setTimeout(warmUp, 1500);
 
 /** A burst of confetti in the accent and habit colours, for a finished day or a new badge. */
 function confetti() {

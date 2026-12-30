@@ -40,6 +40,7 @@ async function goTo(name) {
     return;
   }
   closeRowMenu();
+  if (name !== page) taskSearch = "";
   page = name;
   selectedList = null;
   render();

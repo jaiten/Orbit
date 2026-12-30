@@ -100,7 +100,11 @@ function parseCapture(text, date) {
   const conditional = tags.size > 0 && somedayRules().some((rule) => tags.has(rule.tag));
   const parsed = OrbitPlanning.parse(text, date, plannerNow(), { ...captureRules(), conditional });
   if (page === "habits" && parsed.kind !== "habit")
-    return { ...parsed, kind: "habit", schedule: parsed.repeat === "weekly" ? "WEEKLY" : "DAILY" };
+    return {
+      ...parsed,
+      kind: "habit",
+      schedule: { weekly: "WEEKLY", monthly: "MONTHLY" }[parsed.repeat] || "DAILY",
+    };
   return parsed;
 }
 /**
@@ -294,14 +298,18 @@ function quickRecords(result) {
     subtasks: (result.steps || []).map((title) => ({ id: crypto.randomUUID(), title, completed: false })),
   };
   if (result.deadline) task.deadline = result.deadline;
-  if (result.repeat && listID !== SOMEDAY) Object.assign(task, { repeat: result.repeat, repeatEvery: 1 });
+  if (result.repeat && listID !== SOMEDAY)
+    Object.assign(task, { repeat: result.repeat, repeatEvery: result.every || 1 });
   // Start & finish, learned from similar earlier tasks (or a rule word): on from the second time.
   if (learnedProgress(result.title) === "auto") task.progressTracking = true;
   if (result.time !== null && result.date) {
     const due = new Date(result.date + "T00:00:00");
     due.setHours(Math.floor(result.time / 60), result.time % 60, 0, 0);
     Object.assign(task, { hasTime: true, dueDate: due.getTime() });
+    if (result.duration) task.durationMinutes = result.duration;
   }
+  // On Today a closed category opens for a task added to it, so what was typed is in view.
+  if (page === "today" && listID && listID !== SOMEDAY && taskDate(task) <= today()) openGroups.add(listID);
   return { task, extra };
 }
 
@@ -549,7 +557,8 @@ function bindInlineCapture() {
     event.preventDefault();
     const focusRequest = ++inlineFocusGeneration,
       capturePage = page;
-    const forced = forceTask;
+    const forced = forceTask,
+      typed = input.value;
     forceTask = false;
     captureEdited = false;
     // Pasted images with no words are a task of their own (on Notes, a page).
@@ -615,9 +624,11 @@ function bindInlineCapture() {
           start < task.dueDate + task.durationMinutes * 60000 &&
           task.dueDate < end,
       );
-      if (overlaps.length) {
+      // Return again (with nothing changed) adds it anyway; editing the text hides the warning.
+      if (overlaps.length && $("#inline-overlap").hidden) {
         $("#inline-overlap").hidden = false;
-        $("#inline-overlap-text").textContent = "Overlaps: " + overlaps.map((task) => task.title).join(", ");
+        $("#inline-overlap-text").textContent =
+          "Overlaps: " + overlaps.map((task) => task.title).join(", ") + ". Press Enter again to add it.";
         return;
       }
     }
@@ -626,7 +637,8 @@ function bindInlineCapture() {
     void action(async () => {
       if (records.habit) await api.batch(records.changes);
       else await saveTasks([records.task], records.extra);
-      inlineDraft = "";
+      // Anything typed for the next task while this one was saving stays.
+      if (inlineDraft === typed) inlineDraft = "";
       if (forced) {
         input.value = "";
         inlineNoteTitle = "";

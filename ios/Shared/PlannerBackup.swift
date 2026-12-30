@@ -14,10 +14,15 @@ import Foundation
         return data
     }
     static func decode(_ data: Data) throws -> [[String: Any]] {
-        guard data.count <= 50_000_000, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any], object["format"] as? String == "orbit-backup", [1, 2].contains(object["version"] as? Int ?? 0), let records = object["records"] as? [[String: Any]], records.count <= 100_000 else { throw CocoaError(.coderReadCorrupt) }
+        guard data.count <= 50_000_000, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any], object["format"] as? String == "orbit-backup", [1, 2].contains(object["version"] as? Int ?? 0), let all = object["records"] as? [[String: Any]], all.count <= 100_000 else { throw CocoaError(.coderReadCorrupt) }
+        // Calendars and events other devices share are copies that come back with sync (older Windows files hold them).
+        let records = all.filter { record in
+            guard let key = record["key"] as? String else { return true }
+            return !key.hasPrefix("calendars/") && !key.hasPrefix("events/")
+        }
         var seen: Set<String> = []
         for record in records {
-            guard let key = record["key"] as? String, seen.insert(key).inserted, let p = record["payload"] as? [String: Any], let id = p["id"] as? String, UUID(uuidString: id) != nil, try JSONSerialization.data(withJSONObject: p).count <= 100_000 else { throw CocoaError(.coderReadCorrupt) }
+            guard let key = record["key"] as? String, seen.insert(key).inserted, let p = record["payload"] as? [String: Any], let id = p["id"] as? String, UUID(uuidString: id) != nil else { throw CocoaError(.coderReadCorrupt) }
             let entity = String(key.split(separator: "/").first ?? "")
             if entity == "preferences" {
                 // Day start, quick add rules, @rules or the notes password verifier, as Windows accepts (planner-tools.cjs). Export writes these.
@@ -28,14 +33,14 @@ import Foundation
                         : uuid == CaptureRules.recordID ? (p["places"] == nil || p["places"] is [Any])
                         : uuid == DayStart.recordID && p["dayStartMinutes"] is Int else { throw CocoaError(.coderReadCorrupt) }
             } else if entity == "habit_logs" {
-                guard let habit = p["habitID"] as? String, UUID(uuidString: habit) != nil, let day = p["dayKey"] as? String, day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil, key == "habit_logs/" + habit.lowercased() + "-" + day, let count = p["count"] as? Int, count >= 0 else { throw CocoaError(.coderReadCorrupt) }
+                guard let habit = p["habitID"] as? String, UUID(uuidString: habit) != nil, let day = p["dayKey"] as? String, day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil, key == "habit_logs/" + habit.lowercased() + "-" + day, let count = p["count"] as? Int, count >= HabitRules.slip else { throw CocoaError(.coderReadCorrupt) }
             } else {
                 guard ["tasks", "habits", "lists", "idea_prompts"].contains(entity), key == entity + "/" + id.lowercased(), let name = p[entity == "lists" ? "name" : entity == "idea_prompts" ? "text" : "title"] as? String, (!name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (entity == "tasks" && p["isNote"] as? Bool == true)) else { throw CocoaError(.coderReadCorrupt) }
             }
             if entity == "tasks" {
                 guard p["notes"] is String, p["hasTime"] is Bool, p["recurrenceRule"] is String, p["reminders"] is [Double], p["tags"] is [String], let steps = p["subtasks"] as? [[String: Any]], steps.allSatisfy({ ($0["id"] as? String).flatMap(UUID.init(uuidString:)) != nil && $0["title"] is String && $0["completed"] is Bool }), let duration = p["durationMinutes"] as? Int, (5...1440).contains(duration), let priority = p["priority"] as? Int, (0...3).contains(priority) else { throw CocoaError(.coderReadCorrupt) }
             }
-            if entity == "habits" { guard let target = p["target"] as? Int, target > 0, (HabitRules.schedules + [HabitRules.counter]).contains(p["frequencyRule"] as? String ?? "") else { throw CocoaError(.coderReadCorrupt) } }
+            if entity == "habits" { guard let target = p["target"] as? Int, target > 0, (HabitRules.schedules + [HabitRules.counter, HabitRules.avoid]).contains(p["frequencyRule"] as? String ?? "") else { throw CocoaError(.coderReadCorrupt) } }
         }
         return records
     }

@@ -769,7 +769,7 @@ function bindNoteEditor() {
 
 function renderLists() {
   // Someday is built in: always last, never renamed or deleted.
-  const someday = `<div class="sidebar-list"><button data-list="${SOMEDAY}" class="${selectedList === SOMEDAY ? "selected" : ""}"><span class="list-dot lavender"></span><span class="sidebar-list-name">Someday</span></button></div>`;
+  const someday = `<div class="sidebar-list"><button data-list="${SOMEDAY}" class="${page === "tasks" && !selectedList && taskScope === "someday" ? "selected" : ""}"><span class="list-dot lavender"></span><span class="sidebar-list-name">Someday</span></button></div>`;
   const own = orderedLists("notes");
   $("#sidebar-lists").innerHTML =
     (own.length ? `<div class="list-heading" data-sidebar-note-heading>Note sections</div>` : "") +
@@ -946,10 +946,11 @@ async function saveListForm(f) {
   // Locking needs a password to exist; removing a lock needs it entered.
   if (lockWanted && !wasLocked && !(await OrbitLocks.ensurePassword())) return;
   if (!lockWanted && wasLocked && !(await OrbitLocks.unlock("Enter your password to unlock this section."))) return;
+  const newID = crypto.randomUUID();
   await action(async () => {
     await put("lists", {
       ...(rows("lists").find((list) => list.id === editingList?.id) || {
-        id: crypto.randomUUID(),
+        id: newID,
         sortOrder: rows("lists").length,
         kind: listEditingKind,
       }),
@@ -958,6 +959,11 @@ async function saveListForm(f) {
       ...(listEditingKind === "notes" ? { locked: lockWanted ? true : null } : {}),
       updatedAt: Date.now(),
     });
+    // A category made on Tasks opens, ready for its first task.
+    if (!editingList && page === "tasks" && listEditingKind === "tasks") {
+      selectedList = newID;
+      taskScope = "all";
+    }
     $("#list-editor").close();
   });
 }

@@ -353,16 +353,90 @@ for (const id of ["editor", "habit-editor"])
     closeEditor(event.currentTarget);
   });
 
+/** What the task editor's form says, over task `t`; `day` and `due` are its planned day and time. */
+function taskFromForm(t, day, due) {
+  const f = $("#task-form");
+  const saved = {
+    ...t,
+    title: f.elements.title.value.trim(),
+    notes: f.elements.notes.value,
+    listID: f.elements.listID.value || null,
+    localDate: day || null,
+    hasTime: due !== null,
+    dueDate: due,
+    progressTracking: f.elements.progressTracking.checked
+      ? true
+      : t.progressTracking === true
+        ? false
+        : t.progressTracking,
+    startedAt: f.elements.progressTracking.checked ? t.startedAt : null,
+    durationMinutes: Number(f.elements.duration.value) || 30,
+    priority: Number(f.elements.priority.value),
+    tags:
+      f.elements.tags.value === (t.tags || []).join(", ")
+        ? t.tags || []
+        : [
+            ...new Set(
+              f.elements.tags.value
+                .split(",")
+                .map((tag) => tag.trim())
+                .filter(Boolean),
+            ),
+          ].sort(),
+    subtasks: [...f.querySelectorAll("[data-step]")]
+      .map((row) => ({
+        id: row.dataset.step,
+        title: row.querySelector('input[type="text"]').value.trim(),
+        completed: row.querySelector('input[type="checkbox"]').checked,
+      }))
+      .filter((step) => step.title),
+    reminders: [...$("#task-reminders").querySelectorAll("input")].map((input) =>
+      input.value === input.dataset.originalValue ? Number(input.dataset.original) : new Date(input.value).getTime(),
+    ),
+    updatedAt: Date.now(),
+  };
+  // Pasted images: whatever is left in the strip (Remove takes one out).
+  if (taskPhotoDraft.length) saved.photos = taskPhotoDraft;
+  else delete saved.photos;
+  // A due date is optional and separate from the day the task is planned for.
+  if (f.elements.deadline.value) saved.deadline = f.elements.deadline.value;
+  else delete saved.deadline;
+  if (f.elements.deadline.value && f.elements.remindDue.checked) saved.remindDue = true;
+  else delete saved.remindDue;
+  // Repeat: "weekly:2" → repeat "weekly", every 2. Never removes both.
+  const [repeat, every] = f.elements.repeat.value.split(":");
+  if (OrbitRepeats.valid(repeat)) {
+    saved.repeat = repeat;
+    saved.repeatEvery = Number(every) || 1;
+  } else {
+    delete saved.repeat;
+    delete saved.repeatEvery;
+  }
+  return saved;
+}
+/** The form's planned day and, with a time, the moment it starts. */
+function plannedInForm() {
+  const f = $("#task-form");
+  const someday = f.elements.listID.value === SOMEDAY;
+  // A time without a day means today.
+  const day = f.elements.date.value || (f.elements.time.value && !someday ? today() : "");
+  const due = !someday && day && f.elements.time.value ? new Date(`${day}T${f.elements.time.value}`).getTime() : null;
+  return { day, due };
+}
+/** The task being edited with whatever is in the form, saved or not. */
+function editedTask() {
+  const { day, due } = plannedInForm();
+  const edited = taskFromForm(editing, day, due);
+  return { ...edited, title: edited.title || editing.title };
+}
+
 $("#task-form").onsubmit = (e) => {
   e.preventDefault();
   const f = e.target;
   if (!f.elements.title.value.trim()) return;
   action(async () => {
     const t = editing || taskDraft || newTask("", null);
-    const someday = f.elements.listID.value === SOMEDAY;
-    // A time without a day means today.
-    const day = f.elements.date.value || (f.elements.time.value && !someday ? today() : "");
-    const due = !someday && day && f.elements.time.value ? new Date(`${day}T${f.elements.time.value}`).getTime() : null;
+    const { day, due } = plannedInForm();
     if (due !== null) {
       const end = due + (Number(f.elements.duration.value) || 30) * 60000;
       const overlaps = rows("tasks").filter(
@@ -381,62 +455,7 @@ $("#task-form").onsubmit = (e) => {
       }
     }
     f.dataset.allowOverlap = "";
-    const saved = {
-      ...t,
-      title: f.elements.title.value.trim(),
-      notes: f.elements.notes.value,
-      listID: f.elements.listID.value || null,
-      localDate: day || null,
-      hasTime: due !== null,
-      dueDate: due,
-      progressTracking: f.elements.progressTracking.checked
-        ? true
-        : t.progressTracking === true
-          ? false
-          : t.progressTracking,
-      startedAt: f.elements.progressTracking.checked ? t.startedAt : null,
-      durationMinutes: Number(f.elements.duration.value) || 30,
-      priority: Number(f.elements.priority.value),
-      tags:
-        f.elements.tags.value === (t.tags || []).join(", ")
-          ? t.tags || []
-          : [
-              ...new Set(
-                f.elements.tags.value
-                  .split(",")
-                  .map((tag) => tag.trim())
-                  .filter(Boolean),
-              ),
-            ].sort(),
-      subtasks: [...f.querySelectorAll("[data-step]")]
-        .map((row) => ({
-          id: row.dataset.step,
-          title: row.querySelector('input[type="text"]').value.trim(),
-          completed: row.querySelector('input[type="checkbox"]').checked,
-        }))
-        .filter((step) => step.title),
-      reminders: [...$("#task-reminders").querySelectorAll("input")].map((input) =>
-        input.value === input.dataset.originalValue ? Number(input.dataset.original) : new Date(input.value).getTime(),
-      ),
-      updatedAt: Date.now(),
-    };
-    // Pasted images: whatever is left in the strip (Remove takes one out).
-    if (taskPhotoDraft.length) saved.photos = taskPhotoDraft;
-    else delete saved.photos;
-    // A due date is optional and separate from the day the task is planned for.
-    if (f.elements.deadline.value) saved.deadline = f.elements.deadline.value;
-    else delete saved.deadline;
-    if (f.elements.deadline.value && f.elements.remindDue.checked) saved.remindDue = true;
-    else delete saved.remindDue;
-    // Repeat: "weekly:2" → repeat "weekly", every 2. Never removes both.
-    const [repeat, every] = f.elements.repeat.value.split(":");
-    if (OrbitRepeats.valid(repeat)) {
-      saved.repeat = repeat;
-      saved.repeatEvery = Number(every) || 1;
-    } else {
-      delete saved.repeat;
-      delete saved.repeatEvery;
-    }
+    const saved = taskFromForm(t, day, due);
     // Someday items have no date and never remind.
     await saveTasks([saved.listID === SOMEDAY ? OrbitPlanner.moveToSomeday(saved) : saved]);
     afterCaptureSave();
@@ -452,39 +471,44 @@ $("#delete-task").onclick = () =>
     await put("tasks", editing, true);
     $("#editor").close();
   });
-// The saved task goes to the calendar; save first to send changed dates.
+// What is in the form goes to the calendar, saved or not.
 $("#task-to-calendar").onclick = (event) => {
   event.stopPropagation();
   const box = event.currentTarget.getBoundingClientRect();
-  showMenu(calendarEntry(editing)[2], box.left, box.bottom + 6);
+  showMenu(calendarEntry(editedTask())[2], box.left, box.bottom + 6);
 };
-$("#move-task").onclick = () => action(() => moveItem("tasks", editing));
+$("#move-task").onclick = () => action(() => moveItem("tasks", editedTask()));
 
+/** What the habit editor's form says, over the habit being edited (or a new one). */
+function habitFromForm() {
+  const f = $("#habit-form");
+  const counter = f.elements.kind.value === "counter",
+    avoid = f.elements.kind.value === "avoid";
+  const goal = counter && Number(f.elements.goal.value) > 0 ? Math.round(Number(f.elements.goal.value)) : null;
+  return {
+    ...(editingHabit || {
+      id: crypto.randomUUID(),
+      createdAt: Date.now(),
+      icon: "leaf",
+    }),
+    title: f.elements.title.value.trim() || editingHabit?.title || "",
+    target: counter || avoid ? 1 : Number(f.elements.target.value),
+    frequencyRule: counter ? OrbitHabits.COUNTER : avoid ? OrbitHabits.AVOID : f.elements.frequency.value,
+    goal,
+    reminderMinutes: counter || avoid ? null : timeToMinutes(f.elements.reminderTime.value),
+    nudgeMinutes: counter || avoid ? null : timeToMinutes(f.elements.nudgeTime.value),
+    goalKind: goal && f.elements.goalKind.value === "atMost" ? "atMost" : null,
+    color: f.elements.color.value,
+    icon: f.elements.icon.value,
+    updatedAt: Date.now(),
+  };
+}
 $("#habit-form").onsubmit = (e) => {
   e.preventDefault();
   const f = e.target;
   if (!f.elements.title.value.trim()) return;
-  const counter = f.elements.kind.value === "counter",
-    avoid = f.elements.kind.value === "avoid";
-  const goal = counter && Number(f.elements.goal.value) > 0 ? Math.round(Number(f.elements.goal.value)) : null;
   action(async () => {
-    await put("habits", {
-      ...(editingHabit || {
-        id: crypto.randomUUID(),
-        createdAt: Date.now(),
-        icon: "leaf",
-      }),
-      title: f.elements.title.value.trim(),
-      target: counter || avoid ? 1 : Number(f.elements.target.value),
-      frequencyRule: counter ? OrbitHabits.COUNTER : avoid ? OrbitHabits.AVOID : f.elements.frequency.value,
-      goal,
-      reminderMinutes: counter || avoid ? null : timeToMinutes(f.elements.reminderTime.value),
-      nudgeMinutes: counter || avoid ? null : timeToMinutes(f.elements.nudgeTime.value),
-      goalKind: goal && f.elements.goalKind.value === "atMost" ? "atMost" : null,
-      color: f.elements.color.value,
-      icon: f.elements.icon.value,
-      updatedAt: Date.now(),
-    });
+    await put("habits", habitFromForm());
     afterCaptureSave();
     $("#habit-editor").close();
   });
@@ -498,7 +522,7 @@ $("#delete-habit").onclick = () =>
     ]);
     $("#habit-editor").close();
   });
-$("#move-habit").onclick = () => action(() => moveItem("habits", editingHabit));
+$("#move-habit").onclick = () => action(() => moveItem("habits", habitFromForm()));
 
 $("#password-form").onsubmit = (e) => {
   e.preventDefault();

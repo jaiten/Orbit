@@ -129,6 +129,9 @@ import WidgetKit
         }
         copy.reminders = task.day == nil || days.day == nil ? [] : task.reminders.compactMap { Calendar.current.date(byAdding: .day, value: shift, to: $0) }
         copy.sortOrder = task.sortOrder
+        copy.photos = task.photos
+        // When it was first typed, so a copy never leads "Recently added".
+        copy.createdAt = task.createdAt
         copy.updatedAt = date
         context.insert(copy)
     }

@@ -57,15 +57,38 @@ function habitTile(h) {
     ${tileWeek(levels, weekLabel)}${tileStreak(h, date)}
   </div>`;
 }
+/** The run so far. It still counts until the day (or week, month) is over: before its check-in it runs to the one before. */
+function currentRun(h, date) {
+  const unit = OrbitHabits.period(h);
+  const before =
+    unit === "month"
+      ? OrbitHabits.addDays(date.slice(0, 8) + "01", -1)
+      : OrbitHabits.addDays(date, unit === "week" ? -7 : -1);
+  return Math.max(
+    OrbitHabits.streak(h, habitLogs(), date, weekStart),
+    OrbitHabits.streak(h, habitLogs(), before, weekStart),
+  );
+}
+/** How full the last 12 weeks were: days kept, or for a weekly or monthly habit how far each week (or month) got. */
+function recentRate(h, t) {
+  const period = OrbitHabits.period(h);
+  const target = period ? Math.max(1, h.target || 1) : OrbitHabits.dailyTarget(h);
+  let days = gridDays().filter((key) => key <= t);
+  if (period) {
+    const start = (key) => (period === "week" ? OrbitHabits.weekStartKey(key, weekStart) : key.slice(0, 8) + "01");
+    days = [...new Set(days.map(start))];
+  }
+  const amount = (key) => (period ? OrbitHabits.periodProgress(h, habitLogs(), key, weekStart) : dailyCount(h, key));
+  return days.length
+    ? Math.round((days.reduce((sum, key) => sum + Math.min(1, amount(key) / target), 0) / days.length) * 100)
+    : 0;
+}
 /**
  * The streak in the tile's corner: a flame and how many days (or weeks, months) in a row, from 2 up. It still
  * counts until today is over, so before today's check-in it shows the run through yesterday.
  */
 function tileStreak(h, date) {
-  const run = Math.max(
-    OrbitHabits.streak(h, habitLogs(), date, weekStart),
-    OrbitHabits.streak(h, habitLogs(), OrbitHabits.addDays(date, -1), weekStart),
-  );
+  const run = currentRun(h, date);
   if (run < 2) return "";
   const unit = OrbitHabits.period(h) || "day";
   const label = `${run} ${unit}s in a row`;
@@ -177,23 +200,8 @@ function counterHistory(h, t) {
 /** Streak, the last 7 days and the 12-week rate, as three quiet figures. */
 function habitStats(h, t) {
   const unit = OrbitHabits.period(h) || "day";
-  // A streak still counts until today (or this week or month) is over: before its check-in it runs to the one before.
-  const before =
-    unit === "month"
-      ? OrbitHabits.addDays(t.slice(0, 8) + "01", -1)
-      : OrbitHabits.addDays(t, unit === "week" ? -7 : -1);
-  const run = Math.max(
-    OrbitHabits.streak(h, habitLogs(), t, weekStart),
-    OrbitHabits.streak(h, habitLogs(), before, weekStart),
-  );
-  const past = gridDays().filter((key) => key <= t);
-  const rate = past.length
-    ? Math.round(
-        (past.reduce((sum, key) => sum + Math.min(1, dailyCount(h, key) / OrbitHabits.dailyTarget(h)), 0) /
-          past.length) *
-          100,
-      )
-    : 0;
+  const run = currentRun(h, t);
+  const rate = recentRate(h, t);
   const stat = (value, label) => `<div class="history-stat"><b>${value}</b><span>${label}</span></div>`;
   return `<div class="history-stats">${stat(run, run === 1 ? `${unit} streak` : `${unit}s in a row`)}${stat(`${OrbitHabits.checkedDays(h, habitLogs(), t, 7)}/7`, "last 7 days")}${stat(`${rate}%`, "12 weeks")}</div>`;
 }

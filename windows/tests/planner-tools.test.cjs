@@ -56,6 +56,24 @@ test("backup excludes auth and sync metadata and validates all records before re
   );
 });
 
+test("whatever Export writes, Import reads: long notes come along, shared calendars stay out", () => {
+  const payload = {
+    ...require("../../shared/test-cases/export-sample.json").records.find((r) => r.key.startsWith("tasks/")).payload,
+  };
+  payload.notes = "a long note ".repeat(20000);
+  const text = encodeBackup([
+    { key: "tasks/" + payload.id.toLowerCase(), payload },
+    { key: "calendars/abc", payload: { id: "abc", title: "Home" } },
+    { key: "events/abc", payload: { id: "abc", title: "Dinner" } },
+  ]);
+  assert.ok(!text.includes("Dinner"));
+  assert.equal(decodeBackup(text)[0].payload.notes, payload.notes);
+  // Older files that do hold calendars import without them.
+  const older = JSON.parse(text);
+  older.records.push({ key: "events/abc", payload: { id: "abc" } });
+  assert.equal(decodeBackup(JSON.stringify(older)).length, 1);
+});
+
 const fs = require("node:fs");
 const path = require("node:path");
 const { planImport, encodeTasksCSV } = require("../planner-tools.cjs");

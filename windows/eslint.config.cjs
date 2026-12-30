@@ -269,6 +269,8 @@ const shared = Object.fromEntries(
     "captureNoteHead",
     "captureRules",
     "makesNote",
+    "taskSearch",
+    "openGroups",
     "CHECK_ALL_TICK",
     "checkAllAttributes",
     "checkAllCount",

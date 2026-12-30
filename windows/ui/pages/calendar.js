@@ -387,7 +387,14 @@ function applyCalendarStyles(root = document) {
     .forEach((item) => item.style.setProperty("--anytime-height", `${item.dataset.anytimeHeight}px`));
 }
 // The task being dragged in Calendar (a drag's own data cannot be read until it is dropped).
-let draggedTask = null;
+let draggedTask = null,
+  // How far down its block a task was picked up, so it lands where the block is, not where the pointer is.
+  dragGrab = 0;
+/** The 15-minute slot a dragged task would start in, for a pointer at `y` over a day's column. */
+const dropSlot = (column, y) => {
+  const slot = (y - column.getBoundingClientRect().top - dragGrab) / 12;
+  return Math.max(0, Math.min(95, dragGrab ? Math.round(slot) : Math.floor(slot)));
+};
 function bindCalendar() {
   applyCalendarStyles();
   bindCalendarCells();
@@ -508,7 +515,10 @@ function bindCalendar() {
     let drag = null;
     column.onpointermove = (event) => {
       if (drag) {
-        drag.end = Math.max(drag.start + 1, Math.min(96, slotAt(event.clientY) + 1));
+        // Down or up from where it began.
+        const slot = slotAt(event.clientY);
+        drag.start = Math.min(drag.from, slot);
+        drag.end = Math.max(drag.from, slot) + 1;
         drag.moved = true;
         return show(drag.start, drag.end);
       }
@@ -523,7 +533,7 @@ function bindCalendar() {
       if (event.button !== 0 || !event.target.closest("[data-time-slot]")) return;
       event.preventDefault();
       const start = slotAt(event.clientY);
-      drag = { start, end: Math.min(96, start + 4), moved: false };
+      drag = { from: start, start, end: Math.min(96, start + 4), moved: false };
       column.setPointerCapture(event.pointerId);
       show(drag.start, drag.end);
     };
@@ -541,7 +551,7 @@ function bindCalendar() {
     // A task dragged over the day outlines the time it would take there, for as long as it runs.
     column.addEventListener("dragover", (event) => {
       if (!draggedTask) return;
-      const start = slotAt(event.clientY);
+      const start = dropSlot(column, event.clientY);
       show(start, Math.min(96, start + Math.max(1, Math.round((draggedTask.durationMinutes || 60) / 15))));
     });
     column.addEventListener("dragleave", (event) => {
@@ -561,6 +571,7 @@ function bindCalendar() {
       event.dataTransfer.setData("text/orbit-task", block.dataset.dragTask);
       event.dataTransfer.effectAllowed = "move";
       draggedTask = rows("tasks").find((item) => item.id === block.dataset.dragTask) || null;
+      dragGrab = block.matches(".schedule-event") ? Math.max(0, event.clientY - block.getBoundingClientRect().top) : 0;
       // Once the picture that follows the pointer has been taken, dim the original and let the grid
       // underneath other blocks receive the drag.
       setTimeout(() => {
@@ -667,10 +678,11 @@ function bindCalendar() {
     };
     target.ondrop = (event) => {
       endTaskDrag();
-      const [key, time] = target.dataset.timeSlot?.split("T") || [
-        target.querySelector("[data-add-day]").dataset.addDay,
-      ];
-      void reschedule(event, key, time);
+      if (!target.dataset.timeSlot)
+        return void reschedule(event, target.querySelector("[data-add-day]").dataset.addDay);
+      const slot = dropSlot(target.closest(".schedule-day"), event.clientY);
+      const time = `${String(Math.floor(slot / 4)).padStart(2, "0")}:${String((slot % 4) * 15).padStart(2, "0")}`;
+      void reschedule(event, target.dataset.timeSlot.split("T")[0], time);
     };
   });
   const timeline = $("#calendar-timeline");

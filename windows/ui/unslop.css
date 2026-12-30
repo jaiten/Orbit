@@ -873,8 +873,8 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 .scope-tabs > button {
-  flex: 1;
-  padding: 6px 0;
+  flex: 1 0 auto;
+  padding: 6px 12px;
   border: 0;
   border-radius: 8px;
   font-size: 13px;
@@ -1182,6 +1182,10 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
 .list-section .row-actions {
   background: var(--canvas);
   box-shadow: -10px 0 12px var(--canvas);
+}
+
+dialog > #notice {
+  left: 50%;
 }
 
 /* A section's count. Under the pointer (or the keyboard) the number lifts away, a ring closes round it and a

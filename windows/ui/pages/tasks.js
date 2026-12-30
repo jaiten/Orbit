@@ -5,6 +5,8 @@ let taskScope = "all",
     ? localStorage.getItem("taskSort")
     : "date",
   taskSearch = "",
+  // The Completed list stays open (or closed) through every redraw.
+  tasksCompletedOpen = false,
   // Only tasks with this @tag (empty: every task). Kept between launches.
   taskRule = localStorage.getItem("taskRule") || "";
 const titleTags = (title) => [...OrbitSomedayRules.tagRanges(title || "")].map((range) => range.tag);
@@ -68,10 +70,14 @@ function renderTasks(tasks) {
     .map(({ id, name, items: tasks }) => column(id, name, tasks))
     .join("");
   const completed = grouped.find(({ id }) => id === "completed");
+  // One category picked: its section shows even with nothing open, so there is a place to add to it.
+  const picked = !columns && !taskSearch && taskScope === "all" && listsByID.get(selectedList);
+  // A search opens it: what you are looking for may be done. Closed, its rows aren't drawn at all.
+  const showCompleted = tasksCompletedOpen || !!taskSearch;
   const groups =
-    (columns ? `<div class="task-list">${columns}</div>` : "") +
+    (columns || picked ? `<div class="task-list">${columns || column(picked.id, picked.name, [])}</div>` : "") +
     (completed
-      ? `<details class="completed-tasks"><summary>Completed (${completed.items.length})</summary>${checklist(completed.items)}</details>`
+      ? `<details class="completed-tasks" ${showCompleted ? "open" : ""}><summary>Completed (${completed.items.length})</summary>${showCompleted ? checklist(completed.items) : ""}</details>`
       : "");
   return `<div class="narrow wide"><header class="page-head"><h1>Tasks</h1><input id="task-search" type="search" aria-label="Search tasks" placeholder="Search tasks" value="${esc(taskSearch)}" /></header>
     ${taskScopeTabs()}
@@ -128,6 +134,15 @@ function bindTasks() {
         });
       }),
   );
+  const completed = $(".completed-tasks > summary");
+  if (completed)
+    completed.onclick = (event) => {
+      event.preventDefault();
+      if (taskSearch) return;
+      tasksCompletedOpen = !tasksCompletedOpen;
+      render();
+      $(".completed-tasks > summary")?.focus();
+    };
   document.querySelectorAll("[data-task-scope]").forEach(
     (tab) =>
       (tab.onclick = () => {
@@ -137,7 +152,9 @@ function bindTasks() {
   );
   bindPickers({
     "task-category": (value) => {
-      selectedList = value || null;
+      // Someday here is the Someday tab: the same tasks, undated ones too.
+      selectedList = value === SOMEDAY ? null : value || null;
+      if (value === SOMEDAY) taskScope = "someday";
       render();
     },
     "task-rule": (value) => {

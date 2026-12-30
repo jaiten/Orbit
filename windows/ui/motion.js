@@ -51,13 +51,24 @@ function settleRows(before) {
   const reduce = reducedMotion(),
     { easing, duration } = spring("ui");
   const slide = tokenNumber("--row-slide", 20);
-  const lists = new Map();
-  document.querySelectorAll("#content [data-flip]").forEach((el) => {
+  const lists = new Map(),
+    bases = new Map();
+  // Everything is measured first and animated after: alternating the two lays the page out once per row.
+  const placed = [...document.querySelectorAll("#content [data-flip]")].map((el) => {
     const group = rowGroup(el);
     if (group && !lists.has(group.key)) lists.set(group.key, group.list);
-    const now = el.getBoundingClientRect();
-    if (!now.height) return;
+    if (group && !bases.has(group.list)) bases.set(group.list, group.list.getBoundingClientRect());
+    return { el, group, now: el.getBoundingClientRect() };
+  });
+  const sizes = new Map([...lists].map(([key, list]) => [key, list.getBoundingClientRect()]));
+  const near = (top, bottom) => bottom > -200 && top < innerHeight + 200;
+  for (const { el, group, now } of placed) {
+    if (!now.height) continue;
     const old = before.rows.get(el.dataset.flip);
+    const base = (group && bases.get(group.list)) || { left: 0, top: 0 };
+    const dy = old ? old.y - (now.top - base.top) : 0;
+    // Rows that are out of sight before and after just take their places.
+    if (!near(now.top + Math.min(0, dy), now.bottom + Math.max(0, dy))) continue;
     if (!old?.shown) {
       el.animate(
         reduce
@@ -68,7 +79,7 @@ function settleRows(before) {
             ],
         { duration: reduce ? 200 : duration, easing: reduce ? "ease-out" : easing },
       );
-      return;
+      continue;
     }
     if (old.group !== (group?.key ?? null)) {
       // It appears once its neighbours have mostly made room, so text never crosses text.
@@ -78,18 +89,16 @@ function settleRows(before) {
         easing: "ease-out",
         fill: "backwards",
       });
-      return;
+      continue;
     }
-    const base = group ? group.list.getBoundingClientRect() : { left: 0, top: 0 };
-    const dx = old.x - (now.left - base.left),
-      dy = old.y - (now.top - base.top);
-    if (reduce || (Math.abs(dx) < 1 && Math.abs(dy) < 1)) return;
+    const dx = old.x - (now.left - base.left);
+    if (reduce || (Math.abs(dx) < 1 && Math.abs(dy) < 1)) continue;
     el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], FOLD);
-  });
+  }
   if (reduce) return;
   lists.forEach((list, key) => {
     const old = before.groups.get(key),
-      now = list.getBoundingClientRect();
+      now = sizes.get(key);
     if (!now.height || Math.abs((old?.height ?? 0) - now.height) < 1) return;
     // Rows still on their way are clipped at the edge, as if the card were closing over them.
     list.classList.add("folding");

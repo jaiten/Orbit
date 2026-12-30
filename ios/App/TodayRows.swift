@@ -687,11 +687,11 @@ struct HabitRow: View {
             return min(1, Double(counts[day] ?? 0) / target)
         }
     }
-    /// The run of days (weeks, months) in a row; before today's check-in it still counts through yesterday.
+    /// The run of days (weeks, months) in a row; until this one is over it still counts through the one before.
     private var streak: (count: Int, unit: String)? {
         guard !habit.isCounter else { return nil }
         let rule = habit.frequencyRule, target = habit.isAvoid ? 1 : habit.target, today = PlannerLogic.dayKey(date)
-        let run = [today, HabitRules.addDays(today, -1)].map {
+        let run = [today, HabitRules.previousPeriod(rule, before: today)].map {
             HabitRules.streak(rule: rule, target: target, counts: counts, day: $0, weekStart: HabitRules.weekStart())
         }.max() ?? 0
         return (run, HabitRules.period(rule) ?? "day")
