@@ -691,17 +691,50 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
   z-index: 21;
 }
 
-/* Category dropdowns inside the To-dos card: rows of the card, divided by a hairline, not cards of their own. */
+/* Today's sections (To-dos, @rules, categories): rows of one card, divided by a hairline, with one header. */
 .today-board .today-task-card > .today-group {
   margin: 0;
+  overflow: visible;
   border: 0;
   border-top: 1px solid var(--hair);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
+.today-board .today-task-card > .today-group:first-child {
+  border-top: 0;
+  border-radius: var(--radius-card, 14px) var(--radius-card, 14px) 0 0;
+}
 .today-board .today-task-card > .today-group:last-child {
   border-radius: 0 0 var(--radius-card, 14px) var(--radius-card, 14px);
+}
+.today-board .today-task-card > .today-group:only-child {
+  border-radius: var(--radius-card, 14px);
+}
+/* Clipped only while it unrolls: a menu on its last row has to reach past the section. */
+.today-task-card > .today-group[open]::details-content {
+  overflow: visible;
+  transition:
+    height 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    content-visibility 240ms allow-discrete,
+    overflow 0s 240ms allow-discrete;
+}
+@media (prefers-reduced-motion: reduce) {
+  .today-task-card > .today-group[open]::details-content {
+    transition: none;
+  }
+}
+/* The ring is the size of the ticks under it. */
+.today-task-card .group-ring {
+  width: 19px;
+  height: 19px;
+}
+.today-task-card .group-ring-count {
+  font-size: 10px;
+  letter-spacing: -0.03em;
+}
+.today-task-card :is(.group-ring, .check-all, .group-add-form).plain {
+  --hue: var(--accent);
 }
 
 /* With quick add hidden until you type, the undo toast, shortcut hint and selection bar drop to the bottom
@@ -799,8 +832,7 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
 .section-label > .fold-button {
   order: 9;
 }
-.board-col.folded > :is(.check-list, .board-add, .board-bar),
-.today-task-card.folded > :is(.check-list, .today-group) {
+.board-col.folded > :is(.check-list, .board-add, .board-bar) {
   display: none;
 }
 .board-col.folded {
@@ -1268,9 +1300,19 @@ dialog > #notice {
 .check-all.ring {
   padding: 0;
 }
+.check-all.ring {
+  min-width: 19px;
+  height: 19px;
+}
+/* The ring is small; the area that takes the click isn't. */
+.check-all.ring::before {
+  content: "";
+  position: absolute;
+  inset: -9px;
+}
 .check-all.ring .check-all-tick {
-  width: 28px;
-  height: 28px;
+  width: 19px;
+  height: 19px;
 }
 .check-all.ring .check-all-tick circle {
   stroke: none;
@@ -1280,9 +1322,6 @@ dialog > #notice {
 }
 .section-label > h2:has(+ .check-all) {
   margin-right: auto;
-}
-.section-label > .check-all + .today-sort {
-  margin-left: 4px;
 }
 @media (prefers-reduced-motion: reduce) {
   .check-all *,

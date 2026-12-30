@@ -306,26 +306,44 @@ function groupRing(done, total, color, started = 0) {
   const pct = total ? Math.round(((done + started / 2) / total) * 100) : 0;
   return `<span class="group-ring ${color}" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="group-ring-track" cx="12" cy="12" r="10" /><circle class="group-ring-fill" cx="12" cy="12" r="10" pathLength="100" stroke-dasharray="${pct} 100"${pct ? "" : ' stroke-opacity="0"'} />${done && done === total ? '<path class="group-ring-tick" d="m7.5 12.5 3 3 6-6.5" />' : ""}</svg>${total && done < total ? `<span class="group-ring-count">${total - done}</span>` : ""}</span>`;
 }
-/** Each group that has open tasks on Today: one row with its progress, opening to show its open tasks. */
+/** Stands for the tasks in no category (To-dos) where a category's id is expected. */
+const LOOSE = "loose";
+/**
+ * One section of Today's to-do card: a ring with the number left, its name, how much is done, + and an arrow.
+ * To-dos, @rule sections and categories all look like this. `add` is what + adds to ("" for no +); `tools`
+ * go before the +.
+ */
+function sectionCard({ name, members, color, open, attributes, add = "", tools = "" }) {
+  const left = members.filter((t) => !t.completedAt),
+    done = members.length - left.length;
+  // Finished for today: it leaves, and its tasks are under Completed.
+  if (!left.length && (!add || addingGroup !== add)) return "";
+  const started = left.filter((t) => t.startedAt).length;
+  const status = !members.length
+    ? "No tasks yet"
+    : (done === members.length ? "All done" : `${done} of ${members.length} done`) +
+      (started && done < members.length ? `, ${started} in progress` : "");
+  const ring = groupRing(done, members.length, color, started);
+  const addLabel = add === LOOSE && name !== "To-dos" ? "Add a task" : `Add to ${esc(name)}`;
+  return `<details class="card today-group" ${attributes} ${open ? "open" : ""}>
+        <summary aria-label="${esc(name)}, ${status}">${left.length ? `<button class="check-all ring ${color}" ${checkAllAttributes(left, name)}>${ring}${CHECK_ALL_TICK}</button>` : ring}<span class="today-group-name"><strong>${esc(name)}</strong><small>${status}</small></span>${tools}${add ? `<button type="button" class="group-add-button ${color}" data-group-add="${esc(add)}" aria-label="${addLabel}" title="${addLabel}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>` : ""}<svg class="ui-icon today-group-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></summary>
+        ${left.length ? checklist(left) : ""}
+        ${add && addingGroup === add ? `<form class="group-add-form ${color}" data-group-add-form="${esc(add)}"><span class="group-add-dot" aria-hidden="true"></span><input name="text" autocomplete="off" aria-label="${addLabel}" placeholder="${addLabel}" value="${esc(groupDraft)}" /></form>` : ""}
+      </details>`;
+}
+/** Each category that has open tasks on Today. */
 function groupCards(groups, relevant) {
   return groups
-    .map((group) => {
-      const members = relevant.filter((t) => t.listID === group.id);
-      if (!members.length) return "";
-      const open = members.filter((t) => !t.completedAt),
-        done = members.length - open.length;
-      // Finished for today: it leaves, and its tasks are under Completed.
-      if (!open.length && addingGroup !== group.id) return "";
-      const started = open.filter((t) => t.startedAt).length;
-      const status =
-        (done === members.length ? "All done" : `${done} of ${members.length} done`) +
-        (started && done < members.length ? `, ${started} in progress` : "");
-      return `<details class="card today-group" data-merged-group="${esc(group.id)}" ${openGroups.has(group.id) ? "open" : ""}>
-        <summary aria-label="${esc(group.name)}, ${status}">${open.length ? `<button class="check-all ring ${colorName(group.color)}" ${checkAllAttributes(open, group.name)}>${groupRing(done, members.length, colorName(group.color), started)}${CHECK_ALL_TICK}</button>` : groupRing(done, members.length, colorName(group.color), started)}<span class="today-group-name"><strong>${esc(group.name)}</strong><small>${status}</small></span><button type="button" class="group-add-button ${colorName(group.color)}" data-group-add="${esc(group.id)}" aria-label="Add to ${esc(group.name)}" title="Add to ${esc(group.name)}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><svg class="ui-icon today-group-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></summary>
-        ${open.length ? checklist(open) : ""}
-        ${addingGroup === group.id ? `<form class="group-add-form ${colorName(group.color)}" data-group-add-form="${esc(group.id)}"><span class="group-add-dot" aria-hidden="true"></span><input name="text" autocomplete="off" aria-label="Add to ${esc(group.name)}" placeholder="Add to ${esc(group.name)}" value="${esc(groupDraft)}" /></form>` : ""}
-      </details>`;
-    })
+    .map((group) =>
+      sectionCard({
+        name: group.name,
+        members: relevant.filter((t) => t.listID === group.id),
+        color: colorName(group.color),
+        open: openGroups.has(group.id),
+        attributes: `data-merged-group="${esc(group.id)}"`,
+        add: group.id,
+      }),
+    )
     .join("");
 }
 
@@ -335,16 +353,17 @@ function groupCards(groups, relevant) {
  * another #list. The field stays open for the next one; Escape, or leaving it empty, puts it away.
  */
 async function addToGroup(id, text) {
-  const group = rows("lists").find((l) => l.id === id);
+  const listID = id === LOOSE ? null : id;
+  const group = listID ? rows("lists").find((l) => l.id === listID) : { name: "To-dos" };
   if (!group || !text.trim()) return;
   const defaultDate = page === "today" ? today() : null;
   const parsed = { ...parseCapture(text, defaultDate), kind: "task", someday: false, list: null };
   if (!parsed.title) return;
   const saved = quickContext;
-  quickContext = { defaultDate, listID: id };
+  quickContext = { defaultDate, listID };
   const { task, extra } = quickRecords(parsed);
   quickContext = saved;
-  task.listID = id;
+  task.listID = listID;
   await saveTasks([task], extra);
   const day = taskDate(task);
   if (page === "today" && day !== today()) {
@@ -368,8 +387,14 @@ function bindGroupCards() {
         event.stopPropagation();
         if (addingGroup !== button.dataset.groupAdd) groupDraft = "";
         addingGroup = button.dataset.groupAdd;
-        openGroups.add(addingGroup);
-        localStorage.setItem("openTaskGroups", JSON.stringify([...openGroups]));
+        const section = button.closest("[data-today-section]");
+        if (section) {
+          foldedGroups.delete(section.dataset.todaySection);
+          localStorage.setItem("foldedGroups", JSON.stringify([...foldedGroups]));
+        } else {
+          openGroups.add(addingGroup);
+          localStorage.setItem("openTaskGroups", JSON.stringify([...openGroups]));
+        }
         render();
         document.querySelector(`[data-group-add-form="${CSS.escape(addingGroup)}"] input`)?.focus();
       }),
@@ -430,6 +455,14 @@ function bindGroupCards() {
         );
       }),
   );
+  // To-dos and @rule sections start open, so what is remembered is which are closed.
+  document.querySelectorAll("[data-today-section]").forEach((section) => {
+    section.ontoggle = () => {
+      if (section.open) foldedGroups.delete(section.dataset.todaySection);
+      else foldedGroups.add(section.dataset.todaySection);
+      localStorage.setItem("foldedGroups", JSON.stringify([...foldedGroups]));
+    };
+  });
   document.querySelectorAll("[data-merged-group]").forEach(
     (group) =>
       (group.ontoggle = () => {
@@ -451,9 +484,8 @@ function renderToday(tasks, allHabits) {
   // Tasks merged into a group sit in its dropdown below; the sort orders the rest.
   const groups = taskGroupLists();
   const grouped = new Set(groups.map((g) => g.id));
-  const loose = open.filter((t) => !grouped.has(t.listID));
-  const timed = loose.filter((t) => t.hasTime),
-    untimed = loose.filter((t) => !t.hasTime);
+  const loose = open.filter((t) => !grouped.has(t.listID)),
+    looseDone = complete.filter((t) => !grouped.has(t.listID));
   const habitsDone = habits.filter((h) => checked(h)).length;
   // Counters have no target, so they sit below the habits and stay out of the day's progress.
   const counters = allHabits.filter(OrbitHabits.isCounter);
@@ -461,47 +493,50 @@ function renderToday(tasks, allHabits) {
   const done = (includeTasks ? complete.length : 0) + habitsDone,
     total = (includeTasks ? relevant.length : 0) + habits.length;
   const eyebrow = longDate(day);
-  // Category dropdowns sit inside the first to-do card, under its tasks, rather than in cards of their own.
-  const groupsHTML = groupCards(groups, relevant);
-  const cardGroups = (
+  // One card: To-dos (or a section per @rule), then the categories, all with the same header.
+  const sectionsOf = (items) =>
     todaySort === "time"
       ? [
-          { name: "On the agenda", items: timed },
-          { name: "To-dos", items: untimed },
+          { name: "On the agenda", items: items.filter((t) => t.hasTime) },
+          { name: "To-dos", items: items.filter((t) => !t.hasTime) },
         ]
-      : OrbitPlanner.todayGroups(loose, todaySort, {
+      : OrbitPlanner.todayGroups(items, todaySort, {
           categories: orderedLists("tasks"),
           rules: somedayRules(),
           tags: (title) => [...OrbitSomedayRules.tagRanges(title)].map((range) => range.tag),
-        }).map(({ name, items }) => ({ name: name || "To-dos", items }))
-  ).filter((group) => group.items.length);
-  // They join the To-dos card (or "No @tag" / "No category" when sorted that way), else the first card.
-  const groupsHome = Math.max(
-    0,
-    cardGroups.findIndex((group) => ["To-dos", "No @tag", "No category"].includes(group.name)),
+        }).map(({ name, items }) => ({ name: name || "To-dos", items }));
+  // Sorted as if still open: "By @rule" sets finished tasks apart.
+  const doneByID = new Map(looseDone.map((t) => [t.id, t]));
+  const finished = new Map(
+    sectionsOf(looseDone.map((t) => ({ ...t, completedAt: null }))).map(({ name, items }) => [
+      name,
+      items.map((t) => doneByID.get(t.id)),
+    ]),
   );
-  const taskCards = cardGroups
-    .map(({ name, items }, index) => {
-      // Sorted by @rule or category, each section folds down to its heading.
-      const foldable = ["rule", "category"].includes(todaySort);
-      const fold = `today:${todaySort}:${name}`;
-      const folded = foldable && foldedGroups.has(fold);
-      const toggle = foldable ? foldButton(fold, name) : "";
-      return `<section class="card today-task-card ${folded ? "folded" : ""}">${
-        index
-          ? `<div class="section-label"><h2>${esc(name)}</h2>${checkAllCount(items, name)}${toggle}</div>`
-          : `<div class="section-label"><h2>${esc(name)}</h2>${checkAllCount(items, name)}<div class="today-sort">${macPicker("today-sort", "Sort Today", OrbitPlanner.TODAY_SORTS, todaySort)}</div>${toggle}</div>`
-      }${checklist(items)}${index === groupsHome ? groupsHTML : ""}</section>`;
-    })
-    .join("");
+  const sections = sectionsOf(loose).filter((section) => section.items.length);
+  // Where a task with no category goes: it has the +, and stays while its field is open.
+  const isHome = ({ name }) => ["To-dos", "No @tag", "No category"].includes(name);
+  if (addingGroup === LOOSE && !sections.some(isHome)) sections.push({ name: "To-dos", items: [] });
+  const sort = `<div class="today-sort">${macPicker("today-sort", "Sort Today", OrbitPlanner.TODAY_SORTS, todaySort)}</div>`;
+  const cardHTML =
+    sections
+      .map((section, index) => {
+        const key = `today:${todaySort}:${section.name}`;
+        return sectionCard({
+          name: section.name,
+          members: [...section.items, ...(finished.get(section.name) || [])],
+          color: "plain",
+          open: !foldedGroups.has(key),
+          attributes: `data-today-section="${esc(key)}"`,
+          add: isHome(section) ? LOOSE : "",
+          tools: index ? "" : sort,
+        });
+      })
+      .join("") + groupCards(groups, relevant);
+  const taskCards = cardHTML && `<section class="card today-task-card">${cardHTML}</section>`;
   const agenda = `      ${focusBanner()}
       ${conflictBanner()}
-      ${
-        taskCards ||
-        (groupsHTML
-          ? `<section class="card today-task-card"><div class="section-label"><h2>To-dos</h2><div class="today-sort">${macPicker("today-sort", "Sort Today", OrbitPlanner.TODAY_SORTS, todaySort)}</div></div>${groupsHTML}</section>`
-          : "")
-      }
+      ${taskCards}
       ${
         open.length
           ? ""
@@ -712,7 +747,9 @@ function bindHabitColumns() {
 }
 function bindToday() {
   applyCalendarStyles();
-  if ($("#today-sort"))
+  if ($("#today-sort")) {
+    // It sits in a section's header: a click on its menu's edge doesn't fold the section.
+    $(".today-sort").onclick = (event) => event.preventDefault();
     bindPickers(
       {
         "today-sort": (value) => {
@@ -723,6 +760,7 @@ function bindToday() {
       },
       $(".today-sort"),
     );
+  }
 
   document.querySelectorAll(".upcoming-card [data-edit-event]").forEach((button) => {
     button.onclick = () => openEvent(button.dataset.editEvent);

@@ -21,7 +21,9 @@ function rowGroup(row) {
   if (list.dataset.flipGroup) return { list, key: list.dataset.flipGroup };
   const before = list.previousElementSibling;
   const label = before?.matches(".section-label, summary") ? before : list.closest("details")?.querySelector("summary");
-  const text = (label?.querySelector("h2")?.textContent ?? label?.textContent ?? "").replace(/\d+/g, "#").trim();
+  const text = (label?.querySelector("h2, .today-group-name strong")?.textContent ?? label?.textContent ?? "")
+    .replace(/\d+/g, "#")
+    .trim();
   return { list, key: (list.closest("[data-today-panel]")?.dataset.todayPanel ?? "") + "|" + text };
 }
 /** Where every movable row is inside its list, and how tall each list is, before a re-render. */

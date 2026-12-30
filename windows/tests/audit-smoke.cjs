@@ -1,4 +1,4 @@
-/* global load, rows, today, page, OrbitHabits, calendarEvents, refreshCalendarDay, toggle, focusTimer, taskDate */
+/* global todayWidgetPlan, titleTags, render, load, rows, today, page, OrbitHabits, calendarEvents, refreshCalendarDay, toggle, focusTimer, taskDate */
 // Audit fixes (November 2026): Ctrl+Shift+Enter tasks from long captures, Someday @tag rules in Calendar and
 // Coming up, quick add abbreviations and event addresses.
 const { chromium } = require("playwright");
@@ -394,12 +394,49 @@ const path = require("node:path");
     await p.locator('[data-page="today"]').click();
     await p.locator("#today-sort").click();
     await p.getByRole("option", { name: "By @rule", exact: true }).click();
-    await p.locator(".today-task-card .section-label h2", { hasText: "@home" }).waitFor();
-    await p.locator(".today-task-card .section-label h2", { hasText: "@work" }).waitFor();
+    await p.locator(".today-task-card .today-group-name strong", { hasText: "@home" }).waitFor();
+    await p.locator(".today-task-card .today-group-name strong", { hasText: "@work" }).waitFor();
     assert.equal(await p.evaluate(() => localStorage.getItem("todaySort")), "rule");
     await p.locator("#today-sort").click();
     await p.getByRole("option", { name: "By time", exact: true }).click();
-    await p.locator(".today-task-card .section-label h2", { hasText: "To-dos" }).waitFor();
+    await p.locator(".today-task-card .today-group-name strong", { hasText: "To-dos" }).waitFor();
+    // To-dos has a category's header: the same ring (as big as a tick), a +, and it folds.
+    const todos = p.locator('[data-today-section="today:time:To-dos"]');
+    const width = (selector) =>
+      todos
+        .locator(selector)
+        .first()
+        .evaluate((el) => el.getBoundingClientRect().width);
+    assert.equal(await width(".group-ring"), await width(".tick"));
+    await todos.getByRole("button", { name: "Add to To-dos", exact: true }).click();
+    await p.keyboard.type("Loose end");
+    await p.keyboard.press("Enter");
+    await todos.getByRole("checkbox", { name: /Loose end/ }).waitFor();
+    await p.keyboard.type("Spare part");
+    await p.keyboard.press("Enter");
+    await todos.getByRole("checkbox", { name: /Spare part/ }).waitFor();
+    await todos.getByRole("checkbox", { name: /Loose end/ }).click();
+    await todos.locator("summary", { hasText: /1 of \d+ done/ }).waitFor();
+    await p.keyboard.press("Escape");
+    await todos.locator(".group-add-form").waitFor({ state: "detached" });
+    await p.waitForTimeout(600); // The ticked row leaves.
+    await p.locator("#today-sort").click();
+    await p.getByRole("option", { name: "By @rule", exact: true }).click();
+    // Finished tasks count here too, timed ones included (they are under On the agenda when sorted by time).
+    const untagged = p.locator('[data-today-section="today:rule:No @tag"] > summary small');
+    await untagged.waitFor();
+    const finishedUntagged = await p.evaluate(
+      () => todayWidgetPlan(rows("tasks"), []).complete.filter((t) => !t.listID && !titleTags(t.title).length).length,
+    );
+    assert.match(await untagged.innerText(), new RegExp(`^${finishedUntagged} of `));
+    assert.ok(finishedUntagged >= 1);
+    await p.locator("#today-sort").click();
+    await p.getByRole("option", { name: "By time", exact: true }).click();
+    await todos.locator(".today-group-arrow").click();
+    await p.evaluate(() => render());
+    assert.equal(await todos.evaluate((section) => section.open), false);
+    await todos.locator(".today-group-arrow").click();
+    await p.waitForFunction(() => !localStorage.getItem("foldedGroups")?.includes("To-dos"));
 
     // 11. Settings → Calendar lists every calendar in one dropdown, grouped by account; it stays
     // open after turning a calendar off.
@@ -446,7 +483,7 @@ const path = require("node:path");
     const chores = p.locator(".today-group", { hasText: "Chores" });
     await chores.locator("summary", { hasText: "0 of 2 done" }).waitFor();
     assert.equal(await chores.evaluate((d) => d.open), false);
-    assert.equal(await p.locator('.today-task-card > .check-list [data-row-menu="task:sort-a"]').count(), 0);
+    assert.equal(await p.locator('[data-today-section] [data-row-menu="task:sort-a"]').count(), 0);
     await chores.locator("summary").click();
     await chores.getByRole("checkbox", { name: /Water plants/ }).click();
     await chores.locator("summary", { hasText: "1 of 2 done" }).waitFor();

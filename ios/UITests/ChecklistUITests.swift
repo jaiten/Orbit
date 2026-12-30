@@ -65,8 +65,8 @@ final class ChecklistUITests: XCTestCase {
         let menu = XCTAttachment(screenshot: app.screenshot())
         menu.name = "Today sort menu"; menu.lifetime = .keepAlways; add(menu)
         rule.tap()
-        XCTAssertTrue(app.staticTexts["@phone"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["No @tag"].exists)
+        XCTAssertTrue(app.buttons["@phone"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["No @tag"].exists)
         let grouped = XCTAttachment(screenshot: app.screenshot())
         grouped.name = "Today sorted by @rule"; grouped.lifetime = .keepAlways; add(grouped)
     }

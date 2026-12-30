@@ -798,6 +798,9 @@ struct CategoryGroup<Content: View>: View {
     @Binding var expanded: Bool
     /// The category's list. With it, the header has a + that adds a task straight into the category.
     var listID: UUID? = nil
+    /// To-dos: no category of its own, but its + still adds a task (to no category).
+    var addsLoose = false
+    var identifier = "category-group"
     /// The day a task added with + gets, unless its text names one: today on Today, none on Tasks.
     var defaultDay: DefaultDay = .today
     /// A row inside another card (Today's to-dos): no card of its own, just its content clipped.
@@ -815,6 +818,7 @@ struct CategoryGroup<Content: View>: View {
     @State private var adding = false
     /// "Added for Monday": shown for a moment when a task added with + lands where this list won't show it.
     @State private var receipt: String?
+    private var canAdd: Bool { listID != nil || addsLoose }
     private var fraction: Double { PlannerLogic.categoryFraction(done: done, started: started, total: total) }
     private var status: String {
         if total == 0 { return "No tasks yet" }
@@ -873,7 +877,7 @@ struct CategoryGroup<Content: View>: View {
         .clipped()
     }
     private var headerMenu: CategoryHeaderMenu {
-        CategoryHeaderMenu(name: name, canAdd: listID != nil, open: open, completeAll: completeAll, ungroup: ungroup, confirming: $confirmingUngroup) {
+        CategoryHeaderMenu(name: name, canAdd: canAdd, open: open, completeAll: completeAll, ungroup: ungroup, confirming: $confirmingUngroup) {
             withAnimation(reduceMotion ? nil : .orbitFold) { expanded = true; adding = true }
         }
     }
@@ -888,18 +892,18 @@ struct CategoryGroup<Content: View>: View {
                     .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .rotationEffect(.degrees(-90)).padding(1.25)
                 if total > 0 {
-                    Text("\(total - done)").font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                    Text("\(total - done)").font(.system(size: 11, weight: .semibold)).monospacedDigit().minimumScaleFactor(0.7)
                         .foregroundStyle(color).contentTransition(.numericText())
                 }
             }
-        }.frame(width: 28, height: 28)
+        }.frame(width: CGFloat(DesignTokens.rowTickLarge), height: CGFloat(DesignTokens.rowTickLarge)) // the ticks' size
             .frame(width: 46, height: 56)
             .animation(reduceMotion ? nil : .orbitFold, value: fraction)
     }
     /// Its tasks, the field + opens, and where a task just added went.
     @ViewBuilder private var taskRows: some View {
         content
-        if adding, let listID {
+        if adding, canAdd {
             if total > 0 { Divider().padding(.leading, 44) }
             CategoryAddRow(name: name, listID: listID, defaultDay: defaultDay, color: color, close: {
                 withAnimation(reduceMotion ? nil : .orbitFold) { adding = false }
@@ -932,9 +936,9 @@ struct CategoryGroup<Content: View>: View {
                     .accessibilityValue(accessibilityValue)
                     .accessibilityHint(expanded ? "Hides its tasks" : "Shows its tasks")
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityIdentifier("category-group")
+                    .accessibilityIdentifier(identifier)
                     .modifier(headerMenu)
-                if listID != nil {
+                if canAdd {
                     // Opens the category with a field at the bottom, ready to type.
                     Button {
                         withAnimation(reduceMotion ? nil : .orbitFold) { expanded = true; adding = true }
@@ -1018,7 +1022,7 @@ private struct CategoryCard: ViewModifier {
 /// ("tomorrow 6pm"), but it is always a task in this category, never a habit or a note.
 struct CategoryAddRow: View {
     let name: String
-    let listID: UUID
+    let listID: UUID?
     let defaultDay: DefaultDay
     let color: Color
     let close: () -> Void
