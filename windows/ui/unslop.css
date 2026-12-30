@@ -493,14 +493,6 @@ h1 {
   margin: 6px 0 0;
   font-size: 12px;
 }
-.board-done {
-  order: 2;
-  margin: 0;
-  padding: 4px 6px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
 /* The notes list is the same colour as the main sidebar and, on a Mac's overlay title bar, runs all the way up
    under the window buttons' strip instead of leaving a band of page colour above it. */
 .notes-nav {
@@ -807,7 +799,7 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
 .section-label > .fold-button {
   order: 9;
 }
-.board-col.folded > :is(.check-list, .board-done, .board-add, .board-bar),
+.board-col.folded > :is(.check-list, .board-add, .board-bar),
 .today-task-card.folded > :is(.check-list, .today-group) {
   display: none;
 }
@@ -964,7 +956,7 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
 .list-section > .check-list > .row {
   border-radius: 8px;
 }
-.list-section.folded > :is(.check-list, .board-done, .board-add) {
+.list-section.folded > :is(.check-list, .board-add) {
   display: none;
 }
 .list-section > .board-add {
@@ -986,10 +978,6 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
 .list-section > .board-add:hover {
   color: var(--ink);
 }
-.list-section > .board-done {
-  padding: 6px 44px;
-}
-
 /* Voice capture: a warm panel over the bottom of the page. Each task appears as a card while you talk, with
    the category and day Orbit picked up; pause, the waveform and the check sit along the bottom. */
 .voice-panel {
@@ -1194,4 +1182,108 @@ body:has(.selection-bar:not([hidden])) #shortcut-hint {
 .list-section .row-actions {
   background: var(--canvas);
   box-shadow: -10px 0 12px var(--canvas);
+}
+
+/* A section's count. Under the pointer (or the keyboard) the number lifts away, a ring closes round it and a
+   tick draws itself; a click finishes the whole section. */
+.check-all {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.check-all-number {
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.check-all-number,
+.check-all .group-ring-count {
+  transition:
+    opacity 140ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.check-all-tick {
+  position: absolute;
+  inset: 0;
+  width: 22px;
+  height: 22px;
+  margin: auto;
+  fill: none;
+  stroke: var(--hue, var(--accent));
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.check-all-tick circle {
+  fill: color-mix(in srgb, var(--hue, var(--accent)) 14%, transparent);
+  opacity: 0;
+  transform: scale(0.6);
+  transform-origin: center;
+  transition:
+    opacity 140ms ease,
+    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.check-all-tick path {
+  opacity: 0;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition:
+    stroke-dashoffset 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 60ms;
+}
+.check-all:is(:hover, :focus-visible) :is(.check-all-number, .group-ring-count) {
+  opacity: 0;
+  transform: translateY(-5px) scale(0.8);
+}
+.check-all:is(:hover, :focus-visible) .check-all-tick circle {
+  opacity: 1;
+  transform: none;
+}
+.check-all:is(:hover, :focus-visible) .check-all-tick path {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transition-delay: 60ms;
+}
+.check-all:active .check-all-tick {
+  scale: 0.9;
+}
+/* On Today a category already has its ring, so only the tick is new. */
+.check-all.ring {
+  padding: 0;
+}
+.check-all.ring .check-all-tick {
+  width: 28px;
+  height: 28px;
+}
+.check-all.ring .check-all-tick circle {
+  stroke: none;
+}
+.check-all:hover {
+  background: transparent;
+}
+.section-label > h2:has(+ .check-all) {
+  margin-right: auto;
+}
+.section-label > .check-all + .today-sort {
+  margin-left: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .check-all *,
+  .check-all:is(:hover, :focus-visible) * {
+    transition: none;
+    transform: none;
+  }
 }

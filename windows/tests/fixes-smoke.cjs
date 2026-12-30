@@ -180,6 +180,45 @@ const path = require("node:path");
     await p.getByRole("option", { name: "10 minutes before", exact: true }).click();
     await until(() => rows("preferences").some((record) => record.taskReminder === 10));
 
+    // A section's count finishes the section: the number turns into a tick under the pointer, Undo reopens
+    // them, and a finished category leaves the page until it gets another task.
+    await p.evaluate(async () => {
+      const list = rows("lists").find((l) => l.name === "Errands").id;
+      for (const id of ["ea", "eb"])
+        await window.orbit.put("tasks/" + id, { ...newTask("Errand " + id, today()), id, listID: list });
+      await load(true);
+    });
+    const errandsOpen = (count) =>
+      until(
+        (count) => rows("tasks").filter((t) => /^Errand e/.test(t.title) && !t.completedAt).length === count,
+        count,
+      );
+    await p.locator('[data-page="tasks"]').click();
+    const errands = p.locator(".list-section", { hasText: "Errands" });
+    const all = errands.getByRole("button", { name: "Complete all 2 tasks in Errands", exact: true });
+    await all.hover();
+    await until(() => {
+      const button = [...document.querySelectorAll(".check-all")].find((b) => b.matches(":hover"));
+      return button && getComputedStyle(button.querySelector(".check-all-number")).opacity === "0";
+    });
+    await all.click();
+    await errandsOpen(0);
+    await errands.waitFor({ state: "detached" });
+    // The second click of a double-click lands on whatever slid under the pointer: it finishes nothing.
+    const stillOpen = await p.evaluate(() => rows("tasks").filter((t) => !t.completedAt).length);
+    await p.locator(".check-all").first().dispatchEvent("click", { detail: 2 });
+    await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => rows("tasks").filter((t) => !t.completedAt).length), stillOpen);
+    await p.locator("#notice", { hasText: "Completed 2 tasks" }).getByRole("button", { name: "Undo" }).click();
+    await errandsOpen(2);
+    await errands.waitFor();
+    assert.equal(await errands.evaluate((section) => section.classList.contains("folded")), false);
+    await p.locator('[data-page="today"]').click();
+    const group = p.locator(".today-group", { hasText: "Errands" });
+    await group.getByRole("button", { name: "Complete all 2 tasks in Errands", exact: true }).click();
+    await errandsOpen(0);
+    await group.waitFor({ state: "detached" });
+
     // An image with no words is a task of its own.
     await p.locator('[data-page="today"]').click();
     await p.evaluate(async () => {

@@ -54,30 +54,15 @@ function renderTasks(tasks) {
   const column = (id, name, items) => {
     const list = listsByID.get(id);
     const color = list ? colorName(list.color) : id === "someday" || id === "showing" ? "lavender" : "plain";
-    const all = list ? tasks.filter((task) => task.listID === id) : [];
-
     // Add opens quick add already set to this category (or Someday, or no category for day groups).
     const target = list ? id : id === "someday" ? SOMEDAY : "";
     const add = `<button class="board-add" data-column-add="${esc(target)}"${id === "today" ? " data-column-today" : ""} aria-label="Add a task to ${esc(name)}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>`;
-    // How many are open; a category whose tasks are all done stays, saying so.
-    const open = items.filter((task) => !task.completedAt).length;
-    const count = open ? String(open) : all.length ? "Done" : "0";
-    const empty = !items.length && all.length ? `<p class="board-done">All done.</p>` : "";
     const fold = "tasks:" + id;
-    return `<section class="list-section ${color} ${foldedGroups.has(fold) ? "folded" : ""}" data-board-col="${esc(id)}"><div class="section-label" data-fold="${esc(fold)}"><h2><span class="list-dot ${color}" aria-hidden="true"></span>${esc(name)}</h2><span>${count}</span>${foldButton(fold, name)}</div>${checklist(items)}${empty}${add}</section>`;
+    return `<section class="list-section ${color} ${foldedGroups.has(fold) ? "folded" : ""}" data-board-col="${esc(id)}"><div class="section-label" data-fold="${esc(fold)}"><h2><span class="list-dot ${color}" aria-hidden="true"></span>${esc(name)}</h2>${checkAllCount(items, name)}${foldButton(fold, name)}</div>${checklist(items)}${add}</section>`;
   };
-  // A category whose tasks are all done keeps its column (full bar, "All done."), after the busy ones.
-  const finished =
-    taskSort === "rule" || taskSearch || taskScope !== "all"
-      ? []
-      : [...listsByID.values()]
-          .filter(
-            (list) => (!selectedList || list.id === selectedList) && !grouped.some((group) => group.id === list.id),
-          )
-          .filter((list) => tasks.some((task) => task.listID === list.id && task.completedAt))
-          .map((list) => ({ id: list.id, name: list.name, items: [] }));
+  // A category whose tasks are all done leaves the page (they are under Completed) until it gets another.
   // Days lead the board and Someday closes it: what's due comes before what's parked.
-  const columns = [...grouped, ...finished]
+  const columns = grouped
     .filter(({ id }) => id !== "completed")
     .sort((a, b) => (a.id === "someday") - (b.id === "someday"))
     .map(({ id, name, items: tasks }) => column(id, name, tasks))

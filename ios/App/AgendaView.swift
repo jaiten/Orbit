@@ -294,18 +294,16 @@ struct TasksView: View {
                         category(group.rawValue, id: group.rawValue, items: open.filter { !someday($0) && dateGroup($0) == group })
                     }
                     // Each category is a dropdown whose ring shows how much of it is done.
-                    // With everything showing, empty categories are listed too, so + can fill them.
-                    ForEach(allGroups.filter { focused == nil || $0.id == focused }, id: \.id) { group in
+                    // With everything showing, empty categories are listed too, so + can fill them. One whose tasks
+                    // are all done leaves (they are under Completed) until it gets another.
+                    ForEach(allGroups.filter { (focused == nil || $0.id == focused) && ($0.total == 0 || !$0.open.isEmpty) }, id: \.id) { group in
                         let list = categories.first { $0.id == group.id }
                         CategoryGroup(name: group.name, done: group.done, started: group.started, total: group.total,
                                       color: list.map { DayTheme.color($0.color) } ?? accent.fill,
                                       expanded: search.isEmpty ? CategoryExpansion.binding($expandedCategories, id: group.id) : .constant(true),
                                       listID: group.id, defaultDay: captureDay,
-                                      ungroup: list.map { list in { try? Mutations.ungroup(list, context: context) } }, flat: true) {
-                            if group.open.isEmpty && group.total > 0 {
-                                Text("All done.").font(.subheadline).foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 12)
-                            }
+                                      ungroup: list.map { list in { try? Mutations.ungroup(list, context: context) } },
+                                      completeAll: { finish(group.open) }, flat: true) {
                             ForEach(Array(group.open.enumerated()), id: \.element.id) { index, task in
                                 VStack(spacing: 0) {
                                     Divider().padding(.leading, 46)
@@ -344,6 +342,10 @@ struct TasksView: View {
         guard let id = task.listID else { return true }
         return id != TodayRules.somedayID && !categories.contains { $0.id == id }
     }
+    private func finish(_ tasks: [PlannerTask]) {
+        withAnimation(reduceMotion ? nil : .orbitFold) { try? Mutations.completeAll(tasks, in: context) }
+        Task { try? await refreshReminders(context) }
+    }
     /// The Someday list, plus undated tasks with no category.
     private func someday(_ task: PlannerTask) -> Bool {
         task.listID == TodayRules.somedayID || (uncategorized(task) && task.day == nil)
@@ -364,7 +366,7 @@ struct TasksView: View {
             CategoryGroup(name: name, done: 0, total: items.count, color: Color.secondary.opacity(0.45),
                           expanded: Binding(get: { !collapsedCategories.contains(id) || !search.isEmpty }, set: { expanded in
                               if expanded { collapsedCategories.remove(id) } else { collapsedCategories.insert(id) }
-                          }), flat: true) {
+                          }), completeAll: { finish(items) }, flat: true) {
                 ForEach(items) { task in
                     VStack(spacing: 0) {
                         Divider().padding(.leading, 46)

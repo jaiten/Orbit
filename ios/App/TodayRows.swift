@@ -801,6 +801,8 @@ struct CategoryGroup<Content: View>: View {
     var embedded = false
     /// With it, touching and holding the header offers Ungroup: the tasks stay, out of the category.
     var ungroup: (() -> Void)? = nil
+    /// With it, holding the header also offers to finish every open task in it.
+    var completeAll: (() -> Void)? = nil
     /// The Tasks list's look: a plain header on the page (a dot in the category's colour, its name, how many are
     /// open), the whole header folding it, and its rows straight on the page with hairlines between.
     var flat = false
@@ -858,7 +860,7 @@ struct CategoryGroup<Content: View>: View {
         .clipped()
     }
     private var headerMenu: CategoryHeaderMenu {
-        CategoryHeaderMenu(name: name, canAdd: listID != nil, ungroup: ungroup, confirming: $confirmingUngroup) {
+        CategoryHeaderMenu(name: name, canAdd: listID != nil, open: open, completeAll: completeAll, ungroup: ungroup, confirming: $confirmingUngroup) {
             withAnimation(reduceMotion ? nil : .orbitFold) { expanded = true; adding = true }
         }
     }
@@ -965,6 +967,8 @@ struct CategoryGroup<Content: View>: View {
 struct CategoryHeaderMenu: ViewModifier {
     let name: String
     let canAdd: Bool
+    let open: Int
+    let completeAll: (() -> Void)?
     let ungroup: (() -> Void)?
     @Binding var confirming: Bool
     let add: () -> Void
@@ -972,6 +976,9 @@ struct CategoryHeaderMenu: ViewModifier {
         content
             .contextMenu {
                 if canAdd { Button("Add a Task", systemImage: "plus", action: add) }
+                if let completeAll, open > 0 {
+                    Button(open == 1 ? "Complete 1 Task" : "Complete All \(open)", systemImage: "checkmark.circle", action: completeAll)
+                }
                 if ungroup != nil { Button("Ungroup", systemImage: "rectangle.stack.badge.minus") { confirming = true } }
             }
             .confirmationDialog("Ungroup \(name)?", isPresented: $confirming, titleVisibility: .visible) {

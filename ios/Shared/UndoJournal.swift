@@ -4,7 +4,7 @@ import SwiftData
 @MainActor final class UndoJournal: ObservableObject {
     static let shared = UndoJournal()
     enum Kind: String {
-        case deleted = "Deleted", moved = "Moved", imported = "Imported", edited = "Edited", added = "Added"
+        case deleted = "Deleted", moved = "Moved", imported = "Imported", edited = "Edited", added = "Added", completed = "Completed"
         /// For the shake prompt: "Undo delete?"
         var verb: String {
             switch self {
@@ -13,6 +13,7 @@ import SwiftData
             case .imported: return "import"
             case .edited: return "edit"
             case .added: return "addition"
+            case .completed: return "completion"
             }
         }
     }

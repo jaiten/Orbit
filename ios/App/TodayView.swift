@@ -193,7 +193,8 @@ struct TodayView: View {
             // Tasks in a category sit in its dropdown below; the sort orders the rest.
             let categories = lists.filter(\.isUserCategory)
             let categoryIDs = Set(categories.map(\.id))
-            let filed = PlannerLogic.categoryGroups(today.relevant, categories: categories.map { ($0.id, $0.name) })
+            // One finished for today leaves; its tasks are under Completed.
+            let filed = PlannerLogic.categoryGroups(today.relevant, categories: categories.map { ($0.id, $0.name) }).filter { !$0.open.isEmpty }
             let groups = PlannerLogic.todayGroups(open.filter { !categoryIDs.contains($0.listID ?? UUID()) }, sort: sort,
                                                   categories: [], ruled: SomedayRules.decode(visibilityData).map(\.tag))
             VStack(alignment: .leading, spacing: CGFloat(DesignTokens.spaceS)) {
@@ -364,11 +365,11 @@ struct TodayView: View {
                                       color: list.map { DayTheme.color($0.color) } ?? accent.fill,
                                       expanded: CategoryExpansion.binding($expandedCategories, id: category.id),
                                       listID: category.id, defaultDay: .today, embedded: true,
-                                      ungroup: list.map { list in { try? Mutations.ungroup(list, context: context) } }) {
-                            if category.open.isEmpty {
-                                Text("All done for today.").font(.subheadline).foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.vertical, 12)
-                            }
+                                      ungroup: list.map { list in { try? Mutations.ungroup(list, context: context) } },
+                                      completeAll: {
+                                          withAnimation(reduceMotion ? nil : .orbitFold) { try? Mutations.completeAll(category.open, in: context) }
+                                          Task { try? await refreshReminders(context) }
+                                      }) {
                             ForEach(Array(category.open.enumerated()), id: \.element.id) { index, task in
                                 VStack(spacing: 0) {
                                     if index > 0 { Divider().padding(.leading, 44) }

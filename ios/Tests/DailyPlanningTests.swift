@@ -70,6 +70,17 @@ final class DailyPlanningTests: XCTestCase {
         CaptureRules.save(taskReminder: -1)
         XCTAssertFalse(try NotificationScheduler.reminders(context: context).contains { $0.id.hasPrefix("orbit.time.") })
     }
+    @MainActor func testCompletingASectionIsOneUndo() throws {
+        let context = ModelContext(try Persistence.makeContainer(inMemory: true))
+        let tasks = ["One", "Two", "Three"].map { PlannerTask(title: $0) }
+        tasks.forEach { context.insert($0) }
+        try Mutations.save(context)
+        try Mutations.completeAll(tasks, in: context)
+        XCTAssertTrue(tasks.allSatisfy { $0.completedAt != nil })
+        XCTAssertEqual(UndoJournal.shared.change?.kind, .completed)
+        try UndoJournal.shared.undo(in: context)
+        XCTAssertTrue(tasks.allSatisfy { $0.completedAt == nil })
+    }
     @MainActor func testOnlyRecordsTheServerTakesAreUploaded() throws {
         let short = SyncEntry(key: "tasks/a", payload: #"{"title":"Short"}"#)
         let long = SyncEntry(key: "tasks/b", payload: #"{"title":"Novel","notes":""# + String(repeating: "é", count: 70_000) + #""}"#)

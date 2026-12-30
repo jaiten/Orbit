@@ -187,6 +187,18 @@ final class ChecklistUITests: XCTestCase {
         XCTAssertTrue((onTasks.value as? String ?? "").hasPrefix("0 of 3 done"), onTasks.value as? String ?? "")
         XCTAssertTrue(app.buttons["Complete Print tickets"].waitForExistence(timeout: 5))
 
+        // Holding the header finishes the whole category, which then leaves the page; Undo brings it back.
+        onTasks.press(forDuration: 1.2)
+        let all = app.buttons["Complete All 3"]
+        XCTAssertTrue(all.waitForExistence(timeout: 5))
+        let menu = XCTAttachment(screenshot: app.screenshot())
+        menu.name = "Complete all in a category"; menu.lifetime = .keepAlways; add(menu)
+        all.tap()
+        XCTAssertTrue(onTasks.waitForNonExistence(timeout: 5))
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(onTasks.waitForExistence(timeout: 5))
+        XCTAssertTrue((onTasks.value as? String ?? "").hasPrefix("0 of 3 done"), onTasks.value as? String ?? "")
+
         // Turned off in Settings, Return keeps the box open for the next item.
         openSettings(app)
         let setting = app.switches["return-closes-capture"]

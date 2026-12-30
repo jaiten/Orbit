@@ -553,7 +553,7 @@ let poppedID = null;
 function tick(done, pop = false) {
   return `<span class="tick ${done ? "done" : ""} ${pop && done ? "pop" : ""}" aria-hidden="true"><i></i><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`;
 }
-/** Section heading with a tiny uppercase note on the right ("Time blocks"). */
+/** Section heading with a tiny uppercase note on the right ("7 days"). */
 /**
  * Folded sections: a board column, or a Today section sorted by @rule or category, can be folded down to its
  * heading (the chevron beside its count) and opened again when you get to it. Remembered on this device.
@@ -612,6 +612,51 @@ document.addEventListener("click", (event) => {
   localStorage.setItem("foldedGroups", JSON.stringify([...foldedGroups]));
   render();
 });
+/**
+ * How many tasks a section has open. Under the pointer the number turns into a tick, and a click finishes
+ * them all in one change, with Undo.
+ */
+const checkAllLabel = (tasks, name) =>
+  `Complete ${tasks.length === 1 ? "1 task" : `all ${tasks.length} tasks`} in ${esc(name)}`;
+const checkAllAttributes = (tasks, name) =>
+  `type="button" data-check-all="${esc(tasks.map((task) => task.id).join(" "))}" aria-label="${checkAllLabel(tasks, name)}" title="${checkAllLabel(tasks, name)}"`;
+const CHECK_ALL_TICK =
+  '<svg class="check-all-tick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path pathLength="1" d="m7.5 12.5 3 3 6-6.5"/></svg>';
+function checkAllCount(items, name) {
+  const open = items.filter((task) => !task.completedAt);
+  if (!open.length) return `<span>${items.length}</span>`;
+  return `<button class="check-all" ${checkAllAttributes(open, name)}><span class="check-all-number">${open.length}</span>${CHECK_ALL_TICK}</button>`;
+}
+async function checkAll(ids) {
+  const chosen = () => rows("tasks").filter((task) => ids.includes(task.id));
+  const open = chosen().filter((task) => !task.completedAt);
+  if (!open.length) return;
+  await completeTasks(open);
+  const done = open.map((task) => task.id);
+  // Reopens exactly these, so it is right even if something else has changed since.
+  showNotice(`Completed ${open.length} ${open.length === 1 ? "task" : "tasks"}`, {
+    dismissAfter: 8000,
+    action: {
+      label: "Undo",
+      run: () =>
+        void action(() => completeTasks(chosen().filter((task) => done.includes(task.id) && task.completedAt))),
+    },
+  });
+}
+// Ahead of the header's own click, which folds the section (or opens the category on Today).
+document.addEventListener(
+  "click",
+  (event) => {
+    const button = event.target.closest?.("[data-check-all]");
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // The next section slides under the pointer, so the second half of a double-click must not finish it too.
+    if (event.detail > 1) return;
+    void action(() => checkAll(button.dataset.checkAll.split(" ")));
+  },
+  true,
+);
 function sectionLabel(title, note = "") {
   return `<div class="section-label"><h2>${title}</h2>${note ? `<span>${note}</span>` : ""}</div>`;
 }

@@ -306,7 +306,7 @@ function groupRing(done, total, color, started = 0) {
   const pct = total ? Math.round(((done + started / 2) / total) * 100) : 0;
   return `<span class="group-ring ${color}" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="group-ring-track" cx="12" cy="12" r="10" /><circle class="group-ring-fill" cx="12" cy="12" r="10" pathLength="100" stroke-dasharray="${pct} 100"${pct ? "" : ' stroke-opacity="0"'} />${done && done === total ? '<path class="group-ring-tick" d="m7.5 12.5 3 3 6-6.5" />' : ""}</svg>${total && done < total ? `<span class="group-ring-count">${total - done}</span>` : ""}</span>`;
 }
-/** Each group that has tasks on Today: one row with its progress, opening to show its open tasks. */
+/** Each group that has open tasks on Today: one row with its progress, opening to show its open tasks. */
 function groupCards(groups, relevant) {
   return groups
     .map((group) => {
@@ -314,13 +314,15 @@ function groupCards(groups, relevant) {
       if (!members.length) return "";
       const open = members.filter((t) => !t.completedAt),
         done = members.length - open.length;
+      // Finished for today: it leaves, and its tasks are under Completed.
+      if (!open.length && addingGroup !== group.id) return "";
       const started = open.filter((t) => t.startedAt).length;
       const status =
         (done === members.length ? "All done" : `${done} of ${members.length} done`) +
         (started && done < members.length ? `, ${started} in progress` : "");
       return `<details class="card today-group" data-merged-group="${esc(group.id)}" ${openGroups.has(group.id) ? "open" : ""}>
-        <summary aria-label="${esc(group.name)}, ${status}">${groupRing(done, members.length, colorName(group.color), started)}<span class="today-group-name"><strong>${esc(group.name)}</strong><small>${status}</small></span><button type="button" class="group-add-button ${colorName(group.color)}" data-group-add="${esc(group.id)}" aria-label="Add to ${esc(group.name)}" title="Add to ${esc(group.name)}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><svg class="ui-icon today-group-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></summary>
-        ${open.length ? checklist(open) : `<p class="today-group-empty">All done for today.</p>`}
+        <summary aria-label="${esc(group.name)}, ${status}">${open.length ? `<button class="check-all ring ${colorName(group.color)}" ${checkAllAttributes(open, group.name)}>${groupRing(done, members.length, colorName(group.color), started)}${CHECK_ALL_TICK}</button>` : groupRing(done, members.length, colorName(group.color), started)}<span class="today-group-name"><strong>${esc(group.name)}</strong><small>${status}</small></span><button type="button" class="group-add-button ${colorName(group.color)}" data-group-add="${esc(group.id)}" aria-label="Add to ${esc(group.name)}" title="Add to ${esc(group.name)}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><svg class="ui-icon today-group-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></summary>
+        ${open.length ? checklist(open) : ""}
         ${addingGroup === group.id ? `<form class="group-add-form ${colorName(group.color)}" data-group-add-form="${esc(group.id)}"><span class="group-add-dot" aria-hidden="true"></span><input name="text" autocomplete="off" aria-label="Add to ${esc(group.name)}" placeholder="Add to ${esc(group.name)}" value="${esc(groupDraft)}" /></form>` : ""}
       </details>`;
     })
@@ -464,14 +466,14 @@ function renderToday(tasks, allHabits) {
   const cardGroups = (
     todaySort === "time"
       ? [
-          { name: "On the agenda", note: "Time blocks", items: timed },
-          { name: "To-dos", note: "", items: untimed },
+          { name: "On the agenda", items: timed },
+          { name: "To-dos", items: untimed },
         ]
       : OrbitPlanner.todayGroups(loose, todaySort, {
           categories: orderedLists("tasks"),
           rules: somedayRules(),
           tags: (title) => [...OrbitSomedayRules.tagRanges(title)].map((range) => range.tag),
-        }).map(({ name, items }) => ({ name: name || "To-dos", note: String(items.length), items }))
+        }).map(({ name, items }) => ({ name: name || "To-dos", items }))
   ).filter((group) => group.items.length);
   // They join the To-dos card (or "No @tag" / "No category" when sorted that way), else the first card.
   const groupsHome = Math.max(
@@ -479,7 +481,7 @@ function renderToday(tasks, allHabits) {
     cardGroups.findIndex((group) => ["To-dos", "No @tag", "No category"].includes(group.name)),
   );
   const taskCards = cardGroups
-    .map(({ name, note, items }, index) => {
+    .map(({ name, items }, index) => {
       // Sorted by @rule or category, each section folds down to its heading.
       const foldable = ["rule", "category"].includes(todaySort);
       const fold = `today:${todaySort}:${name}`;
@@ -487,8 +489,8 @@ function renderToday(tasks, allHabits) {
       const toggle = foldable ? foldButton(fold, name) : "";
       return `<section class="card today-task-card ${folded ? "folded" : ""}">${
         index
-          ? `<div class="section-label"><h2>${esc(name)}</h2><span>${esc(note)}</span>${toggle}</div>`
-          : `<div class="section-label"><h2>${esc(name)}</h2><div class="today-sort">${macPicker("today-sort", "Sort Today", OrbitPlanner.TODAY_SORTS, todaySort)}</div>${toggle}</div>`
+          ? `<div class="section-label"><h2>${esc(name)}</h2>${checkAllCount(items, name)}${toggle}</div>`
+          : `<div class="section-label"><h2>${esc(name)}</h2>${checkAllCount(items, name)}<div class="today-sort">${macPicker("today-sort", "Sort Today", OrbitPlanner.TODAY_SORTS, todaySort)}</div>${toggle}</div>`
       }${checklist(items)}${index === groupsHome ? groupsHTML : ""}</section>`;
     })
     .join("");

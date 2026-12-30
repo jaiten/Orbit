@@ -62,8 +62,19 @@ import WidgetKit
         try save(context)
     }
 
-    /// Tasks are one-off; only habits repeat.
+    /// Finishes every open task in `tasks` in one save, so one Undo brings them all back.
+    static func completeAll(_ tasks: [PlannerTask], at date: Date = .now, in context: ModelContext) throws {
+        let open = tasks.filter { $0.completedAt == nil }
+        guard !open.isEmpty else { return }
+        for task in open { try change(task, at: date, in: context) }
+        try save(context, undoKind: .completed)
+    }
+    /// Ticks one task off, or reopens it.
     static func toggle(_ task: PlannerTask, at date: Date = .now, in context: ModelContext) throws {
+        try change(task, at: date, in: context)
+        try save(context)
+    }
+    private static func change(_ task: PlannerTask, at date: Date, in context: ModelContext) throws {
         let finishing = task.completedAt == nil, finishedAt = task.completedAt
         if !finishing { task.startedAt = nil }
         task.completedAt = finishing ? date : nil
@@ -82,7 +93,6 @@ import WidgetKit
                 task.nextOccurrenceID = nil
             }
         }
-        try save(context)
     }
 
     /// The next copy of a repeating task (RepeatRules.nextDays): same title, notes, list, length and rule; its
