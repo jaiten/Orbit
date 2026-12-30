@@ -308,17 +308,7 @@ struct CheckTile: View {
                     tickMark.frame(width: 40, height: 40).frame(minWidth: 44, minHeight: 44, alignment: .topLeading).contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(!allowsToggle).accessibilityLabel(completionLabel)
                 Spacer(minLength: 0)
-                if let streak, streak.count >= 2 {
-                    HStack(spacing: 3) {
-                        Image(systemName: "flame.fill").font(.system(size: 11, weight: .semibold))
-                        Text("\(streak.count)").font(.caption.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
-                    }.foregroundStyle(color).padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(color.opacity(0.16), in: Capsule())
-                        .padding(.top, 8)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(streak.count) \(streak.unit)s in a row")
-                        .accessibilityIdentifier("habit-streak")
-                }
+                streakChip.padding(.top, 8)
                 if let accessory {
                     Button { if !swipe.takesTap() { accessory.action() } } label: {
                         Image(systemName: accessory.systemImage).font(.system(size: 14, weight: .semibold))
@@ -340,6 +330,19 @@ struct CheckTile: View {
         }.padding(14).frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
     }
 
+    /// "🔥 5": the habit's run, from 2 up.
+    @ViewBuilder private var streakChip: some View {
+        if let streak, streak.count >= 2 {
+            HStack(spacing: 3) {
+                Image(systemName: "flame.fill").font(.system(size: 11, weight: .semibold))
+                Text("\(streak.count)").font(.caption.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
+            }.foregroundStyle(color).padding(.horizontal, 8).padding(.vertical, 4)
+                .background(color.opacity(0.16), in: Capsule()).fixedSize()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(streak.count) \(streak.unit)s in a row")
+                .accessibilityIdentifier("habit-streak")
+        }
+    }
     /// With a row button, the count moves out of the title so the button can sit just before it.
     private var splitsDetail: Bool { accessory != nil && !typeSize.isAccessibilitySize }
     private func titleTap(_ swipe: SwipeRowState) {
@@ -378,9 +381,9 @@ struct CheckTile: View {
     private var line: some View {
         Group {
             if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 7) { titleText; badgeText; detailText }
+                VStack(alignment: .leading, spacing: 7) { titleText; badgeText; streakChip; detailText }
             } else {
-                HStack(spacing: 12) { titleText; Spacer(minLength: 8); badgeText; if !splitsDetail { detailText } }
+                HStack(spacing: 12) { titleText; Spacer(minLength: 8); badgeText; streakChip; if !splitsDetail { detailText } }
             }
         }.padding(.trailing, splitsDetail ? 0 : 14).padding(.vertical, typeSize.isAccessibilitySize ? 10 : 4)
             .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading).contentShape(Rectangle())
@@ -705,7 +708,7 @@ struct HabitRow: View {
         CheckTile(title: habit.title, subtitle: PlannerLogic.detail(habit, counts: counts, at: date), done: checked, color: DayTheme.color(habit.color),
                   completionLabel: (checked ? "Undo " : "Log ") + habit.title,
                   toggle: toggle, edit: edit, remove: remove, met: finished, icon: slipped ? "xmark.circle" : ItemIcons.symbol(habit.icon, title: habit.title), iconTint: DayTheme.color(habit.color), allowsToggle: canLog, accessory: accessory, struck: finished, tapChecks: tapChecks, fill: fill,
-                  weekLevels: boardTile ? weekLevels : [], streak: boardTile ? streak : nil,
+                  weekLevels: boardTile ? weekLevels : [], streak: streak,
                   selected: selection.active ? selection.habits.contains(habit.id) : nil,
                   select: { withAnimation(.orbit) { selection.toggle(habit: habit.id) } })
             .animation(reduceMotion ? nil : .orbit, value: fill)
@@ -831,6 +834,7 @@ struct CategoryGroup<Content: View>: View {
     private var open: Int { total - done }
     private var flatBody: some View {
         VStack(spacing: 0) {
+            HStack(spacing: 0) {
             Button(action: toggle) {
                 HStack(spacing: 10) {
                     Circle().fill(color).frame(width: 10, height: 10)
@@ -851,6 +855,15 @@ struct CategoryGroup<Content: View>: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("category-group")
                 .modifier(headerMenu)
+            if listID != nil {
+                Button {
+                    withAnimation(reduceMotion ? nil : .orbitFold) { expanded = true; adding = true }
+                } label: {
+                    Image(systemName: "plus").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("Add to \(name)").accessibilityIdentifier("category-add")
+            }
+            }
             if expanded {
                 VStack(spacing: 0) { taskRows }.transition(.opacity).zIndex(-1)
             }
@@ -928,7 +941,7 @@ struct CategoryGroup<Content: View>: View {
                     } label: {
                         Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(.primary)
                             .frame(width: 34, height: 34).background(Color.orbitTrack(0.06), in: Circle())
-                            .frame(width: 44, height: 56)
+                            .frame(width: 44, height: 56).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                         .accessibilityLabel("Add to \(name)").accessibilityIdentifier("category-add")
                 }

@@ -99,7 +99,10 @@ enum PlannerLogic {
     }
     /// "X of the last 7 days". Missed days are never counted against anything.
     static func checkedDays(_ habit: Habit, logs: [HabitLog], ending date: Date, days: Int = 7, calendar: Calendar = .current) -> Int {
-        HabitRules.checkedDays(rule: habit.frequencyRule, target: habit.target, counts: counts(habit, logs: logs), day: dayKey(date, calendar: calendar), days: days)
+        checkedDays(habit, counts: counts(habit, logs: logs), ending: date, days: days, calendar: calendar)
+    }
+    static func checkedDays(_ habit: Habit, counts: [String: Int], ending date: Date, days: Int = 7, calendar: Calendar = .current) -> Int {
+        HabitRules.checkedDays(rule: habit.frequencyRule, target: habit.target, counts: counts, day: dayKey(date, calendar: calendar), days: days)
     }
     /// For example "Weekdays · 1 of 1 today" or "2 of 3 this week", as on Windows.
     static func detail(_ habit: Habit, logs: [HabitLog], at date: Date) -> String {

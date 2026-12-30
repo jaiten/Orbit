@@ -51,9 +51,10 @@ import UserNotifications
         Breadcrumbs.mark("celebration: day check")
         let today = PlannerLogic.today, date = PlannerLogic.todayDate
         let dayTasks = tasks.filter { !$0.note && TodayRules.onDay(TodayRules.item($0), day: today, today: today) }
-        let due = habits.filter { PlannerLogic.plannerDay($0.createdAt) <= today && PlannerLogic.isDue($0, logs: logs, at: date) }
+        let counts = PlannerLogic.countsByHabit(logs)
+        let due = habits.filter { PlannerLogic.plannerDay($0.createdAt) <= today && PlannerLogic.isDue($0, counts: counts[$0.id] ?? [:], at: date) }
         let total = dayTasks.count + due.count
-        let done = dayTasks.filter { $0.completedAt != nil }.count + due.filter { PlannerLogic.checkedToday($0, logs: logs, at: date) }.count
+        let done = dayTasks.filter { $0.completedAt != nil }.count + due.filter { PlannerLogic.checkedToday($0, counts: counts[$0.id] ?? [:], at: date) }.count
         if total > 0, done == total, defaults.string(forKey: "dayCompleteShown") != today {
             defaults.set(today, forKey: "dayCompleteShown")
             Sounds.play(.day)

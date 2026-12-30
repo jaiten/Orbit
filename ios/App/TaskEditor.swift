@@ -74,7 +74,7 @@ struct TaskEditor: View {
         }
         .orbitFormBackground()
         // The title takes the keyboard on open; scrolling down the form puts it away so every section shows.
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle(task == nil ? "New Task" : "Edit Task").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if changed { confirmDiscard = true } else { dismiss() } } }
@@ -82,8 +82,9 @@ struct TaskEditor: View {
         }
         .sheet(item: $calendarDraft) { CalendarEventEditor(draft: $0).presentationDragIndicator(.visible) }
         .onAppear(perform: populate).modifier(MutationErrorModifier(error: $error))
-        // After the sheet has risen, so the keyboard doesn't fight its animation.
-        .task { try? await Task.sleep(for: .milliseconds(350)); titleFocused = true }
+        // A new task is ready to type, after the sheet has risen so the keyboard doesn't fight its animation. An
+        // existing one opens without the keyboard, which would hide half of what there is to change.
+        .task { guard task == nil else { return }; try? await Task.sleep(for: .milliseconds(350)); titleFocused = true }
     }
     private var detailsSection: some View {
         Section {
@@ -118,12 +119,13 @@ struct TaskEditor: View {
                     .focused($stepFocused).submitLabel(.next)
                     .onSubmit { addStep(); stepFocused = true }
                     .accessibilityIdentifier("add-step-input")
-                Button { addStep() } label: { Image(systemName: "plus.circle.fill") }.accessibilityLabel("Add subtask")
+                Button { addStep() } label: { Image(systemName: "plus.circle.fill").font(.title3).frame(width: 44, height: 44).contentShape(Rectangle()) }.padding(.vertical, -8)
+                    .buttonStyle(.plain).foregroundStyle(accent.text).accessibilityLabel("Add subtask")
             }
         }
     }
     private var daySection: some View {
-        Section { DisclosureGroup("Date & Time") {
+        Section { DisclosureGroup {
             Toggle("Schedule a day", isOn: $scheduled)
             if scheduled {
                 DatePicker("Day", selection: $date, displayedComponents: .date)
@@ -137,8 +139,14 @@ struct TaskEditor: View {
                         .datePickerStyle(.wheel)
                 }
             }
+        } label: { LabeledContent("Date & Time", value: dayLabel) }
         }
-        }
+    }
+    /// The planned day beside the closed Date & Time row, so seeing it takes no tap.
+    private var dayLabel: String {
+        guard scheduled else { return "None" }
+        let day = date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        return hasTime ? day + ", " + date.formatted(date: .omitted, time: .shortened) : day
     }
     private var repeatSection: some View {
         Section {
@@ -162,8 +170,11 @@ struct TaskEditor: View {
         Section {
             Toggle("Track start & finish", isOn: $progressTracking)
         } footer: { Text("Start shows this task as in progress. Finish marks it complete.") }
-        Section("Duration") {
-            Stepper("\(duration) minutes", value: $duration, in: 5...1440, step: 5)
+        // How long only means something once there is a time to start.
+        if scheduled && hasTime && listID != TodayRules.somedayID {
+            Section("Duration") {
+                Stepper("\(duration) minutes", value: $duration, in: 5...1440, step: 5)
+            }
         }
         Section { DisclosureGroup("Priority & tags") {
             Picker("Priority", selection: $priority) {
@@ -252,6 +263,10 @@ struct TaskEditor: View {
     private func saveConfirmed() {
         let item = task ?? PlannerTask(title: title)
         if task == nil { context.insert(item) }
+        // Reminders keep their distance from the time when the task moves, unless changed here too.
+        if let old = task?.dueDate, scheduled, date != old, let before = task?.reminders {
+            reminders = reminders.map { before.contains($0) ? date.addingTimeInterval($0.timeIntervalSince(old)) : $0 }
+        }
         item.title = title.trimmingCharacters(in: .whitespacesAndNewlines); item.notes = notes; item.listID = listID
         item.schedule(scheduled ? date : nil, hasTime: hasTime); item.durationMinutes = duration
         item.priority = priority; item.recurrenceRule = ""
@@ -275,10 +290,12 @@ struct TaskEditor: View {
     }
     private func persistAndClose() {
         do { try Mutations.save(context)
+            // The reminders follow once the sheet is on its way out, so Save never waits for them.
+            let timed = scheduled && hasTime || !reminders.isEmpty
+            dismiss()
             Task {
-                if scheduled && hasTime || !reminders.isEmpty { _ = await NotificationScheduler.shared.requestIfUndecided() }
-                do { try await refreshReminders(context); dismiss() }
-                catch { self.error = "Saved, but reminders could not update: \(error.localizedDescription)" }
+                if timed { _ = await NotificationScheduler.shared.requestIfUndecided() }
+                try? await refreshReminders(context)
             }
         } catch { self.error = error.localizedDescription }
     }

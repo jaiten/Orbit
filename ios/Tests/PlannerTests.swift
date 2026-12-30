@@ -286,6 +286,32 @@ import UIKit
         XCTAssertEqual(HabitRules.previousPeriod("WEEKLY", before: "2026-12-29"), "2026-12-22")
         XCTAssertEqual(HabitRules.previousPeriod("MONTHLY", before: "2026-12-29"), "2026-11-30")
     }
+    func testSharedLinkIsKeptWhenTheTextRepeats() throws {
+        let context = ModelContext(try Persistence.makeContainer(inMemory: true))
+        let result = QuickAdd.parse("Read the news every day")
+        XCTAssertEqual(result.kind, .habit)
+        try QuickAddSaver.save(result, notes: "https://example.com", in: context)
+        let task = try XCTUnwrap(context.fetch(FetchDescriptor<PlannerTask>()).first)
+        XCTAssertEqual(task.notes, "https://example.com"); XCTAssertEqual(task.repeats, "daily")
+        XCTAssertTrue(try context.fetch(FetchDescriptor<Habit>()).isEmpty)
+    }
+    /// A year of check-ins: rebuilding the reminders runs after every tick, so it reads the logs once.
+    func testRemindersStayQuickWithAYearOfHabits() throws {
+        let context = ModelContext(try Persistence.makeContainer(inMemory: true))
+        for index in 0..<15 {
+            let habit = Habit(title: "Habit \(index)", frequencyRule: "DAILY", color: "sage"); habit.reminderMinutes = 23 * 60 + 59
+            context.insert(habit)
+            for day in 1...330 { context.insert(HabitLog(habitID: habit.id, dayKey: HabitRules.addDays(PlannerLogic.today, -day))) }
+        }
+        try context.save()
+        _ = try context.fetch(FetchDescriptor<HabitLog>())
+        let start = ContinuousClock.now
+        let reminders = try NotificationScheduler.reminders(context: context)
+        let took = ContinuousClock.now - start
+        print("REMINDERS took \(took) for \(reminders.count)")
+        XCTAssertGreaterThanOrEqual(reminders.count, 15 * 6)
+        XCTAssertLessThan(took, .seconds(3))
+    }
     func testRepeatingTaskKeepsItsImages() throws {
         let context = ModelContext(try Persistence.makeContainer(inMemory: true))
         let task = PlannerTask(title: "Water plants"); task.schedule(day: PlannerLogic.today); task.repeats = "daily"

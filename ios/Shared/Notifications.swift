@@ -65,10 +65,12 @@ actor NotificationScheduler {
                   let date = Calendar.current.date(byAdding: .day, value: -1, to: start) else { continue }
             result.append(Reminder(id: "orbit.due.\(task.id).\(due)", title: task.title, body: "Due tomorrow", date: date, floating: true))
         }
-        for habit in habits {
+        // Every habit's check-ins read once: scanning all the logs for each habit and day froze the app after a tick.
+        let counts = PlannerLogic.countsByHabit(logs)
+        for habit in habits where habit.reminderMinutes != nil || habit.nudgeMinutes != nil {
             for offset in 0..<7 {
                 let day = Calendar.current.date(byAdding: .day, value: offset, to: now)!
-                if !PlannerLogic.isDue(habit, logs: logs, at: day) || PlannerLogic.checkedToday(habit, logs: logs, at: day) { continue }
+                if !PlannerLogic.isDue(habit, counts: counts[habit.id] ?? [:], at: day) || PlannerLogic.checkedToday(habit, counts: counts[habit.id] ?? [:], at: day) { continue }
                 for (kind, minutes) in [("reminder", habit.reminderMinutes), ("nudge", habit.nudgeMinutes)] {
                     guard let minutes, let date = Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day) else { continue }
                     result.append(Reminder(id: "orbit.habit.\(habit.id).\(offset).\(kind)", title: habit.title,
@@ -83,7 +85,7 @@ actor NotificationScheduler {
             for offset in 0..<7 {
                 let day = Calendar.current.date(byAdding: .day, value: offset, to: PlannerLogic.todayDate)!
                 let key = PlannerLogic.dayKey(day)
-                let habitsLeft = habits.filter { PlannerLogic.plannerDay($0.createdAt) <= key && PlannerLogic.isDue($0, logs: logs, at: day) && !PlannerLogic.checkedToday($0, logs: logs, at: day) }.count
+                let habitsLeft = habits.filter { PlannerLogic.plannerDay($0.createdAt) <= key && PlannerLogic.isDue($0, counts: counts[$0.id] ?? [:], at: day) && !PlannerLogic.checkedToday($0, counts: counts[$0.id] ?? [:], at: day) }.count
                 let tasksLeft = tasks.filter { !$0.note && $0.completedAt == nil && TodayRules.onDay(TodayRules.item($0), day: key, today: todayKey) }.count
                 guard let body = Rewards.eveningText(habitsLeft: habitsLeft, tasksLeft: tasksLeft),
                       let date = Calendar.current.date(bySettingHour: evening / 60, minute: evening % 60, second: 0, of: day) else { continue }

@@ -119,6 +119,9 @@ struct InlineCapture: View {
     @State private var confirmConflict = false
     /// "Added to Tomorrow": shown for a moment when a capture lands somewhere this screen doesn't show.
     @State private var receipt: String?
+    /// The task just added, behind the bar's Edit.
+    @State private var lastAdded: PlannerTask?
+    @State private var editingLast: PlannerTask?
     private var result: QuickAddResult {
         var parsed = QuickAdd.parse(text, defaultDay: defaultDay)
         if habitsOnly { parsed.kind = .habit; parsed.schedule = parsed.schedule ?? QuickAdd.habitSchedule(parsed.repeats) }
@@ -146,11 +149,13 @@ struct InlineCapture: View {
             // says what it is itself.
             if let receipt, text.isEmpty {
                 Label(receipt, systemImage: "checkmark.circle.fill").font(.subheadline.weight(.medium)).foregroundStyle(accent.text)
+                    .accessibilityIdentifier("capture-receipt")
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(Color.orbitSurface, in: Capsule())
                     .overlay(Capsule().strokeBorder(accent.fill.opacity(0.35), lineWidth: 1))
                     .shadow(color: .black.opacity(0.1), radius: 6, y: 2)
-                    .accessibilityIdentifier("capture-receipt")
+                    // It lies over the page: a tap goes to what is under it.
+                    .allowsHitTesting(false)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
             if focused && !noteCard && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -178,6 +183,14 @@ struct InlineCapture: View {
                                      placeholder: notesOnly ? "Write a note" : habitsOnly ? "Add a habit" : "Add a task, like gym tomorrow 6pm",
                                      minimumHeight: noteCard ? 110 : 44, maximumLines: noteCard ? 10 : 6, allowsNewlines: noteCard,
                                      textStyle: noteCard ? .body : .title3) { save() }
+                    if let lastAdded, text.isEmpty {
+                        // For a moment after adding: change what was just typed. In the bar, so it covers nothing.
+                        Button { dismissKeyboard(); editingLast = lastAdded; self.lastAdded = nil } label: {
+                            Text("Edit").font(.subheadline.weight(.semibold)).foregroundStyle(accent.text)
+                                .frame(width: 44, height: lineHeight).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityLabel("Edit last added task").accessibilityIdentifier("edit-last-added")
+                            .transition(.opacity)
+                    }
                     // Notes take dictation into the text; tasks and habits open voice capture, which reads each one.
                     if notesOnly || noteCard { DictationButton(text: $text).frame(height: lineHeight) }
                     else { VoiceButton(defaultDay: defaultDay, listID: listID).frame(height: lineHeight) }
@@ -224,7 +237,16 @@ struct InlineCapture: View {
                 if focused { CaptureOutsideTap.shared.deactivate() }
                 dismissKeyboard()
             }
-            .sheet(isPresented: $options) { QuickCapture(listID: listID, fromList: listID != nil || defaultDay == .undated, initialText: text, habitsOnly: habitsOnly, onSaved: { text = "" }).presentationDragIndicator(.visible) }
+            .sheet(isPresented: $options) { QuickCapture(listID: listID, fromList: listID != nil || defaultDay == .undated, initialText: text, habitsOnly: habitsOnly, onSaved: { saved in
+                text = ""
+                if let saved { showReceipt(for: saved) } else { show("Saved to Notes") }
+            }).presentationDragIndicator(.visible) }
+            .sheet(item: $editingLast) { TaskEditor(task: $0).presentationDragIndicator(.visible) }
+            // Command-E on a keyboard edits the last task typed, as on the desktop.
+            .background {
+                Button("Edit last added task") { if let task = newestTask() { dismissKeyboard(); editingLast = task } }
+                    .keyboardShortcut("e", modifiers: .command).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+            }
             .confirmationDialog("This time overlaps another plan", isPresented: $confirmConflict, titleVisibility: .visible) {
                 Button("Add anyway") { save(allowConflict: true) }
                 Button("Change time", role: .cancel) {}
@@ -304,7 +326,24 @@ struct InlineCapture: View {
             let tomorrow = PlannerLogic.dayKey(Calendar.current.date(byAdding: .day, value: 1, to: PlannerLogic.todayDate) ?? .now)
             message = "Added to " + (day == tomorrow ? "Tomorrow" : date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
         }
-        guard let message else { return }
+        if draft.kind == .task { offerEdit(newestTask()) }
+        // Anything else is in view already.
+        if let message { show(message) }
+    }
+    /// Edit stands in the bar for a few seconds, or until something else is typed.
+    private func offerEdit(_ task: PlannerTask?) {
+        withAnimation(reduceMotion ? nil : .orbit) { lastAdded = task }
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            if lastAdded === task { withAnimation(reduceMotion ? nil : .orbit) { lastAdded = nil } }
+        }
+    }
+    private func newestTask() -> PlannerTask? {
+        var newest = FetchDescriptor<PlannerTask>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        newest.fetchLimit = 20
+        return try? context.fetch(newest).first { !$0.note && $0.completedAt == nil }
+    }
+    private func show(_ message: String) {
         UIAccessibility.post(notification: .announcement, argument: message)
         withAnimation(reduceMotion ? nil : .orbitFold) { receipt = message }
         Task {
@@ -315,7 +354,7 @@ struct InlineCapture: View {
     private func saveNote() {
         guard !saving else { return }
         NotificationCenter.default.post(name: Notification.Name("orbitCaptureSubmitted"), object: nil)
-        do { try QuickAddSaver.saveNote(text, title: noteTitle, in: context); text = ""; noteTitle = ""; focused = !CaptureSettings.returnCloses }
+        do { try QuickAddSaver.saveNote(text, title: noteTitle, in: context); text = ""; noteTitle = ""; focused = !CaptureSettings.returnCloses; show("Saved to Notes") }
         catch { context.rollback(); self.error = error.localizedDescription }
     }
 }

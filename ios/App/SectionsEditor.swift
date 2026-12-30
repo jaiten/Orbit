@@ -14,6 +14,8 @@ struct ListsView: View {
     @FocusState private var naming: Bool
     @State private var error: String?
     @State private var pendingDelete: TaskList?
+    /// Names being edited, by list, until Return, the tick or Done saves them.
+    @State private var renames: [UUID: String] = [:]
     private var editable: [TaskList] { lists.filter { categoryMode ? $0.isTaskCategory : $0.isNoteSection } }
     var body: some View {
         NavigationStack {
@@ -23,7 +25,7 @@ struct ListsView: View {
                         if list.id == TodayRules.somedayID {
                             Label("Someday", systemImage: "moon.zzz").frame(minHeight: 44).deleteDisabled(true)
                         } else {
-                            ListNameRow(list: list, categoryMode: categoryMode, taken: { taken($0, except: list.id) }).frame(minHeight: 44)
+                            ListNameRow(list: list, categoryMode: categoryMode, name: Binding(get: { renames[list.id] ?? list.name }, set: { renames[list.id] = $0 }), save: { saveName(list) }).frame(minHeight: 44)
                         }
                     }
                         .onMove(perform: moveLists)
@@ -32,8 +34,8 @@ struct ListsView: View {
                 Section {
                     HStack(spacing: 12) {
                         TextField(categoryMode ? "New category name" : "New section name", text: $name)
-                            .focused($naming).accessibilityIdentifier("new-list-name").onSubmit(addGroup)
-                        Button(action: addGroup) { Image(systemName: "plus").font(.body.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                            .focused($naming).accessibilityIdentifier("new-list-name").onSubmit { addGroup() }
+                        Button { addGroup() } label: { Image(systemName: "plus").font(.body.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }
                             .buttonStyle(.plain).foregroundStyle(.white).background(accent.fill, in: Circle())
                             .accessibilityLabel(categoryMode ? "Add category" : "Add Section")
                             .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -55,7 +57,7 @@ struct ListsView: View {
                 .scrollDismissesKeyboard(.interactively)
                 .onAppear { if categoryMode { do { try TodayRules.ensureSomeday(context); try Mutations.save(context, undoable: false) } catch { self.error = error.localizedDescription } } }.tint(accent.fill).navigationTitle(categoryMode ? "Categories" : "Edit Sections")
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Done", action: finish) }
                     // Right above the keyboard, for the new-name field and any name being edited.
                     ToolbarItemGroup(placement: .keyboard) {
                         Spacer()
@@ -84,14 +86,35 @@ struct ListsView: View {
         name.caseInsensitiveCompare("Someday") == .orderedSame
             || editable.contains { $0.id != id && $0.name.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame }
     }
-    private func addGroup() {
+    /// Done keeps whatever was typed: a changed name, or a new one not added yet.
+    private func finish() {
+        for list in editable where renames[list.id] != nil { guard saveName(list) else { return } }
+        if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { guard addGroup() else { return } }
+        dismiss()
+    }
+    @discardableResult private func saveName(_ list: TaskList) -> Bool {
+        let trimmed = (renames[list.id] ?? list.name).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != list.name else { renames[list.id] = nil; return true }
+        if taken(trimmed, except: list.id) {
+            error = "There is already a \(categoryMode ? "category" : "section") called \(trimmed)."
+            return false
+        }
+        list.name = trimmed; list.updatedAt = .now
+        do { try Mutations.save(context); renames[list.id] = nil; return true }
+        catch { self.error = error.localizedDescription; return false }
+    }
+    @discardableResult private func addGroup() -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        if taken(trimmed, except: nil) { error = ListNameRow.takenMessage(trimmed, categoryMode: categoryMode); return }
+        guard !trimmed.isEmpty else { return false }
+        if taken(trimmed, except: nil) {
+            error = "There is already a \(categoryMode ? "category" : "section") called \(trimmed)."
+            return false
+        }
         let list = TaskList(name: trimmed, sortOrder: (editable.map(\.sortOrder).max() ?? -1) + 1, kind: categoryMode ? "tasks" : "notes")
         if !categoryMode && lockNew { list.locked = true }
         context.insert(list)
-        do { try Mutations.save(context); name = ""; lockNew = false } catch { context.rollback(); self.error = error.localizedDescription }
+        do { try Mutations.save(context); name = ""; lockNew = false; return true }
+        catch { context.rollback(); self.error = error.localizedDescription; return false }
     }
     private func moveLists(from source: IndexSet, to destination: Int) {
         var ordered = editable
@@ -102,32 +125,18 @@ struct ListsView: View {
 }
 
 struct ListNameRow: View {
-    @Environment(\.orbitAccent) private var accent
-    @Environment(\.modelContext) private var context
     let list: TaskList
     var categoryMode = false
-    var taken: (String) -> Bool = { _ in false }
-    static func takenMessage(_ name: String, categoryMode: Bool) -> String {
-        "There is already a \(categoryMode ? "category" : "section") called \(name)."
-    }
-    @State private var name = ""
-    @FocusState private var naming: Bool
-    @State private var error: String?
+    @Binding var name: String
+    let save: () -> Void
     var body: some View {
         HStack {
             Circle().fill(DayTheme.color(list.color)).frame(width: 10, height: 10)
-            TextField(categoryMode ? "Category name" : "Section name", text: $name).onSubmit(saveName)
+            TextField(categoryMode ? "Category name" : "Section name", text: $name).onSubmit(save)
             if name != list.name {
-                Button(action: saveName) { Image(systemName: "checkmark.circle") }
+                Button(action: save) { Image(systemName: "checkmark.circle") }
                     .accessibilityLabel(categoryMode ? "Save category name" : "Save section name")
             }
-        }.onAppear { name = list.name }.modifier(MutationErrorModifier(error: $error))
-    }
-    private func saveName() {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { name = list.name; return }
-        if taken(trimmed) { error = Self.takenMessage(trimmed, categoryMode: categoryMode); return }
-        list.name = trimmed; list.updatedAt = .now
-        do { try Mutations.save(context) } catch { self.error = error.localizedDescription }
+        }
     }
 }

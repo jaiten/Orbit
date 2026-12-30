@@ -108,11 +108,12 @@ struct AgendaView: View {
         // Counters have no schedule to summarise.
         let regular = habits.filter { !$0.isCounter }
         if !regular.isEmpty {
+            let counts = PlannerLogic.countsByHabit(logs)
             VStack(alignment: .leading, spacing: CGFloat(DesignTokens.spaceS)) {
                 SectionLabel(title: "Habits", note: scope == .all ? "Since added" : scope.title)
                 VStack(spacing: rowSpacing) {
                     ForEach(regular) { habit in
-                        let summary = self.summary(habit)
+                        let summary = self.summary(habit, counts: counts[habit.id] ?? [:])
                         Button { editHabit(habit) } label: { HabitSummaryRow(habit: habit, done: summary.done, due: summary.due) }
                             .buttonStyle(OrbitPress())
                     }
@@ -141,7 +142,7 @@ struct AgendaView: View {
     }
 
     /// Scheduled days in the period, up to today and not before the habit existed, and how many were checked.
-    private func summary(_ habit: Habit) -> (done: Int, due: Int) {
+    private func summary(_ habit: Habit, counts: [String: Int]) -> (done: Int, due: Int) {
         let created = PlannerLogic.plannerDay(habit.createdAt)
         var keys: [String]
         if scope == .all {
@@ -151,7 +152,6 @@ struct AgendaView: View {
         } else {
             keys = dayKeys.filter { $0 <= today && $0 >= created }
         }
-        let counts = PlannerLogic.counts(habit, logs: logs)
         let scheduled = keys.filter { HabitRules.scheduledOn(rule: habit.frequencyRule, day: $0) }
         let done = scheduled.filter { HabitRules.checked(rule: habit.frequencyRule, target: habit.target, counts: counts, day: $0) }.count
         return (done, scheduled.count)
@@ -375,46 +375,5 @@ struct TasksView: View {
                 }
             }.animation(reduceMotion ? nil : .orbitFold, value: items.map(\.id))
         }
-    }
-}
-
-/// A category on the Tasks board: tinted in its colour, a ring for how much of it is done, its name and what
-/// is left. Tapping it shows only that category below; the selected tile is outlined.
-struct CategoryTile: View {
-    let name: String
-    let open: Int
-    let done: Int
-    let total: Int
-    let color: Color
-    let selected: Bool
-    let action: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var share: Double { total == 0 ? 0 : Double(done) / Double(total) }
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                ZStack {
-                    Circle().stroke(color.opacity(0.2), lineWidth: 3.5)
-                    if share > 0 {
-                        Circle().trim(from: 0, to: share).stroke(color, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                    }
-                }.frame(width: 34, height: 34).animation(reduceMotion ? nil : .orbit, value: share)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
-                    Text(open == 0 ? (total == 0 ? "Empty" : "All done") : "\(open) open").font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-            .padding(14).frame(maxWidth: .infinity, minHeight: 116, alignment: .topLeading)
-            .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .background(Color.orbitSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(selected ? color : Color.primary.opacity(0.06), lineWidth: selected ? 2 : 1))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
-        .buttonStyle(OrbitPress())
-        .accessibilityLabel(name)
-        .accessibilityValue("\(done) of \(total) done, \(open) open")
-        .accessibilityHint(selected ? "Shows every category again" : "Shows only this category")
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

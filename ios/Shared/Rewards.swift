@@ -25,9 +25,10 @@ enum Rewards {
     /// until today is over, so before today's check-in it runs to yesterday. Same as Windows (OrbitRewards.habitStreak).
     @MainActor static func habitStreak(_ habits: [Habit], logs: [HabitLog]) -> Int {
         let today = PlannerLogic.today, yesterday = HabitRules.addDays(today, -1), weekStart = HabitRules.weekStart()
+        let all = PlannerLogic.countsByHabit(logs)
         var best = 0
         for habit in habits where HabitRules.period(habit.frequencyRule) == nil {
-            let counts = PlannerLogic.counts(habit, logs: logs)
+            let counts = all[habit.id] ?? [:]
             for day in [today, yesterday] {
                 best = max(best, HabitRules.streak(rule: habit.frequencyRule, target: habit.target, counts: counts, day: day, weekStart: weekStart))
             }

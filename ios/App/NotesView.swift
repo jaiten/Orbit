@@ -459,6 +459,8 @@ struct NoteEditor: View {
     @Query(sort: \TaskList.sortOrder) private var lists: [TaskList]
     @State var note: PlannerTask?
     var sectionID: UUID? = nil
+    /// The title and text as last loaded or saved here, to tell typing from a change made elsewhere.
+    @State private var base: (title: String, text: String)?
     @State private var title = ""
     @State private var text = ""
     @State private var section: UUID?
@@ -550,6 +552,7 @@ struct NoteEditor: View {
         }
         .onAppear(perform: load)
         .onDisappear { save() }
+        .onChange(of: note?.updatedAt) { _, _ in takeNewer() }
         .onChange(of: phase) { _, value in if value != .active { save() } }
         .onChange(of: section) { old, new in
             guard loaded else { return }
@@ -593,16 +596,29 @@ struct NoteEditor: View {
         }.frame(minHeight: 36)
     }
 
+    /// The note changed underneath the editor (sync, or another window). With nothing typed here since the last save
+    /// the newer text shows; otherwise what is being typed is kept and saved over it.
+    private func takeNewer() {
+        guard loaded, let note, let base, note.title != base.title || note.notes != base.text else { return }
+        guard title == base.title, text == base.text else { return }
+        loaded = false
+        title = note.title; text = note.notes; section = note.listID; photos = note.photos; icon = NoteIcons.symbol(note.noteIcon)
+        self.base = (note.title, note.notes)
+        Task { await Task.yield(); loaded = true }
+    }
     private func load() {
         guard !loaded else { return }
         if let note { displayedEdited = note.updatedAt; title = note.title; text = note.notes; section = note.listID; photos = note.photos; icon = NoteIcons.symbol(note.noteIcon) }
         else { section = sectionID; Task { try? await Task.sleep(for: .milliseconds(250)); focus = .title } }
+        base = (title, text)
         loaded = true
     }
 
     /// Creates the page on first content; afterwards writes only real changes.
     private func save() {
+        takeNewer()
         guard loaded else { return }
+        defer { if let note { base = (note.title, note.notes) } }
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let savedIcon = icon == NoteIcons.defaultSymbol ? nil : icon

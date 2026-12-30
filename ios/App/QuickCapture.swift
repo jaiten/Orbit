@@ -17,7 +17,8 @@ struct QuickCapture: View {
     var fromList = false
     var initialText = ""
     var habitsOnly = false
-    var onSaved: () -> Void = {}
+    /// What was saved; nil for a note.
+    var onSaved: (QuickAddResult?) -> Void = { _ in }
     @State private var text = ""
     @State private var scheduled = true
     @State private var editedTime = false
@@ -101,7 +102,8 @@ struct QuickCapture: View {
                     }
                     .pickerStyle(.menu)
                     }
-                    Text("Return adds this item and starts another; Return on an empty line closes the keyboard. Long text becomes a note.")
+                    Text(CaptureSettings.returnCloses ? "Return adds this item. Long text becomes a note."
+                         : "Return adds this item and starts another; Return on an empty line closes the keyboard. Long text becomes a note.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Text("You can also type a day: “Call dentist tomorrow at 9am”.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -125,6 +127,8 @@ struct QuickCapture: View {
                     NotificationCenter.default.post(name: Notification.Name("orbitCaptureSubmitted"), object: nil); text = initialText; selectedDay = QuickAdd.captureDay(initialDate: initialDate); scheduled = !fromList || initialDate != nil; selectedListID = listID;
                     let parsed = QuickAdd.parse(initialText)
                     hasTime = parsed.time != nil
+                    // "gym tomorrow": the day below agrees with the text.
+                    if let typed = QuickAdd.parse(initialText, defaultDay: .undated).date.flatMap({ QuickAdd.start(of: $0, time: nil) }) { selectedDay = typed; scheduled = true }
                     if let minutes = parsed.time { time = Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now) ?? .now }
                     focused = true; Task { await Task.yield(); ready = true; editedTime = false } }.modifier(MutationErrorModifier(error: $error))
         }
@@ -138,7 +142,7 @@ struct QuickCapture: View {
         if isNote {
             do {
                 try QuickAddSaver.saveNote(text, listID: selectedListID, in: context)
-                onSaved(); addedCount += 1
+                onSaved(nil); addedCount += 1
                 if keepAdding { text = ""; focused = true } else { dismiss() }
             } catch { context.rollback(); self.error = error.localizedDescription }
             return
@@ -156,7 +160,7 @@ struct QuickCapture: View {
                 if result.time != nil { _ = await NotificationScheduler.shared.requestIfUndecided() }
                 try? await refreshReminders(context)
             }
-            onSaved()
+            onSaved(result)
             addedCount += 1
             if keepAdding {
                 text = ""

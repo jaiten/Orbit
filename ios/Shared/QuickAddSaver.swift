@@ -10,6 +10,13 @@ import SwiftData
     @discardableResult
     static func save(_ result: QuickAddResult, listID: UUID? = nil, notes: String = "", in context: ModelContext) throws -> String {
         guard !result.title.isEmpty else { throw CocoaError(.validationMissingMandatoryProperty) }
+        var result = result
+        if result.kind == .habit, !notes.isEmpty {
+            // A habit has nowhere to keep a shared link, so it becomes a repeating task instead.
+            result.repeats = ["WEEKLY": "weekly", "MONTHLY": "monthly", "WEEKDAYS": "weekdays"][result.schedule ?? ""] ?? "daily"
+            result.kind = .task; result.schedule = nil
+            result.date = result.date ?? PlannerLogic.today
+        }
         if result.kind == .habit {
             // Anything that repeats is a habit; a time becomes its reminder.
             let habit = Habit(title: result.title, frequencyRule: result.schedule ?? "DAILY", color: try nextHabitColor(in: context))

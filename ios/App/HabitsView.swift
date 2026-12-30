@@ -81,14 +81,16 @@ struct HabitHistoryIndex: View {
     @Query(sort: \Habit.createdAt) private var habits: [Habit]
     @Query private var logs: [HabitLog]
     var body: some View {
+        let all = PlannerLogic.countsByHabit(logs)
         ScrollView {
             VStack(alignment: .leading, spacing: CGFloat(DesignTokens.spaceM)) {
                 Text("Your week and the last 12 weeks. Open a habit for its check-ins.").font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 4)
                 ForEach(habits) { habit in
+                    let counts = all[habit.id] ?? [:]
                     VStack(alignment: .leading, spacing: 10) {
-                        historyHeading(habit)
-                        if habit.isCounter { CounterHistory(habit: habit, counts: PlannerLogic.counts(habit, logs: logs)) }
-                        else { HabitHistoryCharts(habit: habit, logs: logs) }
+                        historyHeading(habit, counts: counts)
+                        if habit.isCounter { CounterHistory(habit: habit, counts: counts) }
+                        else { HabitHistoryCharts(habit: habit, counts: counts) }
                         NavigationLink { HabitHistoryDetail(habit: habit) } label: {
                             HStack { Text("Full history"); Spacer(); Image(systemName: "chevron.right").font(.caption.weight(.semibold)) }
                                 .font(.footnote).foregroundStyle(.secondary)
@@ -99,8 +101,8 @@ struct HabitHistoryIndex: View {
                 .frame(maxWidth: 760).frame(maxWidth: .infinity)
         }.background(DayTheme.canvas(scheme)).navigationTitle("History").navigationBarTitleDisplayMode(.inline)
     }
-    @ViewBuilder private func historyHeading(_ habit: Habit) -> some View {
-        let count = habit.isCounter ? "Counter" : "\(PlannerLogic.checkedDays(habit, logs: logs, ending: PlannerLogic.todayDate)) of the last 7 days"
+    @ViewBuilder private func historyHeading(_ habit: Habit, counts: [String: Int]) -> some View {
+        let count = habit.isCounter ? "Counter" : "\(PlannerLogic.checkedDays(habit, counts: counts, ending: PlannerLogic.todayDate)) of the last 7 days"
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 6) {
                 Label { Text(habit.title).font(.body.weight(.semibold)) } icon: {
@@ -135,13 +137,13 @@ struct HabitHistoryDetail: View {
                     } else {
                         Eyebrow(text: "\(PlannerLogic.checkedDays(habit, logs: logs, ending: PlannerLogic.todayDate)) of the last 7 days")
                         Text("Tap any of the last seven days to add or remove a check-in.").font(.footnote).foregroundStyle(.secondary)
-                        HabitHistoryCharts(habit: habit, logs: logs)
+                        HabitHistoryCharts(habit: habit, counts: PlannerLogic.counts(habit, logs: logs))
                     }
                 }.orbitCard()
                 VStack(alignment: .leading, spacing: 0) {
                     LabeledContent("Repeats", value: HabitRules.label(habit.frequencyRule)).padding(.vertical, 12)
                     Divider().overlay(Color.orbitLine)
-                    LabeledContent("Check-ins", value: "\(logs.filter { $0.habitID == habit.id }.reduce(0) { $0 + $1.count })").padding(.vertical, 12)
+                    LabeledContent("Check-ins", value: "\(logs.filter { $0.habitID == habit.id }.reduce(0) { $0 + max(0, $1.count) })").padding(.vertical, 12)
                 }.padding(.horizontal, 18).orbitSurface(radius: CGFloat(DesignTokens.radiusCard))
                 VStack(alignment: .leading, spacing: CGFloat(DesignTokens.spaceS)) {
                     SectionLabel(title: "Recent days")
@@ -150,7 +152,7 @@ struct HabitHistoryDetail: View {
                         VStack(spacing: 0) {
                             ForEach(Array(recent.enumerated()), id: \.element.id) { index, log in
                                 if index > 0 { Divider().overlay(Color.orbitLine) }
-                                LabeledContent(log.dayKey, value: "\(log.count) check-in\(log.count == 1 ? "" : "s")").monospacedDigit().padding(.vertical, 11)
+                                LabeledContent(CalendarShare.day(log.dayKey)?.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year()) ?? log.dayKey, value: "\(log.count) check-in\(log.count == 1 ? "" : "s")").monospacedDigit().padding(.vertical, 11)
                             }
                         }.padding(.horizontal, 18).orbitSurface(radius: CGFloat(DesignTokens.radiusCard))
                     }
@@ -166,17 +168,16 @@ struct HabitHistoryDetail: View {
 struct HabitHistoryCharts: View {
     @Environment(\.modelContext) private var context
     let habit: Habit
-    let logs: [HabitLog]
+    let counts: [String: Int]
     @State private var error: String?
     @State private var feedback = 0
     var body: some View {
         let color = DayTheme.color(habit.color)
         let week = (-6...0).map { Calendar.current.date(byAdding: .day, value: $0, to: PlannerLogic.todayDate)! }
-        let counts = PlannerLogic.counts(habit, logs: logs)
         let target = PlannerLogic.dailyTarget(habit)
         let today = PlannerLogic.today
         VStack(alignment: .leading, spacing: CGFloat(DesignTokens.spaceL)) {
-            WeekSegments(done: week.map { PlannerLogic.checkedToday(habit, logs: logs, at: $0) }, days: week, color: color,
+            WeekSegments(done: week.map { PlannerLogic.checkedToday(habit, counts: counts, at: $0) }, days: week, color: color,
                          scheduled: week.map { HabitRules.scheduledOn(rule: habit.frequencyRule, day: PlannerLogic.dayKey($0)) },
                          available: week.map { PlannerLogic.dayKey($0) >= PlannerLogic.plannerDay(habit.createdAt) },
                          progress: target > 1 ? (counts, target) : nil,
@@ -198,7 +199,7 @@ struct HabitHistoryCharts: View {
     }
     private func toggle(_ day: Date) {
         do {
-            if PlannerLogic.checkedToday(habit, logs: logs, at: day) { try Mutations.undoLog(habit, at: day, in: context) }
+            if PlannerLogic.checkedToday(habit, counts: counts, at: day) { try Mutations.undoLog(habit, at: day, in: context) }
             else { try Mutations.log(habit, at: day, in: context) }
             feedback += 1
             Task { do { try await refreshReminders(context) } catch { self.error = error.localizedDescription } }
@@ -213,6 +214,7 @@ struct HabitEditor: View {
     var habit: Habit?
     /// What a new item opens as: "habit", "counter" or "avoid" (from the Habits page's + menu).
     var startsAs = "habit"
+    @State private var saved = false
     /// A habit repeats towards a target; a counter just adds one on every tap.
     @State private var counter = false
     /// Something to stay away from: ticked off each night, with a slip marked when it happens (HabitRules.avoid).
@@ -347,6 +349,8 @@ struct HabitEditor: View {
     private func time(_ minutes: Int) -> Date { Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now)! }
     private func minutes(_ date: Date) -> Int { Calendar.current.component(.hour, from: date) * 60 + Calendar.current.component(.minute, from: date) }
     private func save() {
+        // A second tap while the sheet closes would add the habit again.
+        guard !saved else { return }
         let item = habit ?? Habit(title: title)
         if habit == nil { context.insert(item) }
         let newTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -361,11 +365,10 @@ struct HabitEditor: View {
         item.goal = counter && hasGoal ? goal : nil; item.goalKind = counter && hasGoal && goalAtMost ? "atMost" : nil
         item.reminderMinutes = reminderEnabled && !counter && !avoid ? minutes(reminder) : nil
         item.nudgeMinutes = nudgeEnabled && !counter && !avoid ? minutes(nudge) : nil; item.updatedAt = .now
-        do { try Mutations.save(context); finish() } catch { self.error = error.localizedDescription }
+        do { try Mutations.save(context); saved = true; finish() } catch { self.error = error.localizedDescription }
     }
     private func finish() {
-        Task { do { try await refreshReminders(context); dismiss() }
-            catch { self.error = "Habit saved, but reminders could not update: \(error.localizedDescription)" }
-        }
+        dismiss()
+        Task { try? await refreshReminders(context) }
     }
 }

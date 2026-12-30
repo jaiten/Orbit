@@ -139,6 +139,44 @@ final class ChecklistUITests: XCTestCase {
         tasks.name = "Category dropdown on Tasks"; tasks.lifetime = .keepAlways; add(tasks)
     }
 
+    /// Things the December 2026 audit found: a category's typed name lost on Done, a double-tapped Save adding a
+    /// habit twice, no way to edit what was just added, and the task's day hidden in its editor.
+    func testEditsAreKeptAndTheLastTaskCanBeEdited() {
+        continueAfterFailure = false
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        let input = app.textViews["inline-task-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 15))
+        input.tap(); input.typeText("Pay rent tomorrow 9am\n")
+        let edit = app.buttons["edit-last-added"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        let bar = XCTAttachment(screenshot: app.screenshot()); bar.name = "Edit in the bar"; bar.lifetime = .keepAlways; add(bar)
+        edit.tap()
+        XCTAssertTrue(app.navigationBars["Edit Task"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1.5), "An existing task opens without the keyboard over it")
+        let day = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Date & Time' AND (label CONTAINS '9:00' OR value CONTAINS '9:00')")).firstMatch
+        for _ in 0..<4 where !day.exists { app.swipeUp() }
+        XCTAssertTrue(day.waitForExistence(timeout: 5), "The planned day shows without opening the row")
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "Editor with its day"; shot.lifetime = .keepAlways; add(shot)
+        app.navigationBars.buttons["Cancel"].tap()
+
+        // A new category, then a new name for it, each kept by Done alone.
+        selectTab("Tasks", in: app)
+        let categories = app.buttons["Categories"]
+        XCTAssertTrue(categories.waitForExistence(timeout: 5)); categories.tap()
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5)); name.tap(); name.typeText("Garden")
+        app.navigationBars.buttons["Done"].tap()
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Garden"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Add to Garden"].exists)
+        categories.tap()
+        let row = app.textFields.matching(NSPredicate(format: "value == 'Garden'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5)); row.tap(); row.typeText(" shed")
+        app.navigationBars.buttons["Done"].tap()
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+        let renamed = app.buttons.matching(NSPredicate(format: "identifier == 'category-group' AND label CONTAINS 'shed'")).firstMatch
+        XCTAssertTrue(renamed.waitForExistence(timeout: 5))
+    }
     func testCategoryPlusAddsTasksAndReturnClosesQuickAdd() {
         continueAfterFailure = false
         let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
@@ -381,7 +419,7 @@ final class ChecklistUITests: XCTestCase {
         input.typeText("\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(identifier: "Complete Buy coffee").count, 1)
-        XCTAssertTrue(app.buttons["Dictate task"].exists)
+        XCTAssertTrue(app.buttons["Speak tasks"].exists)
     }
 
     func testLongCaptureBecomesANote() {

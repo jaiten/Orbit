@@ -117,8 +117,10 @@ struct DayProvider: TimelineProvider {
                 WidgetItem(id: $0.id.uuidString, title: $0.title,
                     subtitle: PlannerLogic.detail($0, logs: logs, at: PlannerLogic.todayDate), habit: true, date: nil)
             }
-            return DayEntry(date: .now, items: taskItems + habitItems, completedHabits: habits.count - habitItems.count,
-                totalHabits: habits.count, doneToday: (PlannerPreferences.includesTasks ? planned.filter { $0.completedAt != nil }.count : 0) + habits.count - habitItems.count,
+            // Ticked, as the app counts it: an avoid habit isn't kept until its day is ticked.
+            let habitsDone = habits.filter { PlannerLogic.checkedToday($0, logs: logs, at: PlannerLogic.todayDate) }.count
+            return DayEntry(date: .now, items: taskItems + habitItems, completedHabits: habitsDone,
+                totalHabits: habits.count, doneToday: (PlannerPreferences.includesTasks ? planned.filter { $0.completedAt != nil }.count : 0) + habitsDone,
                 totalToday: (PlannerPreferences.includesTasks ? planned.count : 0) + habits.count, consistency: PlannerLogic.consistencySeries(habits: gridHabits, logs: logs, ending: PlannerLogic.todayDate, days: DayEntry.gridDays, tasks: allTasks, includeTasks: gridHabitIDs == nil && PlannerPreferences.includesTasks),
                 grids: gridHabits.prefix(3).map { habit in
                     HabitGrid(id: habit.id.uuidString, title: habit.title, color: habit.color,

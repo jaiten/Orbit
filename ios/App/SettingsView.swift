@@ -396,7 +396,7 @@ struct CaptureRulesView: View {
             words = CaptureRules.progressWords.joined(separator: ", ")
             shortcuts = CaptureRules.lines(CaptureRules.shortcuts)
         }
-        .onDisappear(perform: saveWords)
+        .onDisappear { saveWords(); keepRules() }
         .confirmationDialog(alreadyTaggedQuestion, isPresented: $askingAboutTagged, titleVisibility: .visible) {
             Button("Let the Rules Show Them") { moveTaggedToSomeday() }
             Button("Leave Them on Their Days", role: .cancel) { dismiss() }
@@ -416,6 +416,23 @@ struct CaptureRulesView: View {
         dismiss()
     }
 
+    /// Going back keeps changed rules, as the rest of this page does. One left unfinished stays as it was.
+    private func keepRules() {
+        let old = SomedayRules.rules
+        let values = rules.compactMap { rule -> SomedayRules.Rule? in
+            let tidy = tidied(rule)
+            return tidy.valid ? tidy : old.first { $0.id == rule.id }
+        }
+        guard values != old else { return }
+        do { try SomedayRules.save(values); try Mutations.save(context, undoable: false) } catch { self.error = error.localizedDescription }
+    }
+    private func tidied(_ rule: SomedayRules.Rule) -> SomedayRules.Rule {
+        var value = rule
+        value.tag = value.tag.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if value.tag.hasPrefix("@") { value.tag.removeFirst() }
+        return value
+    }
+
     private func saveWords() {
         let parsedShortcuts = CaptureRules.parseShortcuts(shortcuts)
         if parsedShortcuts != CaptureRules.shortcuts {
@@ -432,12 +449,7 @@ struct CaptureRulesView: View {
     private var shownCalendars: [String] { Array(Set(bridge.calendars.filter(bridge.isShown).map(\.title) + bridge.sharedVisible.calendars.map(\.title))).sorted() }
     private func saveRules() {
         saveWords()
-        let values = rules.map { rule in
-            var value = rule
-            value.tag = value.tag.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if value.tag.hasPrefix("@") { value.tag.removeFirst() }
-            return value
-        }
+        let values = rules.map(tidied)
         guard values.allSatisfy(\.valid) else { error = "Give each rule a tag (letters and numbers) and an event or dates."; return }
         let old = SomedayRules.rules
         let previousTimestamp = SomedayRules.updatedAt

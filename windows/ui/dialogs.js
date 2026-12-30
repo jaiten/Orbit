@@ -391,7 +391,10 @@ function taskFromForm(t, day, due) {
       }))
       .filter((step) => step.title),
     reminders: [...$("#task-reminders").querySelectorAll("input")].map((input) =>
-      input.value === input.dataset.originalValue ? Number(input.dataset.original) : new Date(input.value).getTime(),
+      // Untouched reminders keep their distance from the time when the task moves.
+      input.value === input.dataset.originalValue
+        ? Number(input.dataset.original) + (due && t.dueDate ? due - t.dueDate : 0)
+        : new Date(input.value).getTime(),
     ),
     updatedAt: Date.now(),
   };
