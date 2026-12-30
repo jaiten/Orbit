@@ -447,6 +447,8 @@ function refocusCapture(field) {
   // A draft typed while the save was finishing keeps its focus.
   if (!field.value && document.activeElement === field) field.blur();
 }
+/** The overlap warning on screen and the text it is about, so a redraw of the page (a sync) keeps it. */
+let overlapWarning = null;
 function bindInlineCapture() {
   const form = $("#inline-add-form");
   if (!form) return;
@@ -455,7 +457,9 @@ function bindInlineCapture() {
   let allowOverlap = false;
   const preview = () => {
     allowOverlap = false;
-    $("#inline-overlap").hidden = true;
+    if (overlapWarning?.draft !== input.value) overlapWarning = null;
+    $("#inline-overlap").hidden = !overlapWarning;
+    $("#inline-overlap-text").textContent = overlapWarning?.text || "";
     inlineDraft = input.value;
     const parsed = parseCapture(inlineDraft, quickAddContext().defaultDate);
     const section = quickAddContext().listID;
@@ -625,13 +629,17 @@ function bindInlineCapture() {
           task.dueDate < end,
       );
       // Return again (with nothing changed) adds it anyway; editing the text hides the warning.
-      if (overlaps.length && $("#inline-overlap").hidden) {
+      if (overlaps.length && !overlapWarning) {
+        overlapWarning = {
+          draft: input.value,
+          text: "Overlaps: " + overlaps.map((task) => task.title).join(", ") + ". Press Enter again to add it.",
+        };
         $("#inline-overlap").hidden = false;
-        $("#inline-overlap-text").textContent =
-          "Overlaps: " + overlaps.map((task) => task.title).join(", ") + ". Press Enter again to add it.";
+        $("#inline-overlap-text").textContent = overlapWarning.text;
         return;
       }
     }
+    overlapWarning = null;
     form.querySelector('button[type="submit"]').disabled = true;
     if (records.task && capturePhotos.length) records.task.photos = takeCapturePhotos();
     void action(async () => {

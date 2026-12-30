@@ -1,4 +1,4 @@
-/* global load, newTask, today, rows, OrbitHabits, showNotice, taskDate */
+/* global load, render, newTask, today, rows, OrbitHabits, showNotice, taskDate */
 // Interactions the December 2026 audit found broken or clumsy, each done as a person would do it.
 const { _electron: electron } = require("playwright");
 const assert = require("node:assert/strict");
@@ -124,6 +124,9 @@ const path = require("node:path");
     await field.fill("Clash tonight 11pm");
     await field.press("Enter");
     await p.locator("#inline-overlap").waitFor();
+    // The page redrawing (a sync arriving) leaves the warning up.
+    await p.evaluate(() => render());
+    assert.equal(await p.locator("#inline-overlap").isVisible(), true);
     assert.equal(await p.evaluate(() => rows("tasks").some((t) => t.title === "Clash")), false);
     await field.press("Enter");
     await until(() => rows("tasks").some((t) => t.title === "Clash"));
