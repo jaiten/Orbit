@@ -365,7 +365,7 @@ const path = require("node:path");
       await saveTasks([
         {
           id: "22222222-0000-4000-8000-000000000009",
-          title: "Christmas shopping",
+          title: "Gravity",
           localDate: today(),
           sortOrder: 1,
           subtasks: [
@@ -377,11 +377,11 @@ const path = require("node:path");
       ]);
       await load(true);
     });
-    const shopping = p.locator(".today-group[data-merged-group]", { hasText: "Christmas shopping" });
+    const shopping = p.locator(".today-group[data-merged-group]", { hasText: "Gravity" });
     await shopping.locator("summary", { hasText: "1 of 2 done" }).waitFor();
     await shopping.getByRole("checkbox", { name: "Complete Dad", exact: true }).click();
     await p.waitForFunction(() => !!rows("tasks").find((t) => t.title === "Dad")?.completedAt);
-    assert.equal(await p.evaluate(() => rows("tasks").some((t) => t.title === "Christmas shopping")), false);
+    assert.equal(await p.evaluate(() => rows("tasks").some((t) => t.title === "Gravity")), false);
 
     // 10. Today's Sort dropdown groups the open tasks; By time brings back the usual cards.
     await p.evaluate(async () => {
@@ -496,7 +496,11 @@ const path = require("node:path");
     });
     await chores.locator("summary", { hasText: "1 of 2 done, 1 in progress" }).waitFor();
     assert.equal(await chores.locator(".group-ring-fill").getAttribute("stroke-dasharray"), "75 100");
-    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("openTaskGroups")).length), 1);
+    const remembered = await p.evaluate(() => {
+      const id = rows("lists").find((l) => l.name === "Chores").id;
+      return JSON.parse(localStorage.getItem("openTaskGroups")).includes(id);
+    });
+    assert.equal(remembered, true);
     // The Tasks page shows it as a category column, like any other.
     await p.locator('[data-page="tasks"]').click();
     const tasksGroup = p.locator("#content .list-section", { hasText: "Chores" });
