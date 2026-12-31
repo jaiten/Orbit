@@ -59,7 +59,7 @@ enum CategorySuggestion {
 
     /// The suggested category for a quick add, or nil when the text already chooses a list or Someday.
     static func suggest(for result: QuickAddResult, in context: ModelContext) -> TaskList? {
-        guard result.kind == .task, !result.someday, result.list == nil, !words(result.title).isEmpty,
+        guard result.kind == .task, !result.someday, result.list == nil, result.steps.isEmpty, !words(result.title).isEmpty,
               let lists = try? context.fetch(FetchDescriptor<TaskList>()) else { return nil }
         let categories = lists.filter(\.isUserCategory)
         guard !categories.isEmpty else { return nil }

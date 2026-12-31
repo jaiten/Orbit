@@ -454,7 +454,8 @@ import UIKit
         let context = ModelContext(container)
         let task = PlannerTask(title: "Read")
         task.notes = "Chapter two"; task.tags = ["personal"]
-        task.subtasks = [Subtask(title: "Choose a book")]
+        // Finished: one still to do would make the task a category (StepCategories).
+        task.subtasks = [Subtask(title: "Choose a book", completed: true)]
         let id = task.id
         context.insert(task); try Mutations.save(context)
         try Conversions.toHabit(task, in: context)

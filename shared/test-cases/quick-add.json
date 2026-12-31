@@ -528,6 +528,17 @@
       }
     },
     {
+      "input": "Shopping: milk, eggs #errands",
+      "expect": {
+        "kind": "task",
+        "title": "Shopping: milk, eggs",
+        "date": "2026-10-20",
+        "time": null,
+        "list": "errands",
+        "steps": []
+      }
+    },
+    {
       "input": "Read: chapter 3",
       "expect": {
         "kind": "task",

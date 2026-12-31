@@ -148,3 +148,60 @@ test("repeating tasks migrate to habits with the same ID and their completions a
     store.close();
   }
 });
+
+test("tasks with steps become categories (shared cases)", () => {
+  const { stepsToCategories } = require("../ui/conversions.js");
+  const { cases } = require("../../shared/test-cases/step-categories.json");
+  for (const { name, task, lists, expect } of cases) {
+    const changes = stepsToCategories([task], { lists, now: 9000 });
+    if (!expect) {
+      assert.deepEqual(changes, [], name);
+      continue;
+    }
+    const category =
+      changes.find((c) => c.key.startsWith("lists/"))?.payload || lists.find((l) => l.id === expect.category.id);
+    assert.deepEqual({ id: category.id, name: category.name }, expect.category, name);
+    const own = changes.find((c) => c.key === "tasks/" + task.id);
+    assert.equal(!own.deleted, expect.keepsTask, name);
+    if (expect.keepsTask) assert.deepEqual([own.payload.listID, own.payload.subtasks], [category.id, []], name);
+    const made = changes.filter((c) => c.key.startsWith("tasks/") && c !== own).map((c) => c.payload);
+    assert.ok(made.every((t) => t.listID === category.id));
+    assert.deepEqual(
+      made.map((t) => ({
+        id: t.id,
+        title: t.title,
+        day: t.localDate,
+        done: !!t.completedAt,
+        ...(t.repeat ? { repeat: t.repeat } : {}),
+      })),
+      expect.tasks,
+      name,
+    );
+  }
+});
+
+test("converting steps on two devices, or twice, makes no doubles", () => {
+  const { stepsToCategories } = require("../ui/conversions.js");
+  const { cases } = require("../../shared/test-cases/step-categories.json");
+  const { task } = cases[0];
+  const first = stepsToCategories([task], { now: 9000 });
+  // Another device, later, before the two have synced: the same new records.
+  const created = (changes) => changes.filter((c) => !c.deleted);
+  assert.deepEqual(created(stepsToCategories([task], { now: 9999 })), created(first));
+  // The new records arrived here before the old task's deletion did.
+  const arrived = created(first).filter((c) => c.key.startsWith("tasks/"));
+  const again = stepsToCategories([task], {
+    existing: [task, ...arrived.map((c) => c.payload)],
+    lists: [first[0].payload],
+    now: 9999,
+  });
+  assert.deepEqual(
+    again.map((c) => [c.key, c.deleted]),
+    [["tasks/" + task.id, true]],
+  );
+  // A step ID used by an earlier copy of a repeating task: the earlier one is left alone.
+  const earlier = { ...arrived[0].payload, listID: "elsewhere", completedAt: 1 };
+  const copy = stepsToCategories([task], { existing: [task, earlier], now: 9000 });
+  assert.ok(!copy.some((c) => c.key === "tasks/" + earlier.id));
+  assert.equal(created(copy).filter((c) => c.key.startsWith("tasks/")).length, 2);
+});

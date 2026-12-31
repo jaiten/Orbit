@@ -1,4 +1,5 @@
 (function (root) {
+  const repeats = typeof module === "object" ? require("./repeats.js") : root.OrbitRepeats;
   // Repeating tasks from earlier versions map onto habit schedules. Anything else becomes a one-off task.
   const SCHEDULE_FOR_RULE = {
     "FREQ=DAILY": "DAILY",
@@ -120,7 +121,98 @@
     return changes;
   }
 
-  const api = { convert, migrateRecurring, SCHEDULE_FOR_RULE };
+  const SOMEDAY = "00000000-0000-4000-8000-000000000001";
+  /** Whether an open task still has a step to do, so it is due to become a category (stepsToCategories). */
+  const hasOpenStep = (task) =>
+    !task.completedAt &&
+    !task.isNote &&
+    (task.subtasks || []).some((step) => step?.id && !step.completed && String(step.title || "").trim());
+
+  /**
+   * Steps are not a second kind of group: an open task with steps becomes a category of the same name, each
+   * step a task in it with the same day, due date and repeat. The task itself goes unless it holds something of
+   * its own (notes, photos, a time, reminders), when it stays in the category. @tags move from the name to each
+   * task, so their rules still apply. New IDs come from the records alone, so two devices doing this to the
+   * same task make the same records. Mirrors ios/Shared/StepCategories.swift; cases in
+   * shared/test-cases/step-categories.json.
+   */
+  function stepsToCategories(tasks, { existing = tasks, lists = [], now = Date.now() } = {}) {
+    const changes = [];
+    const known = new Map(existing.map((task) => [task.id, task]));
+    const categories = lists.filter((list) => list.id !== SOMEDAY && list.kind !== "notes");
+    for (const { _key, ...task } of tasks) {
+      if (!hasOpenStep(task)) continue;
+      const title = String(task.title || "").trim();
+      const tag = /(?<![\p{L}\p{N}_@'-])@[\p{L}\p{N}_'-]+/gu;
+      const tags = title.match(tag) || [];
+      const name = title.replace(tag, "").replace(/\s+/g, " ").trim() || title;
+      const stamp = task.updatedAt || now;
+      let category = categories.find((list) => list.name.toLowerCase() === name.toLowerCase());
+      if (!category) {
+        category = {
+          id: task.id,
+          name,
+          kind: "tasks",
+          color: "sage",
+          sortOrder: lists.length + changes.filter((change) => change.key.startsWith("lists/")).length,
+          updatedAt: stamp,
+        };
+        categories.push(category);
+        changes.push({ key: "lists/" + category.id, payload: category });
+      }
+      const day = task.hasTime && task.dueDate ? localKey(new Date(task.dueDate)) : task.localDate || null;
+      const steps = task.subtasks.filter((step) => step?.id && String(step.title || "").trim());
+      steps.forEach((step, index) => {
+        let id = String(step.id).toLowerCase();
+        const taken = known.get(id);
+        // Already made, by another device or an earlier pass.
+        if (taken && taken.listID === category.id && !taken.deleted) return;
+        // A repeating task's copies share their steps' IDs, so an earlier copy may have used this one.
+        if (taken) id = repeats.occurrenceID(id, String(task.id).toLowerCase());
+        if (known.has(id)) return;
+        // A repeating step is left to tick again: ticking it is what makes its next copy.
+        const done = !!step.completed && !task.repeat;
+        const made = {
+          id,
+          title: [String(step.title).trim(), ...tags].join(" "),
+          notes: "",
+          listID: category.id,
+          dueDate: null,
+          localDate: day,
+          hasTime: false,
+          durationMinutes: 60,
+          reminders: [],
+          recurrenceRule: "",
+          priority: task.priority || 0,
+          tags: [...(task.tags || [])],
+          subtasks: [],
+          completedAt: done ? stamp : null,
+          nextOccurrenceID: null,
+          sortOrder: (task.sortOrder || 0) + index,
+          createdAt: task.createdAt ?? null,
+          updatedAt: stamp,
+        };
+        for (const field of ["deadline", "remindDue", "repeat", "repeatEvery"])
+          if (task[field] !== undefined && task[field] !== null) made[field] = task[field];
+        known.set(id, made);
+        changes.push({ key: "tasks/" + id, payload: made });
+      });
+      const keeps =
+        String(task.notes || "").trim() ||
+        task.photos?.length ||
+        task.hasTime ||
+        task.reminders?.length ||
+        task.conversionData;
+      const key = _key || "tasks/" + task.id;
+      if (keeps)
+        changes.push({ key, payload: { ...task, title: name, listID: category.id, subtasks: [], updatedAt: now } });
+      // One that was never saved (quick add) has nothing to delete.
+      else if (known.has(task.id)) changes.push({ key, payload: task, deleted: true });
+    }
+    return changes;
+  }
+
+  const api = { convert, migrateRecurring, hasOpenStep, stepsToCategories, SCHEDULE_FOR_RULE };
   if (typeof module === "object") module.exports = api;
   else root.OrbitConversions = api;
 })(typeof window === "object" ? window : globalThis);

@@ -91,8 +91,6 @@ struct TileMove { let title: String; let action: () -> Void; var options: [TileM
 struct TileBadge { let text: String; let tint: Color }
 /// A one-tap button at the end of a row: a habit's minus (take one check-in off) or an avoid habit's slip.
 struct TileAccessory { let systemImage: String; let label: String; let action: () -> Void }
-/// One step of a task, drawn under it with a tick of its own.
-struct TileStep: Identifiable { let id: UUID; let title: String; let done: Bool; let toggle: () -> Void }
 
 /// Tasks and habits share the same controls: the check logs progress; the title opens details.
 /// Swipe left for Delete (all the way deletes), right for Edit; touch and hold for everything else.
@@ -127,8 +125,6 @@ struct CheckTile: View {
     /// @tags in the title that have a Someday rule: drawn as accent links that open the rule.
     var ruleTags: [String] = []
     var openRule: (String) -> Void = { _ in }
-    /// An open task's steps ("Christmas shopping": Mum, Dad, …), each ticked off on its own.
-    var steps: [TileStep] = []
     /// On a board tile: the last seven days, 0–1 each, drawn as bars at the foot.
     var weekLevels: [Double] = []
     /// On a board tile: the habit's streak ("5 days in a row"), shown as a flame chip from 2 up.
@@ -254,26 +250,6 @@ struct CheckTile: View {
                     HStack(spacing: 8) { moveButtons }
                     VStack(alignment: .leading, spacing: 4) { moveButtons }
                 }.padding(.leading, 46).padding(.bottom, 6)
-            }
-            if !steps.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(steps) { step in
-                        Button { if !swipe.takesTap() { step.toggle() } } label: {
-                            HStack(spacing: 10) {
-                                OrbitTick(done: step.done, color: color, size: 20)
-                                Text(step.title).font(.subheadline)
-                                    .foregroundStyle(step.done ? .secondary : .primary)
-                                    .strikethrough(step.done, color: .secondary)
-                                    .multilineTextAlignment(.leading)
-                                    .animation(reduceMotion ? nil : .orbit, value: step.done)
-                                Spacer(minLength: 0)
-                            }.frame(minHeight: 36).contentShape(Rectangle())
-                        }.buttonStyle(.plain)
-                            .accessibilityLabel((step.done ? "Reopen step " : "Complete step ") + step.title)
-                            .accessibilityAddTraits(step.done ? .isSelected : [])
-                            .accessibilityIdentifier("task-step")
-                    }
-                }.padding(.leading, 46 + 3).padding(.trailing, 14).padding(.bottom, 6)
             }
         }
     }
@@ -515,7 +491,6 @@ struct TaskRow: View {
         if task.completedAt == nil, let day = TodayRules.item(task).day, day > PlannerLogic.today { parts.append(Self.dayLabel(day)) }
         else if listDates, task.completedAt == nil, TodayRules.item(task).day == PlannerLogic.today { parts.append("Today") }
         if task.hasTime, let date = task.dueDate { parts.append(date.formatted(date: .omitted, time: .shortened)) }
-        if !task.subtasks.isEmpty { parts.append("\(task.subtasks.filter(\.completed).count)/\(task.subtasks.count) steps") }
         let rule = task.nextOccurrenceID == nil ? RepeatRules.label(rule: task.repeats, every: task.repeatEvery) : ""
         if !rule.isEmpty { parts.append("↻ " + rule) }
         return parts.joined(separator: ", ")
@@ -540,7 +515,7 @@ struct TaskRow: View {
     var body: some View {
         let _ = RenderCounter.hit("TaskRow")
         // A deleted task can still be drawn once while its row folds away; reading its
-        // relationships then (subtasks) traps in SwiftData, so draw nothing.
+        // relationships then traps in SwiftData, so draw nothing.
         if task.isDeleted || task.modelContext == nil { EmptyView() } else { row }
     }
     @ObservedObject private var selection = RowSelection.shared
@@ -548,33 +523,12 @@ struct TaskRow: View {
         CheckTile(title: task.title, subtitle: subtitle, done: done, color: accent.fill,
                   completionLabel: completionLabel,
                   toggle: toggle, edit: edit, remove: remove, moves: moves, icon: ItemIcons.suggested(for: task.title), progress: progress, progressOptions: progressOptions, badge: dueBadge, tapChecks: tapChecks,
-                  ruleTags: ruleTags, openRule: { RuleLink.shared.open($0) }, steps: steps,
+                  ruleTags: ruleTags, openRule: { RuleLink.shared.open($0) },
                   selected: selection.active ? selection.tasks.contains(task.id) : nil,
                   select: { withAnimation(.orbit) { selection.toggle(task: task.id) } })
             .modifier(TaskActions(task: task, edit: edit, ruleTags: ruleTags)).modifier(MutationErrorModifier(error: $error))
             .sensoryFeedback(.impact(weight: .light), trigger: feedback)
             .sensoryFeedback(.impact(weight: .medium), trigger: startedFeedback)
-    }
-    /// An open task shows its steps; a finished one folds them away with it.
-    private var steps: [TileStep] {
-        guard !done, !task.subtasks.isEmpty else { return [] }
-        return task.subtasks.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }.map { step in
-            TileStep(id: step.id, title: step.title, done: step.completed) { toggleStep(step.id) }
-        }
-    }
-    /// Ticks one step. Ticking the last open step finishes the task too, with its usual tick and pause.
-    private func toggleStep(_ id: UUID) {
-        var steps = task.subtasks
-        guard let index = steps.firstIndex(where: { $0.id == id }) else { return }
-        steps[index].completed.toggle()
-        let finishing = steps[index].completed && !done && progress != 1 && steps.allSatisfy(\.completed)
-        feedback += 1
-        if steps[index].completed && !finishing { Sounds.play(.tick) }
-        change {
-            withAnimation(reduceMotion ? nil : .orbit) { task.subtasks = steps; task.updatedAt = .now }
-            try Mutations.save(context)
-        }
-        if finishing { toggle() }
     }
     /// The tick answers at once; the task itself is saved after a short pause (CompletionHold), when
     /// the row folds away. Tapping again inside the pause simply takes the tick back.
@@ -770,18 +724,6 @@ extension HabitRow: Equatable {
     nonisolated static func == (lhs: HabitRow, rhs: HabitRow) -> Bool {
         lhs.habit === rhs.habit && lhs.counts == rhs.counts && lhs.tapChecks == rhs.tapChecks
             && Calendar.current.isDate(lhs.date, inSameDayAs: rhs.date)
-    }
-}
-
-/// Which category dropdowns are open, by category id; kept between launches and shared by Today and Tasks.
-enum CategoryExpansion {
-    static let key = "expandedCategories"
-    static func binding(_ stored: Binding<String>, id: UUID) -> Binding<Bool> {
-        Binding(get: { stored.wrappedValue.split(separator: ",").contains(Substring(id.uuidString)) }, set: { open in
-            var ids = stored.wrappedValue.split(separator: ",").map(String.init).filter { $0 != id.uuidString }
-            if open { ids.append(id.uuidString) }
-            stored.wrappedValue = ids.joined(separator: ",")
-        })
     }
 }
 

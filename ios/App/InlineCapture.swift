@@ -125,7 +125,7 @@ struct InlineCapture: View {
     private var result: QuickAddResult {
         var parsed = QuickAdd.parse(text, defaultDay: defaultDay)
         if habitsOnly { parsed.kind = .habit; parsed.schedule = parsed.schedule ?? QuickAdd.habitSchedule(parsed.repeats) }
-        return parsed
+        return parsed.keptWhole(in: listID)
     }
     private var isNote: Bool { notesOnly || NoteRules.isNote(text) || (!noteTitle.isEmpty && !text.isEmpty) }
     /// Outside Notes, a capture that has become a note shows as a note card.

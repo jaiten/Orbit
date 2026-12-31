@@ -272,7 +272,8 @@ const OrbitPlanning = (() => {
       };
     }
     if (schedule) return { kind: "habit", title, schedule, time, date: null, someday: false, list };
-    const split = splitSteps(title);
+    // With a #category the text stays one task there: it can't be in two categories.
+    const split = list ? { title, steps: [] } : splitSteps(title);
     title = split.title;
     const items = split.steps;
     if (someday || rules.conditional)
@@ -342,7 +343,7 @@ const OrbitPlanning = (() => {
   }
 
   /**
-   * "Christmas shopping: mum, dad, sisters" → the title and its steps. Needs ": " and at least two items
+   * "Christmas shopping: mum, dad, sisters" → a category's name and its tasks (`steps`). Needs ": " and at least two items
    * separated by commas, so "Read: chapter 3" and links stay whole. A leading "and " is dropped.
    */
   function splitSteps(title) {
@@ -375,10 +376,11 @@ const OrbitPlanning = (() => {
         : at(result.time) + (result.duration ? " – " + at((result.time + result.duration) % 1440) : "");
     const labels = { DAILY: "Daily", WEEKDAYS: "Weekdays", WEEKENDS: "Weekends", WEEKLY: "Weekly" };
     if (result.kind === "habit") return ["Habit", labels[result.schedule], clock].filter(Boolean).join(" · ");
-    const steps = result.steps?.length ? `${result.steps.length} steps` : "";
-    if (result.someday) return ["Someday", steps, result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
-    if (!result.date)
-      return ["Task", "Someday", steps, result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
+    const steps = result.steps?.length ? `${result.steps.length} tasks` : "";
+    const kind = steps ? "Category" : "Task";
+    if (result.someday)
+      return [steps ? kind : "", "Someday", steps, result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
+    if (!result.date) return [kind, "Someday", steps, result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
     const today = key(now),
       tomorrow = key(addDays(now, 1));
     const day =
@@ -405,7 +407,7 @@ const OrbitPlanning = (() => {
       : "";
     const unit = { daily: "day", weekly: "week", monthly: "month", yearly: "year" }[result.repeat];
     const repeats = !unit ? "" : result.every > 1 ? `Every ${result.every} ${unit}s` : `Every ${unit}`;
-    return ["Task", day, clock, repeats, due, steps, result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
+    return [kind, day, clock, repeats, due, steps, result.list ? "#" + result.list : ""].filter(Boolean).join(" · ");
   }
 
   return { parse, describe, expand };

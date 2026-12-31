@@ -188,8 +188,63 @@ final class SharedCaseTests: XCTestCase {
         XCTAssertEqual(QuickAdd.describe(QuickAdd.parse("stretch weekdays 7am", now: now), now: now), "Habit · Weekdays · 7:00 AM")
         XCTAssertEqual(QuickAdd.describe(QuickAdd.parse("gym tomorrow 6pm #health", now: now), now: now), "Task · Tomorrow · 6:00 PM · List: health")
         XCTAssertEqual(QuickAdd.describe(QuickAdd.parse("learn piano someday", now: now), now: now), "Someday")
-        XCTAssertEqual(QuickAdd.describe(QuickAdd.parse("Gifts: mum, dad, sis", now: now, visibilityRules: [], shortcuts: []), now: now), "Task · Today · 3 steps")
+        XCTAssertEqual(QuickAdd.describe(QuickAdd.parse("Gifts: mum, dad, sis", now: now, visibilityRules: [], shortcuts: []), now: now), "Category · Today · 3 tasks")
         XCTAssertEqual(QuickAdd.describe(QuickAdd.parse("pay rent due tomorrow", now: now), now: now), "Task · Today · Due tomorrow")
+    }
+
+    @MainActor func testStepsBecomeCategories() throws {
+        for c in try Self.cases("step-categories") {
+            let name = c["name"] as! String, record = c["task"] as! [String: Any]
+            let context = ModelContext(try Persistence.makeContainer(inMemory: true))
+            for list in c["lists"] as! [[String: Any]] { try SyncRecords.apply(["key": "lists/" + (list["id"] as! String), "payload": list], context: context) }
+            try SyncRecords.apply(["key": "tasks/" + (record["id"] as! String), "payload": record], context: context)
+            try context.save()
+            let id = UUID(uuidString: record["id"] as! String)!
+            let changed = try Migrations.run(context)
+            let tasks = try context.fetch(FetchDescriptor<PlannerTask>(sortBy: [SortDescriptor(\.sortOrder)]))
+            guard let expect = c["expect"] as? [String: Any] else {
+                XCTAssertEqual(changed, 0, name); XCTAssertEqual(tasks.map(\.id), [id], name); continue
+            }
+            XCTAssertEqual(changed, 1, name)
+            XCTAssertEqual(try Migrations.run(context), 0, name)
+            let lists = try context.fetch(FetchDescriptor<TaskList>()), category = expect["category"] as! [String: Any]
+            XCTAssertEqual(lists.map { $0.id.uuidString }, [category["id"] as! String], name)
+            XCTAssertEqual(lists.first?.name, category["name"] as? String, name)
+            let own = tasks.first { $0.id == id }
+            XCTAssertEqual(own != nil, expect["keepsTask"] as? Bool, name)
+            if let own { XCTAssertEqual(own.listID, lists[0].id, name); XCTAssertEqual(own.subtasks, [], name) }
+            let made = tasks.filter { $0.id != id }, wanted = expect["tasks"] as! [[String: Any]]
+            XCTAssertEqual(made.map { $0.id.uuidString }, wanted.map { $0["id"] as! String }, name)
+            XCTAssertEqual(made.map(\.title), wanted.map { $0["title"] as! String }, name)
+            XCTAssertEqual(made.map(\.day), wanted.map { $0["day"] as? String }, name)
+            XCTAssertEqual(made.map { $0.completedAt != nil }, wanted.map { $0["done"] as! Bool }, name)
+            XCTAssertEqual(made.map(\.repeats), wanted.map { $0["repeat"] as? String }, name)
+            XCTAssertTrue(made.allSatisfy { $0.listID == lists[0].id }, name)
+        }
+    }
+
+    @MainActor func testQuickAddListMakesACategory() throws {
+        let context = ModelContext(try Persistence.makeContainer(inMemory: true))
+        func parse(_ text: String) -> QuickAddResult { QuickAdd.parse(text, visibilityRules: [], shortcuts: []) }
+        try QuickAddSaver.save(parse("Shopping: milk, eggs"), in: context)
+        let list = try XCTUnwrap(try context.fetch(FetchDescriptor<TaskList>()).first)
+        XCTAssertEqual(list.name, "Shopping")
+        var tasks = try context.fetch(FetchDescriptor<PlannerTask>())
+        XCTAssertEqual(Set(tasks.map(\.title)), ["milk", "eggs"])
+        XCTAssertTrue(tasks.allSatisfy { $0.listID == list.id && $0.subtasks.isEmpty })
+        // Into a category already chosen: one task, whole.
+        try QuickAddSaver.save(parse("Dairy: butter, cream"), listID: list.id, in: context)
+        tasks = try context.fetch(FetchDescriptor<PlannerTask>())
+        XCTAssertEqual(tasks.count, 3); XCTAssertTrue(tasks.contains { $0.title == "Dairy: butter, cream" })
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<TaskList>()), 1)
+        // An old finished task with steps, reopened, becomes a category too.
+        let old = PlannerTask(title: "Gravity"); old.subtasks = [Subtask(title: "mcp")]; old.completedAt = .now
+        context.insert(old); try Mutations.save(context)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<TaskList>()), 1)
+        try Mutations.toggle(old, in: context)
+        XCTAssertTrue(try context.fetch(FetchDescriptor<TaskList>()).contains { $0.name == "Gravity" })
+        tasks = try context.fetch(FetchDescriptor<PlannerTask>())
+        XCTAssertTrue(tasks.contains { $0.title == "mcp" }); XCTAssertFalse(tasks.contains { $0.title == "Gravity" })
     }
 
     func testAbbreviationCases() throws {

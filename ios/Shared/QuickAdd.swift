@@ -13,7 +13,7 @@ struct QuickAddResult: Equatable {
     var list: String?
     /// The task's due date from "due friday" (YYYY-MM-DD), apart from the day it is planned for.
     var deadline: String? = nil
-    /// "Christmas shopping: mum, dad, sisters": the task's steps, from a list after a colon.
+    /// "Christmas shopping: mum, dad, sisters": a category's name (the title) and its tasks, from a list after a colon.
     var steps: [String] = []
     /// "weekly" for "every friday": a task on that day that comes back each week (RepeatRules).
     var repeats: String? = nil
@@ -260,7 +260,8 @@ enum QuickAdd {
             return QuickAddResult(kind: .task, title: written, date: date)
         }
         if let schedule { return QuickAddResult(kind: .habit, title: title, date: nil, time: time, schedule: schedule, list: list) }
-        let (head, steps) = splitSteps(title)
+        // With a #category the text stays one task there: it can't be in two categories.
+        let (head, steps) = list == nil ? splitSteps(title) : (title, [])
         title = head
         if someday || conditional { return QuickAddResult(kind: .task, title: title, date: nil, time: nil, someday: true, list: list, deadline: deadline, steps: steps) }
         if date == nil {
@@ -289,7 +290,7 @@ enum QuickAdd {
     /// On Habits everything is a habit: the schedule closest to how often the text says it repeats.
     static func habitSchedule(_ repeats: String?) -> String { repeats.flatMap { ["weekly": "WEEKLY", "monthly": "MONTHLY"][$0] } ?? "DAILY" }
 
-    /// "Christmas shopping: mum, dad, sisters" → the title and its steps. Needs ": " and at least two items
+    /// "Christmas shopping: mum, dad, sisters" → a category's name and its tasks. Needs ": " and at least two items
     /// separated by commas, so "Read: chapter 3" and links stay whole. A leading "and " is dropped.
     static func splitSteps(_ title: String) -> (title: String, steps: [String]) {
         guard let colon = title.range(of: ": ") else { return (title, []) }
@@ -312,9 +313,10 @@ enum QuickAdd {
         let clock = result.time.map { time in at(time) + (result.duration.map { " – " + at((time + $0) % 1440) } ?? "") }
         let list = result.list.map { "List: " + $0 }
         if result.kind == .habit { return (["Habit", HabitRules.label(result.schedule ?? "DAILY")] + [clock].compactMap { $0 }).joined(separator: " · ") }
-        let steps: String? = result.steps.isEmpty ? nil : "\(result.steps.count) steps"
-        if result.someday { return (["Someday"] + [steps, list].compactMap { $0 }).joined(separator: " · ") }
-        guard let day = result.date else { return (["Task", "Someday"] + [steps, list].compactMap { $0 }).joined(separator: " · ") }
+        let steps: String? = result.steps.isEmpty ? nil : "\(result.steps.count) tasks"
+        let kind = steps == nil ? "Task" : "Category"
+        if result.someday { return ((steps == nil ? [] : [kind]) + ["Someday"] + [steps, list].compactMap { $0 }).joined(separator: " · ") }
+        guard let day = result.date else { return ([kind, "Someday"] + [steps, list].compactMap { $0 }).joined(separator: " · ") }
         let today = PlannerLogic.dayKey(now, calendar: calendar)
         let tomorrow = PlannerLogic.dayKey(calendar.date(byAdding: .day, value: 1, to: now)!, calendar: calendar)
         let label = day == today ? "Today" : day == tomorrow ? "Tomorrow"
@@ -324,7 +326,7 @@ enum QuickAdd {
                 : (HabitRules.date(key).map { $0.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "UTC")!).weekday(.abbreviated).month(.abbreviated).day()) } ?? key))
         }
         let repeats = result.repeats.map { RepeatRules.label(rule: $0, every: result.every) }
-        return (["Task", label] + [clock, repeats, due, steps, list].compactMap { $0 }).joined(separator: " · ")
+        return ([kind, label] + [clock, repeats, due, steps, list].compactMap { $0 }).joined(separator: " · ")
     }
 
     /// The local start of a parsed day, plus its time when there is one.

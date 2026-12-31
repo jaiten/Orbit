@@ -44,7 +44,7 @@ struct QuickCapture: View {
         if habitsOnly { parsed.kind = .habit; parsed.schedule = parsed.schedule ?? QuickAdd.habitSchedule(parsed.repeats) }
         if editedDay && parsed.kind == .task { parsed.date = scheduled ? PlannerLogic.dayKey(selectedDay) : nil; parsed.someday = false }
         if editedTime { parsed.time = hasTime ? Calendar.current.component(.hour, from: time) * 60 + Calendar.current.component(.minute, from: time) : nil }
-        return parsed
+        return parsed.keptWhole(in: selectedListID)
     }
     private var isNote: Bool { NoteRules.isNote(text) }
     private var preview: String {

@@ -45,7 +45,7 @@ weekends or weekly) with their history kept; monthly and custom repeats became o
 tasks. Habits reset at midnight and show “X of the last 7 days”. There is no streak counter,
 but a check-in that lands a streak on 7, 14, 30, 50, 100, 200 or 365 days (4, 8, 12, 26 or 52
 weeks for weekly habits) shows a short celebration ([cases](shared/test-cases/streaks.json)).
-On desktop, the task editor supports tags, steps and scheduled reminders. Desktop
+On desktop, the task editor supports tags and scheduled reminders. Desktop
 Orbit keeps syncing while it runs in the background. iPhone syncs while open and uses
 Background App Refresh, which iOS runs a few times a day at times it chooses. iOS
 reminders schedule the nearest 60 requests and refill on app interaction.

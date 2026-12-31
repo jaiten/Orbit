@@ -272,12 +272,13 @@ struct ConnectedDevice: Identifiable {
                 do { result = try await SyncPull.changes(since: since, get: get) }
                 catch where SyncPull.missingStamps(error) { result = try await fullPull() }
             } else { result = try await fullPull() }
-            var calendarRowsChanged = false, legacyRepeats = false
+            var calendarRowsChanged = false, legacyRecords = false
             for record in result.rows {
                 if Self.isCalendarKey(record["key"] as? String ?? "") { calendarRowsChanged = true; continue }
                 if try receive(record, context: context) {
                     applied += 1
-                    if !((record["payload"] as? [String: Any])?["recurrenceRule"] as? String ?? "").isEmpty { legacyRepeats = true }
+                    let payload = record["payload"] as? [String: Any]
+                    if !(payload?["recurrenceRule"] as? String ?? "").isEmpty || !(payload?["subtasks"] as? [Any] ?? []).isEmpty { legacyRecords = true }
                 }
             }
             pulled = result.fetched; listed = result.listed
@@ -304,9 +305,9 @@ struct ConnectedDevice: Identifiable {
                 if result.full { lastCalendarRevisions = result.calendarRevisions }
             }
             let changed = uploaded > 0 || applied > 0 || captured > 0
-            // Records from older devices may still contain repeating tasks. Orbit converts its own at launch,
+            // Records from older devices may still contain repeating tasks or steps. Orbit converts its own at launch,
             // so this looks again only when such a record arrived, or after a full check.
-            if legacyRepeats || (result.full && changed), try Migrations.run(context) > 0 { again = true }
+            if legacyRecords || (result.full && changed), try Migrations.run(context) > 0 { again = true }
             // Counts, not every entry: this runs on every pass.
             let conflicts = try context.fetchCount(FetchDescriptor<SyncEntry>(predicate: #Predicate { $0.conflict != nil }))
             let (waiting, long) = try waitingEntries(context)

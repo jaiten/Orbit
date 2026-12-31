@@ -29,9 +29,6 @@ struct TaskEditor: View {
     @State private var remindDue = false
     @State private var deadline = Date.now
     @State private var tags = ""
-    @State private var subtasks: [Subtask] = []
-    @State private var subtaskTitle = ""
-    @FocusState private var stepFocused: Bool
     /// Only then does the reminders footer point to Settings (undecided asks when a reminder is first added).
     @State private var notificationsOff = false
     @State private var reminders: [Date] = []
@@ -64,7 +61,6 @@ struct TaskEditor: View {
         Form {
             detailsSection
             TaskPhotosSection(photos: $photos, loading: $loadingPhotos, error: $error)
-            stepsSection
             if listID != TodayRules.somedayID { daySection }
             repeatSection
             dueSection
@@ -94,33 +90,6 @@ struct TaskEditor: View {
                 Text("No category").tag(nil as UUID?)
                 Text("Someday").tag(Optional(TodayRules.somedayID))
                 ForEach(lists.filter(\.isUserCategory)) { Text($0.name).tag(Optional($0.id)) }
-            }
-        }
-    }
-    private var stepsSection: some View {
-        Section("Steps") {
-            ForEach($subtasks) { $item in
-                HStack {
-                    // A round check like the rows on Today, not a switch.
-                    Button { item.completed.toggle() } label: {
-                        Image(systemName: item.completed ? "checkmark.circle.fill" : "circle")
-                            .font(.title3).foregroundStyle(item.completed ? AnyShapeStyle(accent.fill) : AnyShapeStyle(.tertiary))
-                            .frame(width: 32, height: 32).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                        .accessibilityLabel(item.completed ? "Reopen \(item.title)" : "Complete \(item.title)")
-                        .sensoryFeedback(.selection, trigger: item.completed)
-                    TextField("Step", text: $item.title)
-                        .strikethrough(item.completed).foregroundStyle(item.completed ? .secondary : .primary)
-                }
-            }.onDelete { subtasks.remove(atOffsets: $0) }
-            HStack {
-                // Return adds the step and stays in the field for the next one.
-                TextField("Add a step", text: $subtaskTitle)
-                    .focused($stepFocused).submitLabel(.next)
-                    .onSubmit { addStep(); stepFocused = true }
-                    .accessibilityIdentifier("add-step-input")
-                Button { addStep() } label: { Image(systemName: "plus.circle.fill").font(.title3).frame(width: 44, height: 44).contentShape(Rectangle()) }.padding(.vertical, -8)
-                    .buttonStyle(.plain).foregroundStyle(accent.text).accessibilityLabel("Add subtask")
             }
         }
     }
@@ -211,13 +180,13 @@ struct TaskEditor: View {
     /// Everything the form holds, to tell whether something was changed.
     private struct Draft: Equatable {
         var title: String, notes: String, listID: UUID?, scheduled: Bool, date: Date, hasTime: Bool, duration: Int, priority: Int
-        var repeatChoice: String, deadline: Date?, remindDue: Bool, tags: String, subtasks: [Subtask], step: String, reminders: [Date]
+        var repeatChoice: String, deadline: Date?, remindDue: Bool, tags: String, reminders: [Date]
         var photos: [String], progressTracking: Bool
     }
     private var draft: Draft {
         Draft(title: title, notes: notes, listID: listID, scheduled: scheduled, date: date, hasTime: hasTime, duration: duration, priority: priority,
-              repeatChoice: repeatChoice, deadline: hasDeadline ? deadline : nil, remindDue: remindDue, tags: tags, subtasks: subtasks,
-              step: subtaskTitle.trimmingCharacters(in: .whitespacesAndNewlines), reminders: reminders, photos: photos.map(\.id), progressTracking: progressTracking)
+              repeatChoice: repeatChoice, deadline: hasDeadline ? deadline : nil, remindDue: remindDue, tags: tags,
+              reminders: reminders, photos: photos.map(\.id), progressTracking: progressTracking)
     }
     private var changed: Bool { original.map { $0 != draft } ?? false }
     /// The choices, plus this task's own rule if the list doesn't offer it (every 3 months, from Windows).
@@ -234,10 +203,6 @@ struct TaskEditor: View {
            calendar.isDate(next, inSameDayAs: now) { return next }
         return calendar.date(byAdding: .hour, value: 9, to: start) ?? day
     }
-    private func addStep() {
-        let value = subtaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !value.isEmpty { subtasks.append(Subtask(title: value)); subtaskTitle = "" }
-    }
     private func populate() {
         guard !populated else { return }
         populated = true
@@ -250,11 +215,9 @@ struct TaskEditor: View {
         if let due = task.deadline.flatMap({ QuickAdd.start(of: $0, time: nil) }) { hasDeadline = true; deadline = due }
         remindDue = task.remindDue == true
         repeatChoice = RepeatRules.choice(rule: task.repeats, every: task.repeatEvery)
-        subtasks = task.subtasks; reminders = task.reminders; photos = task.photos
+        reminders = task.reminders; photos = task.photos
     }
     private func save() {
-        // A step typed but not added yet is part of the task.
-        addStep()
         do {
             conflicts = scheduled && hasTime ? CalendarBridge.shared.conflictTitles(start: date, duration: duration, excluding: task?.id, tasks: try context.fetch(FetchDescriptor<PlannerTask>())) : []
             if !conflicts.isEmpty { confirmConflict = true } else { saveConfirmed() }
@@ -277,7 +240,6 @@ struct TaskEditor: View {
             item.repeats = rule; item.repeatEvery = parts.count > 1 ? Int(parts[1]) ?? 1 : 1
         } else { item.repeats = nil; item.repeatEvery = nil }
         item.tags = Array(Set(tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })).sorted()
-        item.subtasks = subtasks.filter { !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         // Keep an unanswered suggestion available when the option was left off.
         if progressTracking { item.progressTracking = true }
         else if item.progressTracking == true { item.progressTracking = false; item.startedAt = nil }

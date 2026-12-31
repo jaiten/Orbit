@@ -10,7 +10,7 @@ import SwiftData
     @discardableResult
     static func save(_ result: QuickAddResult, listID: UUID? = nil, notes: String = "", in context: ModelContext) throws -> String {
         guard !result.title.isEmpty else { throw CocoaError(.validationMissingMandatoryProperty) }
-        var result = result
+        var result = result.keptWhole(in: listID)
         if result.kind == .habit, !notes.isEmpty {
             // A habit has nowhere to keep a shared link, so it becomes a repeating task instead.
             result.repeats = ["WEEKLY": "weekly", "MONTHLY": "monthly", "WEEKDAYS": "weekdays"][result.schedule ?? ""] ?? "daily"
@@ -32,6 +32,8 @@ import SwiftData
             task.subtasks = result.steps.map { Subtask(id: UUID(), title: $0, completed: false) }
             // Start & finish, learned from similar earlier tasks (or a rule word): on from the second time.
             if TaskProgress.learned(for: result.title, in: context) == .auto { task.progressTracking = true }
+            // "Shopping: milk, eggs" is a category with two tasks, never a task with steps.
+            if try StepCategories.convert([task], in: context, opening: true) > 0 { try Mutations.save(context); return QuickAdd.describe(result) }
             context.insert(task)
             if task.listID == TodayRules.somedayID { try TodayRules.moveToSomeday(task, in: context) }
         }

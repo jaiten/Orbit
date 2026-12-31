@@ -39,6 +39,7 @@ import SwiftData
                 let log = HabitLog(habitID: id, dayKey: checkIn.day); log.id = checkIn.id; context.insert(log)
             }
         }
+        changed += try StepCategories.convert(try context.fetch(FetchDescriptor<PlannerTask>()), in: context)
         if changed > 0 || anchored { try Mutations.save(context, undoable: false) }
         return changed
     }

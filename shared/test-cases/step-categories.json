@@ -1,0 +1,249 @@
+{
+  "description": "An open task with steps (from an older version) becomes a category, its steps tasks in it. Run by windows/tests/conversions.test.cjs and ios/Tests/SharedCaseTests.swift.",
+  "cases": [
+    {
+      "name": "each step becomes a task in a category of the same name, and the task goes",
+      "task": {
+        "id": "22222222-0000-4000-8000-000000000001",
+        "title": "Gravity",
+        "localDate": "2026-12-29",
+        "hasTime": false,
+        "notes": "",
+        "sortOrder": 5,
+        "createdAt": 1000,
+        "updatedAt": 2000,
+        "subtasks": [
+          {
+            "id": "11111111-0000-4000-8000-000000000001",
+            "title": "fix windows",
+            "completed": false
+          },
+          {
+            "id": "11111111-0000-4000-8000-000000000002",
+            "title": "mcp",
+            "completed": false
+          }
+        ]
+      },
+      "lists": [],
+      "expect": {
+        "category": {
+          "id": "22222222-0000-4000-8000-000000000001",
+          "name": "Gravity"
+        },
+        "tasks": [
+          {
+            "id": "11111111-0000-4000-8000-000000000001",
+            "title": "fix windows",
+            "day": "2026-12-29",
+            "done": false
+          },
+          {
+            "id": "11111111-0000-4000-8000-000000000002",
+            "title": "mcp",
+            "day": "2026-12-29",
+            "done": false
+          }
+        ],
+        "keepsTask": false
+      }
+    },
+    {
+      "name": "a ticked step stays done, and notes keep the task",
+      "task": {
+        "id": "22222222-0000-4000-8000-000000000001",
+        "title": "Gravity",
+        "localDate": "2026-12-29",
+        "hasTime": false,
+        "notes": "Ask Sam",
+        "sortOrder": 5,
+        "createdAt": 1000,
+        "updatedAt": 2000,
+        "subtasks": [
+          {
+            "id": "11111111-0000-4000-8000-000000000001",
+            "title": "a",
+            "completed": true
+          },
+          {
+            "id": "11111111-0000-4000-8000-000000000002",
+            "title": "b",
+            "completed": false
+          }
+        ]
+      },
+      "lists": [],
+      "expect": {
+        "category": {
+          "id": "22222222-0000-4000-8000-000000000001",
+          "name": "Gravity"
+        },
+        "tasks": [
+          {
+            "id": "11111111-0000-4000-8000-000000000001",
+            "title": "a",
+            "day": "2026-12-29",
+            "done": true
+          },
+          {
+            "id": "11111111-0000-4000-8000-000000000002",
+            "title": "b",
+            "day": "2026-12-29",
+            "done": false
+          }
+        ],
+        "keepsTask": true
+      }
+    },
+    {
+      "name": "a category with that name is used, whatever its capitals; tags move to the tasks",
+      "task": {
+        "id": "22222222-0000-4000-8000-000000000001",
+        "title": "gravity @home",
+        "localDate": "2026-12-29",
+        "hasTime": false,
+        "notes": "",
+        "sortOrder": 5,
+        "createdAt": 1000,
+        "updatedAt": 2000,
+        "subtasks": [
+          {
+            "id": "11111111-0000-4000-8000-000000000001",
+            "title": "a",
+            "completed": false
+          },
+          {
+            "id": "11111111-0000-4000-8000-000000000002",
+            "title": "b",
+            "completed": false
+          }
+        ]
+      },
+      "lists": [
+        {
+          "id": "33333333-0000-4000-8000-000000000001",
+          "name": "Gravity",
+          "kind": "tasks"
+        }
+      ],
+      "expect": {
+        "category": {
+          "id": "33333333-0000-4000-8000-000000000001",
+          "name": "Gravity"
+        },
+        "tasks": [
+          {
+            "id": "11111111-0000-4000-8000-000000000001",
+            "title": "a @home",
+            "day": "2026-12-29",
+            "done": false
+          },
+          {
+            "id": "11111111-0000-4000-8000-000000000002",
+            "title": "b @home",
+            "day": "2026-12-29",
+            "done": false
+          }
+        ],
+        "keepsTask": false
+      }
+    },
+    {
+      "name": "a repeating task's steps repeat and none is left behind as done",
+      "task": {
+        "id": "22222222-0000-4000-8000-000000000001",
+        "title": "Gravity",
+        "localDate": "2026-12-29",
+        "hasTime": false,
+        "notes": "",
+        "sortOrder": 5,
+        "createdAt": 1000,
+        "updatedAt": 2000,
+        "repeat": "weekly",
+        "repeatEvery": 2,
+        "deadline": "2026-12-31",
+        "subtasks": [
+          {
+            "id": "11111111-0000-4000-8000-000000000001",
+            "title": "a",
+            "completed": true
+          },
+          {
+            "id": "11111111-0000-4000-8000-000000000002",
+            "title": "b",
+            "completed": false
+          }
+        ]
+      },
+      "lists": [],
+      "expect": {
+        "category": {
+          "id": "22222222-0000-4000-8000-000000000001",
+          "name": "Gravity"
+        },
+        "tasks": [
+          {
+            "id": "11111111-0000-4000-8000-000000000001",
+            "title": "a",
+            "day": "2026-12-29",
+            "done": false,
+            "repeat": "weekly"
+          },
+          {
+            "id": "11111111-0000-4000-8000-000000000002",
+            "title": "b",
+            "day": "2026-12-29",
+            "done": false,
+            "repeat": "weekly"
+          }
+        ],
+        "keepsTask": false
+      }
+    },
+    {
+      "name": "nothing left to do: the task is left as it is",
+      "task": {
+        "id": "22222222-0000-4000-8000-000000000001",
+        "title": "Gravity",
+        "localDate": "2026-12-29",
+        "hasTime": false,
+        "notes": "",
+        "sortOrder": 5,
+        "createdAt": 1000,
+        "updatedAt": 2000,
+        "subtasks": [
+          {
+            "id": "11111111-0000-4000-8000-000000000001",
+            "title": "a",
+            "completed": true
+          }
+        ]
+      },
+      "lists": [],
+      "expect": null
+    },
+    {
+      "name": "a finished task is left as it is",
+      "task": {
+        "id": "22222222-0000-4000-8000-000000000001",
+        "title": "Gravity",
+        "localDate": "2026-12-29",
+        "hasTime": false,
+        "notes": "",
+        "sortOrder": 5,
+        "createdAt": 1000,
+        "updatedAt": 2000,
+        "completedAt": 3000,
+        "subtasks": [
+          {
+            "id": "11111111-0000-4000-8000-000000000001",
+            "title": "a",
+            "completed": false
+          }
+        ]
+      },
+      "lists": [],
+      "expect": null
+    }
+  ]
+}

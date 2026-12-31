@@ -1,4 +1,4 @@
-/* global todayWidgetPlan, titleTags, render, load, rows, today, page, OrbitHabits, calendarEvents, refreshCalendarDay, toggle, focusTimer, taskDate */
+/* global todayWidgetPlan, saveTasks, titleTags, render, load, rows, today, page, OrbitHabits, calendarEvents, refreshCalendarDay, toggle, focusTimer, taskDate */
 // Audit fixes (November 2026): Ctrl+Shift+Enter tasks from long captures, Someday @tag rules in Calendar and
 // Coming up, quick add abbreviations and event addresses.
 const { chromium } = require("playwright");
@@ -359,28 +359,29 @@ const path = require("node:path");
     await p.locator('[data-settings-jump="quick-add-settings"]').click(); // Settings shows one section at a time
     assert.match(await p.locator("#start-timer").textContent(), /25 min/);
 
-    // 9. A task's steps show under it on Today with ticks of their own; the last one finishes the task.
+    // 9. A task with steps, from an older version, becomes a category like any other; nothing is lost.
+    await p.locator('[data-page="today"]').click();
     await p.evaluate(async () => {
-      await window.orbit.put("tasks/gifts", {
-        id: "gifts",
-        title: "Christmas shopping",
-        localDate: today(),
-        sortOrder: -1,
-        subtasks: [
-          { id: "11111111-0000-4000-8000-000000000001", title: "Mum", completed: false },
-          { id: "11111111-0000-4000-8000-000000000002", title: "Dad", completed: false },
-        ],
-        updatedAt: Date.now(),
-      });
+      await saveTasks([
+        {
+          id: "22222222-0000-4000-8000-000000000009",
+          title: "Christmas shopping",
+          localDate: today(),
+          sortOrder: 1,
+          subtasks: [
+            { id: "11111111-0000-4000-8000-000000000001", title: "Mum", completed: true },
+            { id: "11111111-0000-4000-8000-000000000002", title: "Dad", completed: false },
+          ],
+          updatedAt: Date.now(),
+        },
+      ]);
       await load(true);
     });
-    await p.locator('[data-page="today"]').click();
-    await p.getByRole("checkbox", { name: "Complete step Mum", exact: true }).click();
-    await p.getByRole("checkbox", { name: "Reopen step Mum", exact: true }).waitFor();
-    await p.waitForFunction(() => rows("tasks").find((t) => t.id === "gifts")?.subtasks?.[0]?.completed === true);
-    assert.equal(await p.evaluate(() => rows("tasks").find((t) => t.id === "gifts").completedAt ?? null), null);
-    await p.getByRole("checkbox", { name: "Complete step Dad", exact: true }).click();
-    await p.waitForFunction(() => !!rows("tasks").find((t) => t.id === "gifts")?.completedAt);
+    const shopping = p.locator(".today-group[data-merged-group]", { hasText: "Christmas shopping" });
+    await shopping.locator("summary", { hasText: "1 of 2 done" }).waitFor();
+    await shopping.getByRole("checkbox", { name: "Complete Dad", exact: true }).click();
+    await p.waitForFunction(() => !!rows("tasks").find((t) => t.title === "Dad")?.completedAt);
+    assert.equal(await p.evaluate(() => rows("tasks").some((t) => t.title === "Christmas shopping")), false);
 
     // 10. Today's Sort dropdown groups the open tasks; By time brings back the usual cards.
     await p.evaluate(async () => {
@@ -555,7 +556,7 @@ const path = require("node:path");
     assert.ok((await longName.boundingBox()).height < 24);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, task steps, Today sort, calendar dropdown, merge into a category, adding to it with +, remove from it and ungroup, one-line sidebar names",
+      "PASS: forced long tasks, abbreviations, Someday rules in Calendar/Coming up, event addresses, ended events, task sorting, start timer, steps become a category, Today sort, calendar dropdown, merge into a category, adding to it with +, remove from it and ungroup, one-line sidebar names",
     );
   } finally {
     await browser.close();

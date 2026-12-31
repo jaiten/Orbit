@@ -165,7 +165,12 @@ function ruleChip(result) {
   return result.kind === "task" ? OrbitSomedayRules.chip(result.title || "", somedayRules()) : "";
 }
 function quickParse(text = $("#quick-add-form").elements.text.value) {
-  return parseCapture(text, quickContext.defaultDate);
+  return keptWhole(parseCapture(text, quickContext.defaultDate));
+}
+/** Adding straight into a category, "Shopping: milk, eggs" stays one task: a category can't hold another. */
+function keptWhole(result, listID = quickContext.listID) {
+  if (!result.steps?.length || !listID || listID === SOMEDAY) return result;
+  return { ...result, title: `${result.title}: ${result.steps.join(", ")}`, steps: [] };
 }
 
 function contextListName() {
@@ -254,7 +259,8 @@ function listNamed(name) {
 
 /** A category suggested from earlier tasks with similar titles, when nothing else files the task. */
 function suggestedCategory(result, listID = quickContext.listID) {
-  if (result.kind !== "task" || result.someday || result.list || listID || !result.title) return null;
+  if (result.kind !== "task" || result.someday || result.list || result.steps?.length || listID || !result.title)
+    return null;
   const categories = taskCategories();
   const known = new Set(categories.map((c) => c.id));
   // Tasks with no category count too, so a word they share as often never files the task.
@@ -266,6 +272,7 @@ function suggestedCategory(result, listID = quickContext.listID) {
 }
 /** Turns a parse result into records. Returns the created item for "More details…". */
 function quickRecords(result) {
+  result = keptWhole(result);
   const now = Date.now();
   if (result.kind === "habit") {
     const habit = {

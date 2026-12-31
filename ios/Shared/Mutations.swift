@@ -6,6 +6,9 @@ import WidgetKit
     /// Saves and syncs. Deletions and moves can be undone (UndoJournal decides); `undoKind` forces it, as imports do.
     static func save(_ context: ModelContext, undoable: Bool = true, undoKind: UndoJournal.Kind? = nil) throws {
         do {
+            // Reopening an old task with steps, or making its next copy, turns it into a category.
+            let touched = (context.insertedModelsArray + context.changedModelsArray).compactMap { $0 as? PlannerTask }
+            if touched.contains(where: StepCategories.due) { try StepCategories.convert(touched, in: context) }
             // Only the items this edit touched are read and recorded, so a tick costs the same with a
             // year of history as with a day (sync's occasional full check catches anything else).
             let removed = Set(context.deletedModelsArray.compactMap(SyncRecords.key))

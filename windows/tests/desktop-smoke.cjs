@@ -1,3 +1,4 @@
+/* global load, rows, today */
 const { _electron: electron } = require("playwright");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -199,10 +200,6 @@ const remove = (folder) => {
     await p.getByText("More options", { exact: true }).click();
     await p.getByLabel("Notes", { exact: true }).fill("A small, clear commitment");
     await p.getByLabel("Tags", { exact: true }).fill("reading, focus, reading");
-    await p.getByText("Steps", { exact: true }).click();
-    await p.getByRole("button", { name: "Add step", exact: true }).click();
-    await p.getByRole("textbox", { name: "Step title" }).fill("Pick a book");
-    await p.getByRole("checkbox", { name: "Step complete" }).check();
     await p.getByText("Reminders", { exact: true }).click();
     await p.getByRole("button", { name: "Add reminder", exact: true }).click();
     await p.getByLabel("Remind at").fill("2000-05-06T12:34");
@@ -213,9 +210,7 @@ const remove = (folder) => {
         (r) => r.payload.title === "Read for twenty minutes",
       )?.payload;
       return (
-        task?.tags?.join(",") === "focus,reading" &&
-        task.subtasks?.some((step) => step.title === "Pick a book" && step.completed) &&
-        task.reminders?.[0] === new Date("2000-05-06T12:34").getTime()
+        task?.tags?.join(",") === "focus,reading" && task.reminders?.[0] === new Date("2000-05-06T12:34").getTime()
       );
     });
     await p.locator("[data-list]").filter({ hasText: "Personal" }).click();
@@ -315,10 +310,48 @@ const remove = (folder) => {
     await p.getByRole("heading", { name: "Account" }).waitFor();
     await p.getByRole("button", { name: "Dismiss message" }).click();
     await p.locator('[data-page="today"]').click();
-    // "Title: a, b" makes a task with steps, each ticked under it.
-    await quickAdd("Gifts: Mum, Dad", "Task · Today · 2 steps");
-    await p.getByRole("checkbox", { name: "Complete step Mum", exact: true }).waitFor();
-    await p.getByRole("checkbox", { name: "Complete step Dad", exact: true }).waitFor();
+    // "Title: a, b" makes a category with two tasks, open on Today.
+    await quickAdd("Gifts: Mum, Dad", "Category · Today · 2 tasks");
+    const gifts = p.locator(".today-group[data-merged-group]", { hasText: "Gifts" });
+    await gifts.getByRole("checkbox", { name: "Complete Mum", exact: true }).waitFor();
+    await gifts.getByRole("checkbox", { name: "Complete Dad", exact: true }).waitFor();
+    await p.evaluate(async () => {
+      const ids = rows("tasks").filter((t) => ["Mum", "Dad"].includes(t.title));
+      for (const t of ids) await window.orbit.put("tasks/" + t.id, t, true);
+      const list = rows("lists").find((l) => l.name === "Gifts");
+      await window.orbit.put("lists/" + list.id, list, true);
+      await load(true);
+    });
+    // A task with steps from an older version becomes a category too, and the task itself goes.
+    const gravity = "22222222-0000-4000-8000-000000000009";
+    await p.evaluate(async (id) => {
+      await window.orbit.put("tasks/" + id, {
+        id,
+        title: "Gravity",
+        localDate: today(),
+        subtasks: [
+          { id: "11111111-0000-4000-8000-000000000001", title: "Fix windows", completed: true },
+          { id: "11111111-0000-4000-8000-000000000002", title: "Check mcp", completed: false },
+        ],
+        updatedAt: Date.now(),
+      });
+      await load(true);
+    }, gravity);
+    const group = p.locator(`[data-merged-group="${gravity}"]`);
+    await group.locator("summary", { hasText: "1 of 2 done" }).waitFor();
+    await group.locator(".today-group-name").click();
+    await group.getByRole("checkbox", { name: "Complete Check mcp", exact: true }).waitFor();
+    if (await p.getByRole("checkbox", { name: "Complete Gravity", exact: true }).count())
+      throw Error("Gravity is still a task as well as a category");
+    await p.evaluate(async (id) => {
+      for (const t of rows("tasks").filter((t) => t.listID === id)) await window.orbit.put("tasks/" + t.id, t, true);
+      await window.orbit.put(
+        "lists/" + id,
+        rows("lists").find((l) => l.id === id),
+        true,
+      );
+      await load(true);
+    }, gravity);
     for (const title of ["Wash car", "Call Mom"]) {
       await quickAdd(title);
       await p.getByRole("checkbox", { name: "Complete " + title, exact: true }).waitFor();

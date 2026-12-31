@@ -83,6 +83,19 @@ class Store {
       )
       .get();
   }
+  /** Whether any open task still has a step to do (see migrations.cjs). */
+  hasOpenSteps() {
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM records WHERE key LIKE 'tasks/%' AND deleted=0 AND conflict IS NULL
+          AND json_type(payload,'$.subtasks')='array' AND json_extract(payload,'$.completedAt') IS NULL
+          AND COALESCE(json_extract(payload,'$.isNote'),0)=0
+          AND EXISTS (SELECT 1 FROM json_each(payload,'$.subtasks') step
+            WHERE step.type='object' AND COALESCE(json_extract(step.value,'$.completed'),0)=0
+              AND TRIM(COALESCE(json_extract(step.value,'$.title'),''))<>'') LIMIT 1`,
+      )
+      .get();
+  }
   /** Each record's server revision by key, without payloads (for sync's full check). */
   revisions() {
     return new Map(

@@ -361,7 +361,10 @@ module.exports = [
   },
   {
     files: ["ui/**/*.js"],
-    languageOptions: { sourceType: "script", globals: { ...globals.browser, ...shared, module: "readonly" } },
+    languageOptions: {
+      sourceType: "script",
+      globals: { ...globals.browser, ...shared, module: "readonly", require: "readonly" },
+    },
     rules: {
       "no-redeclare": ["error", { builtinGlobals: false }],
       "no-unused-vars": ["error", { vars: "local", args: "after-used", ignoreRestSiblings: true }],

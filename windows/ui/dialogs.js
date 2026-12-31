@@ -87,9 +87,7 @@ function openTask(id, date, draft = null, { expanded = false } = {}) {
   f.elements.duration.value = (editing ?? source)?.durationMinutes || 60;
   f.elements.priority.value = editing?.priority || 0;
   f.elements.tags.value = (source?.tags || []).join(", ");
-  $("#task-steps").replaceChildren();
   $("#task-reminders").replaceChildren();
-  (source?.subtasks || []).forEach(appendTaskStep);
   (source?.reminders || []).forEach(appendTaskReminder);
   taskOpening++;
   taskPhotoDraft = [...(source?.photos || [])];
@@ -124,18 +122,6 @@ function openTask(id, date, draft = null, { expanded = false } = {}) {
   focusTitle($("#editor"));
 }
 
-function appendTaskStep(step) {
-  const row = document.createElement("div");
-  row.className = "task-detail-row";
-  row.dataset.step = step?.id || crypto.randomUUID();
-  row.innerHTML = `<input type="checkbox" aria-label="Step complete" ${step?.completed ? "checked" : ""} />
-    <input type="text" aria-label="Step title" placeholder="Step" maxlength="500" value="${esc(step?.title || "")}" />
-    <button type="button" aria-label="Remove step">Remove</button>`;
-  row.querySelector("button").onclick = () => row.remove();
-  $("#task-steps").append(row);
-  return row.querySelector('input[type="text"]');
-}
-
 function appendTaskReminder(at) {
   const row = document.createElement("div");
   row.className = "task-detail-row";
@@ -152,7 +138,6 @@ function appendTaskReminder(at) {
   return input;
 }
 
-$("#add-task-step").onclick = () => appendTaskStep().focus();
 $("#add-task-reminder").onclick = () => appendTaskReminder(Date.now() + 3600000).focus();
 
 const minutesToTime = (minutes) =>
@@ -383,13 +368,6 @@ function taskFromForm(t, day, due) {
                 .filter(Boolean),
             ),
           ].sort(),
-    subtasks: [...f.querySelectorAll("[data-step]")]
-      .map((row) => ({
-        id: row.dataset.step,
-        title: row.querySelector('input[type="text"]').value.trim(),
-        completed: row.querySelector('input[type="checkbox"]').checked,
-      }))
-      .filter((step) => step.title),
     reminders: [...$("#task-reminders").querySelectorAll("input")].map((input) =>
       // Untouched reminders keep their distance from the time when the task moves.
       input.value === input.dataset.originalValue
